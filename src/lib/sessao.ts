@@ -16,26 +16,22 @@ export interface Sessao {
  */
 export const getSessao = cache(async (): Promise<Sessao | null> => {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
+  // valida o JWT localmente (ES256); o banco ainda confere tudo pela RLS
+  const { data: auth } = await supabase.auth.getClaims()
+  const claims = auth?.claims
+  if (!claims?.sub) return null
 
-  const { data: profile } = await supabase
+  const { data } = await supabase
     .from('profiles')
-    .select('id, empresa_id, nome, papel, ativo')
-    .eq('id', user.id)
-    .maybeSingle<Profile>()
-  if (!profile || !profile.ativo) return null
-
-  const { data: empresa } = await supabase
-    .from('empresas')
-    .select('id, nome, slug, config, ativo')
-    .eq('id', profile.empresa_id)
-    .single<Empresa>()
-  if (!empresa) return null
+    .select('id, empresa_id, nome, papel, ativo, empresa:empresas(id, nome, slug, config, ativo)')
+    .eq('id', claims.sub)
+    .maybeSingle<Profile & { empresa: Empresa | null }>()
+  if (!data || !data.ativo || !data.empresa) return null
+  const { empresa, ...profile } = data
 
   return {
-    userId: user.id,
-    email: user.email ?? null,
+    userId: claims.sub,
+    email: (claims.email as string | undefined) ?? null,
     profile,
     empresa,
     gestor: profile.papel === 'gestor' || profile.papel === 'admin',

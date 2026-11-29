@@ -8,8 +8,6 @@ import { carregarCadastros, contextoValido } from '@/lib/db/cadastros'
 import * as db from '@/lib/db/chamados'
 import { salvarOs, type OsEntrada } from '@/lib/db/os'
 import { validaMudanca } from '@/lib/domain/status'
-import { montaRomaneio, ROMANEIO_PADRAO } from '@/lib/domain/romaneio'
-import { linkWhatsappCompartilhar } from '@/lib/domain/telefone'
 import type { Chamado, Contexto, FichaTelefone, NovoChamado, OrdemServico, StatusChamado } from '@/lib/types'
 import { executa, type Resultado } from './resultado'
 
@@ -92,47 +90,12 @@ export async function excluirChamado(id: string): Promise<Resultado> {
   })
 }
 
-/**
- * Texto do romaneio pronto + link do WhatsApp. Registra o envio no chamado.
- * Devolve também o link do grupo do técnico (se cadastrado) para a opção
- * "copiar e abrir o grupo".
- */
-export async function gerarRomaneio(id: string): Promise<Resultado<{ texto: string; link: string; grupo: string | null }>> {
+/** Registra que o romaneio foi enviado (o texto já vem montado na tela). */
+export async function registrarRomaneio(id: string): Promise<Resultado> {
   return executa(async () => {
-    const sessao = await exigeSessao()
-    const sb = await createClient()
-    const atual = await db.obterChamado(sb, id)
-    if (!atual) throw new Error('Chamado não encontrado.')
-    const ch = atual.chamado
-    if (!ch.agendado_data) throw new Error('Agende o chamado antes de enviar o romaneio.')
-    const cad = await carregarCadastros(sb)
-    const tecnico = cad.tecnicos.find((t) => t.id === ch.tecnico_id) ?? null
-    const texto = montaRomaneio(
-      {
-        numero: ch.numero,
-        marca: cad.marcas.find((m) => m.id === ch.marca_id)?.nome_curto ?? '',
-        praca: cad.pracas.find((p) => p.id === ch.praca_id)?.nome ?? '',
-        agendado_data: ch.agendado_data,
-        agendado_hora: ch.agendado_hora,
-        cliente: ch.nome_contato,
-        telefone: ch.telefone,
-        logradouro: ch.logradouro,
-        numero_endereco: ch.numero_endereco,
-        complemento: ch.complemento,
-        bairro: ch.bairro,
-        cidade: ch.cidade,
-        uf: ch.uf,
-        cep: ch.cep,
-        referencia: ch.referencia,
-        problema: ch.problema,
-        observacoes: ch.observacoes,
-        tecnico: tecnico?.nome ?? null,
-        atendente: ch.atendente_nome ?? sessao.profile.nome,
-      },
-      (sessao.empresa.config.romaneio_modelo as string | undefined) || ROMANEIO_PADRAO,
-    )
-    await db.marcarRomaneioEnviado(sb, id)
-    return { texto, link: linkWhatsappCompartilhar(texto), grupo: tecnico?.grupo_whatsapp_url ?? null }
+    await exigeSessao()
+    await db.marcarRomaneioEnviado(await createClient(), id)
+    return undefined
   })
 }
 

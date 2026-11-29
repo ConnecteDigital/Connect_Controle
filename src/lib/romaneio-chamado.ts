@@ -1,0 +1,41 @@
+import type { Cadastros } from '@/lib/db/cadastros'
+import type { Chamado, Empresa } from '@/lib/types'
+import { montaRomaneio, ROMANEIO_PADRAO } from '@/lib/domain/romaneio'
+import { linkWhatsappCompartilhar } from '@/lib/domain/telefone'
+
+export interface RomaneioPronto {
+  texto: string
+  link: string
+  /** link do grupo do técnico, se cadastrado */
+  grupo: string | null
+}
+
+/** Romaneio do chamado já montado (sem ida ao servidor). */
+export function romaneioDoChamado(ch: Chamado, cad: Pick<Cadastros, 'marcas' | 'pracas' | 'tecnicos'>, empresa: Empresa, atendente: string): RomaneioPronto {
+  const tecnico = cad.tecnicos.find((t) => t.id === ch.tecnico_id) ?? null
+  const texto = montaRomaneio(
+    {
+      numero: ch.numero,
+      marca: cad.marcas.find((m) => m.id === ch.marca_id)?.nome_curto ?? '',
+      praca: cad.pracas.find((p) => p.id === ch.praca_id)?.nome ?? '',
+      agendado_data: ch.agendado_data,
+      agendado_hora: ch.agendado_hora,
+      cliente: ch.nome_contato,
+      telefone: ch.telefone,
+      logradouro: ch.logradouro,
+      numero_endereco: ch.numero_endereco,
+      complemento: ch.complemento,
+      bairro: ch.bairro,
+      cidade: ch.cidade,
+      uf: ch.uf,
+      cep: ch.cep,
+      referencia: ch.referencia,
+      problema: ch.problema,
+      observacoes: ch.observacoes,
+      tecnico: tecnico?.nome ?? null,
+      atendente: ch.atendente_nome ?? atendente,
+    },
+    (empresa.config.romaneio_modelo as string | undefined) || ROMANEIO_PADRAO,
+  )
+  return { texto, link: linkWhatsappCompartilhar(texto), grupo: tecnico?.grupo_whatsapp_url ?? null }
+}

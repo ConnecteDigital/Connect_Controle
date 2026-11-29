@@ -11,6 +11,7 @@ import { formataDinheiro } from '@/lib/domain/dinheiro'
 import { Card, StatusBadge } from '@/components/ui'
 import { AcoesChamado } from './AcoesChamado'
 import { Romaneio } from './Romaneio'
+import { romaneioDoChamado } from '@/lib/romaneio-chamado'
 import { OsEditor } from './OsEditor'
 import { EditarChamado } from './EditarChamado'
 
@@ -108,7 +109,7 @@ export default async function ChamadoPage({ params, searchParams }: {
 
       <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start">
         {c.agendado_data && (
-          <Romaneio chamadoId={c.id} enviadoEm={c.romaneio_enviado_em} destaque={sp.romaneio === '1'} />
+          <Romaneio chamadoId={c.id} enviadoEm={c.romaneio_enviado_em} destaque={sp.romaneio === '1'} {...romaneioDoChamado(c, cad, sessao.empresa, sessao.profile.nome)} />
         )}
         <Card titulo="Histórico">
           <ol className="flex flex-col gap-2 text-xs" data-testid="historico">

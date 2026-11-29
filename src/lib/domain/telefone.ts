@@ -43,7 +43,9 @@ export function linkWhatsappCliente(telefone: string, texto?: string): string | 
 /**
  * Link para compartilhar um texto no WhatsApp escolhendo a conversa/grupo.
  * (O WhatsApp não permite abrir um grupo específico já com texto.)
+ * Usa api.whatsapp.com direto: o redirecionamento do wa.me estraga os
+ * emojis do romaneio (🗃️ 👤 🧰 📍 viram "�").
  */
 export function linkWhatsappCompartilhar(texto: string): string {
-  return `https://wa.me/?text=${encodeURIComponent(texto)}`
+  return `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`
 }
