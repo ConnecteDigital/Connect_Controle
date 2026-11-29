@@ -77,6 +77,21 @@ CIDADES_RJ = {norm(c): c for c in [
     'Paracambi', 'Guapimirim', 'Petrópolis', 'Volta Redonda', 'Búzios', 'Vassouras']}
 CIDADES_RJ[norm('Meriti')] = 'São João de Meriti'
 CIDADES_RJ[norm('Duque de Caixias')] = 'Duque de Caxias'
+CIDADES_PRACA = {
+    'Rio de Janeiro': [],  # no Rio a coluna CIDADE é o bairro (cidades em CIDADES_RJ)
+    'Petrópolis': ['Petrópolis'],
+    'Grande Vitória': ['Vila Velha', 'Vitória', 'Serra', 'Cariacica'],
+    'Cuiabá': ['Cuiabá', 'Várzea Grande'],
+    'Juiz de Fora': ['Juiz de Fora'],
+    'João Pessoa': ['João Pessoa'],
+    'Interior de SP': ['Bauru', 'Marília', 'Lençóis Paulista'],
+}
+# Planilha do Rio também tem os chamados de Petrópolis (na aba Baixada):
+# essas linhas vão para a praça Petrópolis.
+DESVIO_PETROPOLIS = {'PETROPOLIS', 'ITAIPAVA', 'CORREAS', 'CORREIAS', 'VALPARAISO', 'BINGEN', 'QUITANDINHA',
+                     'CASCATINHA', 'NOGUEIRA', 'ARARAS', 'PEDRO DO RIO', 'MOSELA', 'ALTO DA SERRA'}
+# valores que só dizem o estado/praça (não são bairro)
+GENERICOS = {'ESPIRITO SANTO', 'ES', 'GRANDE VITORIA', 'MT', 'MG', 'PB', 'SP', 'RJ'}
 IGNORAR_ATENDENTE = {'RESUMO GERAL', 'EXECUTADOS', 'ORCAMENTOS', 'CANCELADOS', 'ERROS', 'CHAMADOS', 'AGENDADOS',
                      'DESLOCAMENTO', 'TERCEIRIZADO', 'FOI ATE O LOCAL', 'TOTAL DE CONTATOS', 'AGUARDANDO', 'TOTAL'}
 LIXO_LOCAL = {'?', '-', '???', 'IPHONE', 'RIO DE JANEIRO', 'PIA DA COZINHA', 'RALO DO BANHEIRO', 'CAIXA DE ESGOTO',
@@ -114,7 +129,7 @@ def main():
     ap.add_argument('-o', '--saida', required=True)
     ap.add_argument('--desde', default='2026-01-01')
     ap.add_argument('--ate', default=dt.date.today().isoformat())
-    ap.add_argument('--marca-padrao', default='Rápido', help='nome_curto da marca quando EMPRESA vier vazia')
+    ap.add_argument('--marca-padrao', default=None, help='marca quando EMPRESA vier vazia (padrão: a mais comum na planilha)')
     ap.add_argument('--empresa', default='sos-desentupidora', help='slug da empresa')
     a = ap.parse_args()
 
@@ -131,13 +146,20 @@ def main():
         if not rows:
             continue
         hdr = [norm(h) for h in rows[0]]
-        col = {h: i for i, h in enumerate(hdr) if h}
+        if hdr and hdr[0] in ('', ',', 'COLUNA 1'):
+            hdr[0] = 'ATENDENTE'
+        if 'SERVICO' not in hdr and len(hdr) > 8 and hdr[8] and hdr[8] not in ('OBSERVACOES',):
+            hdr[8] = 'SERVICO'  # ES/setembro: título da coluna virou "CAIXA DE GORDURA"
+        col = {}
+        for i, h in enumerate(hdr):
+            if h and h not in col:
+                col[h] = i
 
         def g(r, nome):
             i = col.get(nome)
             return r[i] if i is not None and i < len(r) else None
 
-        if aba == 'CLIENTES NEGATIVOS':
+        if aba in ('CLIENTES NEGATIVOS', 'NEGATIVOS'):
             for r in rows[1:]:
                 nome = titulo(g(r, 'CLIENTE'))
                 if not nome:
@@ -186,15 +208,29 @@ def main():
             elif emp.startswith('RAPIDO') or emp.startswith('DESENTOPE'):
                 marca = 'Rápido'
             else:
-                marca = a.marca_padrao
+                marca = None  # preenchida depois com a marca padrão
                 obs = ' · '.join(filter(None, [obs, f'[importação: empresa "{emp or "vazia"}"]']))
                 rel['empresa vazia/outra → marca padrão'] += 1
 
             local = norm(g(r, 'CIDADE'))
-            bairro, cidade = None, (a.praca if a.praca != 'Interior de SP' else None)
-            if local in CIDADES_RJ:
+            praca_linha = a.praca
+            if a.praca == 'Rio de Janeiro' and local in DESVIO_PETROPOLIS and 'SUL' not in aba:
+                praca_linha = 'Petrópolis'
+                rel['desviada do Rio para Petrópolis'] += 1
+            local = re.sub(r'\s*-\s*[A-Z]{2}$', '', local).strip()  # "VILA VELHA - ES"
+            cidades = {norm(c): c for c in CIDADES_PRACA.get(a.praca, [])}
+            bairro = None
+            cidade = (CIDADES_PRACA.get(a.praca) or [a.praca])[0] if a.praca != 'Interior de SP' else None
+            if a.praca == 'Grande Vitória':
+                cidade = None  # 4 cidades: só preenche quando a planilha diz qual
+            if local in cidades:
+                cidade = cidades[local]
+            elif a.praca == 'Rio de Janeiro' and local in CIDADES_RJ:
                 cidade = CIDADES_RJ[local]
-            elif local and local not in LIXO_LOCAL and not local.startswith('ZONA') and not local.startswith('BAIXADA'):
+            if praca_linha == 'Petrópolis':
+                cidade, bairro = 'Petrópolis', (titulo(g(r, 'CIDADE')) if local != 'PETROPOLIS' else None)
+            elif local and local not in LIXO_LOCAL and local not in GENERICOS and norm(a.praca) != local \
+                    and not local.startswith('ZONA') and not local.startswith('BAIXADA'):
                 bairro = titulo(g(r, 'CIDADE'))
 
             tec = norm(g(r, 'TECNICO'))
@@ -213,7 +249,8 @@ def main():
             os_leg = str(g(r, 'O.S') or '').strip()
 
             chamados.append({
-                'marca': marca, 'regiao': regiao, 'data': data.isoformat(),
+                'praca': praca_linha,
+                'marca': marca, 'regiao': regiao if praca_linha == a.praca else None, 'data': data.isoformat(),
                 'canal': 'ligacao' if canal_txt.startswith('LIGA') else 'whatsapp',
                 'turno': turno, 'nome': cliente, 'bairro': bairro, 'cidade': cidade,
                 'problema': titulo(g(r, 'SERVICO')) if servico and servico not in ('?', 'NONE') else None,
@@ -223,7 +260,15 @@ def main():
                 'pos_venda': g(r, 'POS VENDA') is True, 'aba': ws.title.strip(),
             })
             rel[f'status {status}'] += 1
-            rel[f'marca {marca}'] += 1
+
+    contagem = collections.Counter(c['marca'] for c in chamados if c['marca'])
+    padrao = a.marca_padrao or (contagem.most_common(1)[0][0] if contagem else 'SOS')
+    if a.praca == 'Interior de SP':
+        padrao = 'SOS'
+    for c in chamados:
+        c['marca'] = c['marca'] or padrao
+        rel[f"marca {c['marca']}"] += 1
+    rel[f'marca padrão usada: {padrao}'] += 1
 
     emp = f"(select id from public.empresas where slug = {q(a.empresa)})"
     praca = f"(select id from public.pracas where nome = {q(a.praca)} and empresa_id = {emp})"
@@ -232,8 +277,10 @@ def main():
         f'-- {len(chamados)} chamados, {len(tecnicos)} técnicos, {len(negativos)} clientes negativos',
         'begin;',
         '-- re-executável: remove a importação anterior desta praça',
-        f"delete from public.chamados where origem_importacao like 'planilha:%' and praca_id = {praca};",
     ]
+    for nome_praca in sorted({c['praca'] for c in chamados} | {a.praca}):
+        out.append(f"delete from public.chamados where origem_importacao like 'planilha:%' and praca_id = "
+                   f"(select id from public.pracas where nome = {q(nome_praca)} and empresa_id = {emp});")
     for nome in sorted(tecnicos.values()):
         out.append(
             f"insert into public.tecnicos (empresa_id, praca_id, nome) select {emp}, {praca}, {q(nome)} "
@@ -245,6 +292,7 @@ def main():
             f"values ({emp}, {q(n['nome'])}, {q(n['telefone'])}, {q(n['bairro'])}, {q(a.praca)}, true, {q(n['motivo'])}) on conflict do nothing;"
         )
     for c in chamados:
+        praca = f"(select id from public.pracas where nome = {q(c['praca'])} and empresa_id = {emp})"
         marca = f"(select id from public.marcas where nome_curto = {q(c['marca'])} and empresa_id = {emp})"
         tec = (f"(select id from public.tecnicos where empresa_id = {emp} and public.normaliza_texto(nome) = public.normaliza_texto({q(c['tecnico'])}) limit 1)"
                if c['tecnico'] else 'null')
