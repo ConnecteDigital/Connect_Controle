@@ -17,7 +17,7 @@ do $$
 declare v_emp uuid := (select id from public.empresas where slug = 'sos-desentupidora');
 begin
   insert into auth.users (id, email, raw_user_meta_data) values
-    ('00000000-0000-0000-0000-00000000000a', 'gestor@x', jsonb_build_object('empresa_id', v_emp, 'nome', 'Gestor', 'papel', 'gestor')),
+    ('00000000-0000-0000-0000-00000000000a', 'gestor@x', jsonb_build_object('empresa_id', v_emp, 'nome', 'Gestor', 'papel', 'master')),
     ('00000000-0000-0000-0000-0000000000a1', 'ana@x', jsonb_build_object('empresa_id', v_emp, 'nome', 'Ana Julia')),
     ('00000000-0000-0000-0000-0000000000a2', 'emanuelly@x', jsonb_build_object('empresa_id', v_emp, 'nome', 'Emanuelly'));
   insert into public.tecnicos (empresa_id, praca_id, nome, percentual_comissao)

@@ -186,4 +186,16 @@ begin
      array[]::text[], 'UN', 6)
   ) as t(nome, modelo, campos, unidade, ordem)
   on conflict (empresa_id, nome) do nothing;
+  -- Categorias financeiras (a migration 0002 cria para empresas que já existiam)
+  if to_regclass('public.categorias_financeiras') is not null then
+    insert into public.categorias_financeiras (empresa_id, tipo, nome, ordem)
+    select v_emp, c.tipo, c.nome, c.ordem from (values
+      ('saida', 'Comissão de técnico', 1), ('saida', 'Combustível', 2), ('saida', 'Google Ads', 3),
+      ('saida', 'Salários', 4), ('saida', 'Aluguel', 5), ('saida', 'Material e peças', 6),
+      ('saida', 'Manutenção de equipamento', 7), ('saida', 'Impostos', 8), ('saida', 'Telefone e internet', 9),
+      ('saida', 'Outros', 99),
+      ('entrada', 'Repasse de terceirizado', 1), ('entrada', 'Serviço avulso', 2), ('entrada', 'Outros', 99)
+    ) as c(tipo, nome, ordem)
+    on conflict (empresa_id, tipo, nome) do nothing;
+  end if;
 end $$;
