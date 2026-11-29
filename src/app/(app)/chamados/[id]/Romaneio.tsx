@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { registrarRomaneio } from '@/app/actions/chamados'
+import { Send } from 'lucide-react'
 import { Card, btnPrimario, btnSecundario } from '@/components/ui'
 
 interface Props {
@@ -39,11 +40,11 @@ export function Romaneio({ chamadoId, enviadoEm, destaque, texto, link, grupo }:
 
   return (
     <Card titulo="Romaneio" className={destaque && !enviado ? 'ring-2 ring-[var(--primary)]' : ''}>
-      <pre className="mb-3 whitespace-pre-wrap rounded-lg bg-[var(--background)] p-3 text-xs" data-testid="texto-romaneio">{texto}</pre>
-      <a href={link} target="_blank" rel="noopener" onClick={registrar} className={`${btnPrimario} w-full py-3`} data-testid="link-whatsapp">
-        📲 Enviar no WhatsApp
+      <div className="mb-3 rounded-lg rounded-tl-sm border border-line bg-surface-2 px-3 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="texto-romaneio">{texto}</div>
+      <a href={link} target="_blank" rel="noopener" onClick={registrar} className={`${btnPrimario} h-10 w-full`} data-testid="link-whatsapp">
+        <Send size={15} /> Enviar no WhatsApp
       </a>
-      <button type="button" onClick={copiar} className={`${btnSecundario} mt-2 w-full`}>
+      <button type="button" onClick={copiar} className={`${btnSecundario} mt-2 h-9 w-full`}>
         {grupo ? 'Copiar e abrir o grupo do técnico' : 'Copiar texto'}
       </button>
       {copiado && <p className="mt-2 text-xs text-[var(--positive)]">Copiado! É só colar no grupo.</p>}

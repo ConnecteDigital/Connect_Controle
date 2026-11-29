@@ -1,36 +1,170 @@
 @import "tailwindcss";
 
-/* Identidade Connect: preto, laranja e branco. Tema escuro em [data-theme="dark"].
-   (provisório — a etapa de visual vai refinar a partir do Connect Financeiro 1) */
+/* =====================================================================
+   Connect Controle — identidade visual
+   Base: Connect Financeiro 1 (neutros quentes, um único laranja, cards
+   planos com borda de 1px, sidebar quase preta, tipografia densa).
+   Acréscimos: tema escuro, status por cor, superfícies flutuantes.
+   Tema: <html data-theme="light|dark"> (script em layout.tsx).
+   ===================================================================== */
+
 :root {
   --background: #f7f7f5;
   --surface: #ffffff;
+  --surface-2: #fbfaf8;
+  --surface-hover: #f3f1ec;
   --foreground: #17140f;
   --foreground-soft: #6b6459;
+  --foreground-faint: #a39e93;
   --border: #e7e3da;
+  --border-strong: #d6d1c6;
+
   --primary: #f97316;
   --primary-dark: #ea580c;
+  --primary-ink: #c2410c;        /* laranja para texto sobre claro */
+  --primary-soft: #fde7d3;
+  --on-primary: #17140f;
+
   --sidebar-bg: #111014;
   --sidebar-active: #1c1a1e;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
   --sidebar-foreground: #f2f0ec;
   --sidebar-foreground-soft: #a3a094;
+
   --positive: #1e7a4c;
   --warning: #a9791f;
   --negative: #b3452c;
+
+  /* status do funil (tinta para texto/ponto; o fundo é um tint de 12%) */
+  --st-chamado: #6b6459;
+  --st-orcamento: #b7791f;
+  --st-agendado: #2563eb;
+  --st-no_local: #7c3aed;
+  --st-executado: #1e7a4c;
+  --st-terceirizado: #0e7490;
+  --st-cancelado: #b3452c;
+
+  --shadow-float: 0 12px 40px -12px rgba(23, 20, 15, 0.25), 0 2px 6px rgba(23, 20, 15, 0.06);
+  --radius: 12px;
+  --radius-sm: 8px;
+  color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --background: #0f0e11;
-  --surface: #18171b;
+  --background: #0d0c0f;
+  --surface: #161519;
+  --surface-2: #1b1a1f;
+  --surface-hover: #211f25;
   --foreground: #f2f0ec;
   --foreground-soft: #a3a094;
-  --border: #2a282e;
+  --foreground-faint: #6e6a62;
+  --border: #29272d;
+  --border-strong: #38353c;
+
+  --primary-ink: #fb923c;
+  --primary-soft: rgba(249, 115, 22, 0.14);
+
+  --sidebar-bg: #08080a;
+  --sidebar-active: #18171b;
+
+  --positive: #4ade80;
+  --warning: #fbbf24;
+  --negative: #f87171;
+
+  --st-chamado: #b9b4aa;
+  --st-orcamento: #fbbf24;
+  --st-agendado: #60a5fa;
+  --st-no_local: #a78bfa;
+  --st-executado: #4ade80;
+  --st-terceirizado: #22d3ee;
+  --st-cancelado: #f87171;
+
+  --shadow-float: 0 16px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--border);
+  color-scheme: dark;
 }
+
+/* tokens viram classes do Tailwind: bg-surface, text-soft, border-line... */
+@theme inline {
+  --color-bg: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-hover: var(--surface-hover);
+  --color-fg: var(--foreground);
+  --color-soft: var(--foreground-soft);
+  --color-faint: var(--foreground-faint);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-dark: var(--primary-dark);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary: var(--on-primary);
+  --color-ink: var(--sidebar-bg);
+  --color-ink-active: var(--sidebar-active);
+  --color-ink-fg: var(--sidebar-foreground);
+  --color-ink-soft: var(--sidebar-foreground-soft);
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
+  --color-negative: var(--negative);
+  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, 'SF Mono', Menlo, monospace;
+  --shadow-float: var(--shadow-float);
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "ss01", "cv11";
 }
+
+/* números de dinheiro, contagens e horários sempre alinhados */
+.num { font-variant-numeric: tabular-nums; }
+
+/* base em @layer para não passar por cima das classes de cor do Tailwind */
+@layer base {
+  a { color: inherit; text-decoration: none; }
+}
+
+::selection { background: var(--primary-soft); }
+
+*:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: var(--foreground-faint); }
+
+/* pill de status: ponto + texto na cor do status, fundo tint 12% */
+.pill {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.12rem 0.55rem 0.12rem 0.45rem; border-radius: 999px;
+  font-size: 0.75rem; font-weight: 600; white-space: nowrap;
+  color: var(--st); background: color-mix(in srgb, var(--st) 12%, transparent);
+}
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 99px; background: currentColor; }
+
+/* entradas suaves (gaveta, toast, popover) */
+@keyframes entra-direita { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes entra-baixo { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
+@utility anim-direita { animation: entra-direita 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@utility anim-baixo { animation: entra-baixo 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@utility anim-aparece { animation: aparece 0.15s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+
+/* área segura do iPhone na barra inferior */
+.pb-safe { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }

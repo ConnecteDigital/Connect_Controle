@@ -1,26 +1,20 @@
-import { connection } from 'next/server'
 import { carregarApp } from '@/lib/app-dados'
-import { hojeSP, horaSP } from '@/lib/domain/periodo'
 import { HORARIO_PADRAO } from '@/lib/domain/turno'
-import { NovoChamadoForm } from './NovoChamadoForm'
+import { NovoChamadoPagina } from './NovoChamadoPagina'
 
+/** Versão em página do novo chamado (link direto / celular). */
 export default async function NovoChamadoPage() {
-  await connection()
   const { sessao, cad, contexto, praca, marca } = await carregarApp()
-  if (!contexto || !praca || !marca) return <p>Escolha a praça e o site no topo.</p>
-
+  if (!contexto || !praca || !marca) return null
   return (
-    <NovoChamadoForm
-      contexto={contexto}
-      pracaNome={praca.nome}
-      marcaNome={marca.nome}
-      uf={praca.uf}
-      problemas={cad.problemas.map((p) => p.nome)}
-      tecnicos={cad.tecnicos.filter((t) => !t.praca_id || t.praca_id === praca.id).map((t) => ({ id: t.id, nome: t.nome }))}
-      motivosCancelamento={cad.motivos.filter((m) => m.status === 'cancelado').map((m) => ({ id: m.id, nome: m.nome }))}
-      horario={sessao.empresa.config.horario_comercial ?? HORARIO_PADRAO}
-      hoje={hojeSP()}
-      agora={horaSP()}
+    <NovoChamadoPagina
+      dados={{
+        contexto, pracaNome: praca.nome, marcaNome: marca.nome_curto, uf: praca.uf,
+        horario: sessao.empresa.config.horario_comercial ?? HORARIO_PADRAO,
+        problemas: cad.problemas.map((p) => p.nome),
+        tecnicos: cad.tecnicos.map((t) => ({ id: t.id, nome: t.nome, praca_id: t.praca_id })),
+        motivosCancelamento: cad.motivos.filter((m) => m.status === 'cancelado').map((m) => ({ id: m.id, nome: m.nome })),
+      }}
     />
   )
 }
