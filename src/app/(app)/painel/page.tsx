@@ -12,15 +12,20 @@ const PERIODOS: { v: Atalho; l: string }[] = [
 
 /**
  * Painel: gestor vê um card por praça (com SOS e Rápido dentro);
- * atendente vê só a praça em que está trabalhando.
+ * atendente vê só a praça e a marca em que está trabalhando.
  */
 export default async function PainelPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams
-  const { sb, sessao, contexto } = await carregarApp()
+  const { sb, sessao, contexto, praca, marca } = await carregarApp()
   const per = PERIODOS.find((p) => p.v === sp.p)?.v ?? 'hoje'
   const intervalo = periodo(per)
-  const filtroPraca = sessao.gestor ? null : contexto?.praca_id ?? null
-  const filtro = { inicio: intervalo.inicio, fim: intervalo.fim, praca_id: filtroPraca }
+  // atendente: só a praça E a marca em que está trabalhando; gestor: a rede toda
+  const filtro = {
+    inicio: intervalo.inicio,
+    fim: intervalo.fim,
+    praca_id: sessao.gestor ? null : contexto?.praca_id ?? null,
+    marca_id: sessao.gestor ? null : contexto?.marca_id ?? null,
+  }
 
   const [linhas, rkAtendente, rkTecnico, rkPraca] = await Promise.all([
     resumoPracas(sb, filtro),
@@ -34,7 +39,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold">Painel {sessao.gestor ? 'da rede' : ''}</h1>
+        <h1 className="text-xl font-bold">Painel {sessao.gestor ? 'da rede' : `· ${praca?.nome ?? ''} · ${marca?.nome_curto ?? ''}`}</h1>
         <div className="ml-auto flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-sm">
           {PERIODOS.map((p) => (
             <Link key={p.v} href={`/painel?p=${p.v}`} className={`rounded-md px-3 py-1 ${per === p.v ? 'bg-[var(--sidebar-bg)] text-white' : 'text-[var(--foreground-soft)]'}`}>{p.l}</Link>
