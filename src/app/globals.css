@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+/* Identidade Connect: preto, laranja e branco. Tema escuro em [data-theme="dark"].
+   (provisório — a etapa de visual vai refinar a partir do Connect Financeiro 1) */
+:root {
+  --background: #f7f7f5;
+  --surface: #ffffff;
+  --foreground: #17140f;
+  --foreground-soft: #6b6459;
+  --border: #e7e3da;
+  --primary: #f97316;
+  --primary-dark: #ea580c;
+  --sidebar-bg: #111014;
+}
+
+:root[data-theme="dark"] {
+  --background: #0f0e11;
+  --surface: #18171b;
+  --foreground: #f2f0ec;
+  --foreground-soft: #a3a094;
+  --border: #2a282e;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

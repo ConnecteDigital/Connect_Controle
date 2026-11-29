@@ -1,0 +1,327 @@
+// Tipos das tabelas (espelham supabase/migrations/0001_estrutura.sql).
+
+export type Papel = 'atendente' | 'gestor' | 'admin'
+export type Canal = 'whatsapp' | 'ligacao'
+export type Turno = 'comercial' | 'noite' | 'fim_de_semana'
+export type StatusChamado =
+  | 'chamado'
+  | 'orcamento'
+  | 'agendado'
+  | 'no_local'
+  | 'executado'
+  | 'terceirizado'
+  | 'cancelado'
+export type StatusPagamento = 'pago' | 'parcial' | 'pendente'
+export type MetodoPagamento = 'pix' | 'dinheiro' | 'cartao_credito' | 'cartao_debito' | 'boleto'
+
+export interface HorarioComercial {
+  /** dias ISO: 1 = segunda ... 7 = domingo */
+  dias: number[]
+  inicio: string // "08:00"
+  fim: string // "18:00"
+}
+
+export interface Empresa {
+  id: string
+  nome: string
+  slug: string
+  config: {
+    horario_comercial?: HorarioComercial
+    romaneio_modelo?: string
+    [k: string]: unknown
+  }
+  ativo: boolean
+}
+
+export interface Profile {
+  id: string
+  empresa_id: string
+  nome: string
+  papel: Papel
+  ativo: boolean
+}
+
+export interface Marca {
+  id: string
+  empresa_id: string
+  nome: string
+  nome_curto: string
+  cor: string | null
+  logo_url: string | null
+  ordem: number
+  ativo: boolean
+}
+
+export interface Praca {
+  id: string
+  empresa_id: string
+  nome: string
+  uf: string | null
+  cidades: string[]
+  ordem: number
+  ativo: boolean
+}
+
+export interface Site {
+  id: string
+  empresa_id: string
+  praca_id: string
+  marca_id: string
+  telefone: string | null
+  url: string | null
+  ativo: boolean
+}
+
+export interface Regiao {
+  id: string
+  praca_id: string
+  nome: string
+  ordem: number
+}
+
+export interface Tecnico {
+  id: string
+  empresa_id: string
+  praca_id: string | null
+  nome: string
+  telefone: string | null
+  grupo_whatsapp_url: string | null
+  percentual_comissao: number
+  ativo: boolean
+}
+
+export interface Problema {
+  id: string
+  nome: string
+  ordem: number
+  ativo: boolean
+}
+
+export interface Servico {
+  id: string
+  nome: string
+  modelo_texto: string | null
+  campos: string[]
+  unidade: string
+  valor_padrao: number | null
+  ordem: number
+  ativo: boolean
+}
+
+export interface Motivo {
+  id: string
+  status: Exclude<StatusChamado, 'agendado' | 'executado'>
+  nome: string
+  ordem: number
+  ativo: boolean
+}
+
+export interface Endereco {
+  cep: string | null
+  logradouro: string | null
+  numero_endereco: string | null
+  complemento: string | null
+  bairro: string | null
+  cidade: string | null
+  uf: string | null
+  referencia: string | null
+}
+
+export interface Cliente {
+  id: string
+  empresa_id: string
+  nome: string
+  telefone: string | null
+  telefone_norm: string | null
+  telefone2: string | null
+  cpf_cnpj: string | null
+  email: string | null
+  cep: string | null
+  logradouro: string | null
+  numero: string | null
+  complemento: string | null
+  bairro: string | null
+  cidade: string | null
+  uf: string | null
+  referencia: string | null
+  negativado: boolean
+  motivo_negativo: string | null
+  observacoes: string | null
+  created_at: string
+}
+
+export interface Chamado extends Endereco {
+  id: string
+  empresa_id: string
+  numero: string
+  praca_id: string
+  marca_id: string
+  regiao_id: string | null
+  regiao_manual: boolean
+  cliente_id: string | null
+  canal: Canal
+  data_contato: string // yyyy-mm-dd
+  hora_contato: string // HH:MM:SS
+  turno: Turno
+  turno_manual: boolean
+  nome_contato: string | null
+  telefone: string | null
+  telefone_norm: string | null
+  problema: string | null
+  status: StatusChamado
+  motivo_id: string | null
+  motivo_obs: string | null
+  agendado_data: string | null
+  agendado_hora: string | null
+  tecnico_id: string | null
+  valor_orcamento: number | null
+  parceiro: string | null
+  observacoes: string | null
+  pos_venda: boolean
+  romaneio_enviado_em: string | null
+  os_legado: string | null
+  atendente_id: string | null
+  atendente_nome: string | null
+  updated_by: string | null
+  excluido_em: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Campos aceitos pela RPC criar_chamado. */
+export type NovoChamado = Partial<Endereco> & {
+  praca_id: string
+  marca_id: string
+  cliente_id?: string | null
+  canal?: Canal
+  data_contato?: string
+  hora_contato?: string
+  /** só quando a atendente escolhe na mão; sem isso o banco calcula */
+  turno?: Turno | null
+  nome_contato?: string | null
+  telefone?: string | null
+  problema?: string | null
+  status?: StatusChamado
+  agendado_data?: string | null
+  agendado_hora?: string | null
+  tecnico_id?: string | null
+  valor_orcamento?: number | null
+  motivo_id?: string | null
+  motivo_obs?: string | null
+  parceiro?: string | null
+  observacoes?: string | null
+}
+
+export interface HistoricoChamado {
+  id: number
+  chamado_id: string
+  usuario_id: string | null
+  usuario_nome: string | null
+  acao: 'criado' | 'status' | 'editado' | 'excluido' | 'restaurado' | 'os'
+  de: string | null
+  para: string | null
+  campos: string[] | null
+  created_at: string
+}
+
+export interface PagamentoLinha {
+  metodo: MetodoPagamento
+  valor: number
+  parcelas?: number
+}
+
+export interface OrdemServico {
+  id: string
+  empresa_id: string
+  chamado_id: string
+  numero: string
+  data_execucao: string
+  tecnico_id: string | null
+  subtotal: number
+  desconto: number
+  total: number
+  pagamentos: PagamentoLinha[]
+  status_pagamento: StatusPagamento
+  valor_pago: number
+  garantia: string | null
+  observacoes: string | null
+  comissao_percentual: number | null
+  comissao_valor: number
+  comissao_paga: boolean
+  comissao_paga_em: string | null
+  created_at: string
+}
+
+export interface OsItem {
+  id: string
+  os_id: string
+  servico_id: string | null
+  descricao: string
+  quantidade: number
+  unidade: string
+  valor_unitario: number
+  total: number
+  ordem: number
+}
+
+/** Retorno de buscar_por_telefone (detecção de duplicado). */
+export interface FichaTelefone {
+  telefone: string | null
+  cliente: Cliente | null
+  negativado: boolean
+  chamados: Array<{
+    id: string
+    numero: string
+    status: StatusChamado
+    data_contato: string
+    hora_contato: string
+    created_at: string
+    problema: string | null
+    bairro: string | null
+    cidade: string | null
+    atendente_nome: string | null
+    praca: string
+    marca: string
+    praca_id: string
+    marca_id: string
+  }>
+}
+
+export interface ResumoPraca {
+  praca_id: string
+  praca: string
+  marca_id: string
+  marca: string
+  chamados: number
+  em_chamado: number
+  orcamentos: number
+  agendados: number
+  no_local: number
+  executados: number
+  terceirizados: number
+  cancelados: number
+  faturado: number
+  recebido: number
+  a_receber: number
+  os_qtd: number
+  ticket_medio: number
+  taxa_conversao: number
+}
+
+export type DimensaoRanking = 'atendente' | 'tecnico' | 'praca' | 'marca' | 'servico'
+
+export interface LinhaRanking {
+  chave: string
+  nome: string | null
+  chamados: number
+  executados: number
+  faturado: number
+  ticket_medio: number
+  taxa_conversao: number
+}
+
+/** Onde a atendente está trabalhando agora (praça → site/marca). */
+export interface Contexto {
+  praca_id: string
+  marca_id: string
+}

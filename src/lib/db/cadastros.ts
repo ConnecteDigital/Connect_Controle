@@ -1,0 +1,51 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Marca, Motivo, Praca, Problema, Regiao, Servico, Site, Tecnico } from '@/lib/types'
+
+/** Tudo que a tela de chamado precisa para montar os seletores, numa ida só. */
+export interface Cadastros {
+  marcas: Marca[]
+  pracas: Praca[]
+  sites: Site[]
+  regioes: Regiao[]
+  tecnicos: Tecnico[]
+  problemas: Problema[]
+  motivos: Motivo[]
+  servicos: Servico[]
+}
+
+export async function carregarCadastros(sb: SupabaseClient): Promise<Cadastros> {
+  const [marcas, pracas, sites, regioes, tecnicos, problemas, motivos, servicos] = await Promise.all([
+    sb.from('marcas').select('*').eq('ativo', true).order('ordem'),
+    sb.from('pracas').select('*').eq('ativo', true).order('ordem'),
+    sb.from('sites').select('*').eq('ativo', true),
+    sb.from('regioes').select('*').order('ordem'),
+    sb.from('tecnicos').select('*').eq('ativo', true).order('nome'),
+    sb.from('problemas').select('*').eq('ativo', true).order('ordem'),
+    sb.from('motivos').select('*').eq('ativo', true).order('ordem'),
+    sb.from('servicos').select('*').eq('ativo', true).order('ordem'),
+  ])
+  for (const r of [marcas, pracas, sites, regioes, tecnicos, problemas, motivos, servicos]) {
+    if (r.error) throw new Error(r.error.message)
+  }
+  return {
+    marcas: marcas.data as Marca[],
+    pracas: pracas.data as Praca[],
+    sites: sites.data as Site[],
+    regioes: regioes.data as Regiao[],
+    tecnicos: tecnicos.data as Tecnico[],
+    problemas: problemas.data as Problema[],
+    motivos: motivos.data as Motivo[],
+    servicos: servicos.data as Servico[],
+  }
+}
+
+/** Sites (marcas) disponíveis numa praça, na ordem das marcas. */
+export function marcasDaPraca(c: Pick<Cadastros, 'sites' | 'marcas'>, pracaId: string): Marca[] {
+  const ids = new Set(c.sites.filter((s) => s.praca_id === pracaId).map((s) => s.marca_id))
+  return c.marcas.filter((m) => ids.has(m.id))
+}
+
+/** Contexto válido? (praça existe e tem aquela marca) */
+export function contextoValido(c: Pick<Cadastros, 'sites'>, pracaId: string, marcaId: string): boolean {
+  return c.sites.some((s) => s.praca_id === pracaId && s.marca_id === marcaId)
+}
