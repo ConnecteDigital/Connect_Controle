@@ -95,7 +95,7 @@ describe('modelo de texto do serviço', () => {
 
 describe('romaneio (formato das atendentes)', () => {
   const base = {
-    numero: 'CH-003716', marca: 'Rápido', praca: 'Grande Vitória', agendado_data: '2026-12-01', agendado_hora: '14:30:00',
+    numero: 'CH-003716', marca: 'Rápido', praca: 'Vila Velha', agendado_data: '2026-12-01', agendado_hora: '14:30:00',
     cliente: 'Reinaldo Rodrigues Saiter', telefone: '27999990000', logradouro: 'Av. Augusto Emílio Estelita Lins',
     numero_endereco: '187', complemento: 'AP 203', bairro: 'Jardim Camburi', cidade: 'Vitória', uf: 'ES', cep: '29090-590',
     referencia: null, problema: 'Pia cozinha', observacoes: null, tecnico: 'Ricardo', atendente: 'Ana Julia',

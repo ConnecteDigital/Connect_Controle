@@ -18,7 +18,7 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 · Supabase (Pos
 
 ```
 empresa (SOS) ─┬─ marcas: SOS Desentupidora · Desentope Rápido
-               ├─ praças: Rio, Petrópolis, Grande Vitória, Cuiabá, Juiz de Fora, João Pessoa, Interior de SP
+               ├─ praças: Rio, Petrópolis, Vila Velha (ES), Cuiabá, Juiz de Fora, João Pessoa, Interior de SP
                │     └─ sites = praça × marca, cada um com seu telefone (Interior de SP: só SOS)
                │     └─ regiões (só Rio: Zona Sul/Norte/Oeste/Baixada — organização interna, fora dos relatórios)
                ├─ técnicos (praça, % de comissão, link do grupo de WhatsApp)

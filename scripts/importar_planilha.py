@@ -80,7 +80,7 @@ CIDADES_RJ[norm('Duque de Caixias')] = 'Duque de Caxias'
 CIDADES_PRACA = {
     'Rio de Janeiro': [],  # no Rio a coluna CIDADE é o bairro (cidades em CIDADES_RJ)
     'Petrópolis': ['Petrópolis'],
-    'Grande Vitória': ['Vila Velha', 'Vitória', 'Serra', 'Cariacica'],
+    'Vila Velha': ['Vila Velha', 'Vitória', 'Serra', 'Cariacica'],
     'Cuiabá': ['Cuiabá', 'Várzea Grande'],
     'Juiz de Fora': ['Juiz de Fora'],
     'João Pessoa': ['João Pessoa'],
@@ -91,7 +91,7 @@ CIDADES_PRACA = {
 DESVIO_PETROPOLIS = {'PETROPOLIS', 'ITAIPAVA', 'CORREAS', 'CORREIAS', 'VALPARAISO', 'BINGEN', 'QUITANDINHA',
                      'CASCATINHA', 'NOGUEIRA', 'ARARAS', 'PEDRO DO RIO', 'MOSELA', 'ALTO DA SERRA'}
 # valores que só dizem o estado/praça (não são bairro)
-GENERICOS = {'ESPIRITO SANTO', 'ES', 'GRANDE VITORIA', 'MT', 'MG', 'PB', 'SP', 'RJ'}
+GENERICOS = {'ESPIRITO SANTO', 'ES', 'MT', 'MG', 'PB', 'SP', 'RJ'}
 IGNORAR_ATENDENTE = {'RESUMO GERAL', 'EXECUTADOS', 'ORCAMENTOS', 'CANCELADOS', 'ERROS', 'CHAMADOS', 'AGENDADOS',
                      'DESLOCAMENTO', 'TERCEIRIZADO', 'FOI ATE O LOCAL', 'TOTAL DE CONTATOS', 'AGUARDANDO', 'TOTAL'}
 LIXO_LOCAL = {'?', '-', '???', 'IPHONE', 'RIO DE JANEIRO', 'PIA DA COZINHA', 'RALO DO BANHEIRO', 'CAIXA DE ESGOTO',
@@ -221,7 +221,7 @@ def main():
             cidades = {norm(c): c for c in CIDADES_PRACA.get(a.praca, [])}
             bairro = None
             cidade = (CIDADES_PRACA.get(a.praca) or [a.praca])[0] if a.praca != 'Interior de SP' else None
-            if a.praca == 'Grande Vitória':
+            if a.praca == 'Vila Velha':
                 cidade = None  # 4 cidades: só preenche quando a planilha diz qual
             if local in cidades:
                 cidade = cidades[local]

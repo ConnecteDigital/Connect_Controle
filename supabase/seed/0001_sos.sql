@@ -36,7 +36,7 @@ begin
          array['Rio de Janeiro','Niterói','São Gonçalo','Maricá','Itaboraí','Duque de Caxias','Nova Iguaçu','São João de Meriti','Belford Roxo','Nilópolis','Mesquita','Queimados','Japeri','Magé','Seropédica','Itaguaí','Paracambi','Guapimirim'],
          '(21) 97171-1247', '(21) 99907-0443'),
       (2, 'Petrópolis', 'RJ', array['Petrópolis'], '(24) 99919-0828', '(24) 99903-8282'),
-      (3, 'Grande Vitória', 'ES', array['Vila Velha','Vitória','Serra','Cariacica'], '(27) 99714-9978', '(27) 99703-6946'),
+      (3, 'Vila Velha', 'ES', array['Vila Velha','Vitória','Serra','Cariacica'], '(27) 99714-9978', '(27) 99703-6946'),
       (4, 'Cuiabá', 'MT', array['Cuiabá','Várzea Grande'], '(65) 99919-7435', '(65) 99812-7656'),
       (5, 'Juiz de Fora', 'MG', array['Juiz de Fora'], '(32) 99855-1328', '(32) 99819-2822'),
       (6, 'João Pessoa', 'PB', array['João Pessoa'], '(83) 99135-8502', '(83) 99136-7518'),
