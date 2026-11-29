@@ -11,6 +11,12 @@
   --primary: #f97316;
   --primary-dark: #ea580c;
   --sidebar-bg: #111014;
+  --sidebar-active: #1c1a1e;
+  --sidebar-foreground: #f2f0ec;
+  --sidebar-foreground-soft: #a3a094;
+  --positive: #1e7a4c;
+  --warning: #a9791f;
+  --negative: #b3452c;
 }
 
 :root[data-theme="dark"] {

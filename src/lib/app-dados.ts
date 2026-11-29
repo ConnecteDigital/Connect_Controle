@@ -1,0 +1,34 @@
+import { cache } from 'react'
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { getSessao } from '@/lib/sessao'
+import { lerContexto } from '@/lib/contexto'
+import { carregarCadastros, contextoValido } from '@/lib/db/cadastros'
+import type { Contexto } from '@/lib/types'
+
+/**
+ * Tudo que as telas logadas precisam: sessão, client do Supabase, cadastros e
+ * o contexto efetivo (praça → site). Sem cookie válido, cai no primeiro site.
+ */
+export const carregarApp = cache(async () => {
+  const sessao = await getSessao()
+  if (!sessao) redirect('/login')
+  const sb = await createClient()
+  const [cad, salvo] = await Promise.all([carregarCadastros(sb), lerContexto()])
+
+  let contexto: Contexto | null =
+    salvo && contextoValido(cad, salvo.praca_id, salvo.marca_id) ? salvo : null
+  if (!contexto) {
+    const primeiraPraca = cad.pracas[0]
+    const site = primeiraPraca
+      ? cad.sites
+          .filter((s) => s.praca_id === primeiraPraca.id)
+          .sort((a, b) => (cad.marcas.find((m) => m.id === a.marca_id)?.ordem ?? 0) - (cad.marcas.find((m) => m.id === b.marca_id)?.ordem ?? 0))[0]
+      : null
+    contexto = site ? { praca_id: site.praca_id, marca_id: site.marca_id } : null
+  }
+
+  const praca = cad.pracas.find((p) => p.id === contexto?.praca_id) ?? null
+  const marca = cad.marcas.find((m) => m.id === contexto?.marca_id) ?? null
+  return { sessao, sb, cad, contexto, praca, marca }
+})
