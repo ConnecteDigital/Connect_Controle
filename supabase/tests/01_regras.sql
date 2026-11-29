@@ -216,6 +216,20 @@ begin
   delete from public.pracas where nome = 'Praça Teste';
 end $$;
 
+-- ---------- terceirizado: empresa fica com 50% -----------------------------
+do $$
+declare c public.chamados; r record;
+begin
+  c := public.criar_chamado(jsonb_build_object(
+    'praca_id', (select id from public.pracas where nome = 'Cuiabá'),
+    'marca_id', (select id from public.marcas where nome_curto = 'SOS'),
+    'telefone', '65999990000', 'data_contato', '2026-11-20', 'status', 'terceirizado',
+    'parceiro', 'Caminhão Sucção Ltda', 'valor_terceirizado', 800));
+  perform pg_temp.check(c.percentual_terceirizado = 50 and c.receita_terceirizado = 400, 'terceirizado: 50% de 800 = 400');
+  select * into r from public.resumo_pracas('2026-11-01', '2026-11-30') where praca = 'Cuiabá' and marca = 'SOS';
+  perform pg_temp.check(r.terceirizados = 1 and r.receita_terceirizado = 400 and r.faturado = 0, 'resumo: receita de terceirizado separada do faturado');
+end $$;
+
 -- ---------- isolamento entre empresas ---------------------------------------
 select pg_temp.como('00000000-0000-0000-0000-0000000000b1');
 do $$

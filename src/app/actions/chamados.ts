@@ -77,7 +77,8 @@ export async function editarChamado(id: string, campos: db.EdicaoChamado): Promi
 export async function mudarStatus(
   id: string,
   status: Exclude<StatusChamado, 'executado'>,
-  dados: Pick<db.EdicaoChamado, 'agendado_data' | 'agendado_hora' | 'tecnico_id' | 'motivo_id' | 'motivo_obs' | 'parceiro' | 'valor_orcamento'> = {},
+  dados: Pick<db.EdicaoChamado, 'agendado_data' | 'agendado_hora' | 'tecnico_id' | 'motivo_id' | 'motivo_obs' | 'parceiro' | 'valor_orcamento'
+    | 'valor_terceirizado' | 'percentual_terceirizado'> = {},
 ): Promise<Resultado<Chamado>> {
   return editarChamado(id, { ...dados, status })
 }
@@ -109,7 +110,7 @@ export async function gerarRomaneio(id: string): Promise<Resultado<{ texto: stri
     const texto = montaRomaneio(
       {
         numero: ch.numero,
-        marca: cad.marcas.find((m) => m.id === ch.marca_id)?.nome ?? '',
+        marca: cad.marcas.find((m) => m.id === ch.marca_id)?.nome_curto ?? '',
         praca: cad.pracas.find((p) => p.id === ch.praca_id)?.nome ?? '',
         agendado_data: ch.agendado_data,
         agendado_hora: ch.agendado_hora,
@@ -120,6 +121,8 @@ export async function gerarRomaneio(id: string): Promise<Resultado<{ texto: stri
         complemento: ch.complemento,
         bairro: ch.bairro,
         cidade: ch.cidade,
+        uf: ch.uf,
+        cep: ch.cep,
         referencia: ch.referencia,
         problema: ch.problema,
         observacoes: ch.observacoes,

@@ -4,7 +4,7 @@ import { turnoDe, diaIso } from './turno'
 import { validaMudanca, PROXIMOS } from './status'
 import { preencheModelo, descricaoServico, camposDoModelo } from './modelo-texto'
 import { formataDinheiro, parseDinheiro } from './dinheiro'
-import { montaRomaneio, enderecoEmLinha } from './romaneio'
+import { montaRomaneio, numeroFicha, enderecoCompleto } from './romaneio'
 import { periodo, hojeSP } from './periodo'
 import { mascaraCep, pracaDaCidade, buscaCep } from './cep'
 
@@ -93,29 +93,33 @@ describe('modelo de texto do serviço', () => {
   })
 })
 
-describe('romaneio', () => {
+describe('romaneio (formato das atendentes)', () => {
   const base = {
-    numero: 'CH-000123', marca: 'SOS', praca: 'Rio de Janeiro', agendado_data: '2026-12-01', agendado_hora: '14:30:00',
-    cliente: 'Maria Souza', telefone: '21988887777', logradouro: 'Rua A', numero_endereco: '10', complemento: 'ap 101',
-    bairro: 'Copacabana', cidade: 'Rio de Janeiro', referencia: null, problema: 'Pia da cozinha', observacoes: null,
-    tecnico: 'Ricardo', atendente: 'Ana Julia',
+    numero: 'CH-003716', marca: 'Rápido', praca: 'Grande Vitória', agendado_data: '2026-12-01', agendado_hora: '14:30:00',
+    cliente: 'Reinaldo Rodrigues Saiter', telefone: '27999990000', logradouro: 'Av. Augusto Emílio Estelita Lins',
+    numero_endereco: '187', complemento: 'AP 203', bairro: 'Jardim Camburi', cidade: 'Vitória', uf: 'ES', cep: '29090-590',
+    referencia: null, problema: 'Pia cozinha', observacoes: null, tecnico: 'Ricardo', atendente: 'Ana Julia',
   }
-  it('monta o texto com os dados do chamado', () => {
-    const t = montaRomaneio(base)
-    expect(t).toContain('*Chamado CH-000123*')
-    expect(t).toContain('📅 01/12/2026 às 14:30')
-    expect(t).toContain('📞 (21) 98888-7777')
-    expect(t).toContain('📍 Rua A, 10 - ap 101 - Copacabana - Rio de Janeiro')
-    expect(t).not.toContain('📝')
+  it('monta igual à mensagem que eles mandam', () => {
+    const t = montaRomaneio(base).split('\n')
+    expect(t[0]).toBe('🗃️N° da ficha: 3716')
+    expect(t[1]).toBe('👤CLIENTE: REINALDO RODRIGUES SAITER')
+    expect(t[2]).toBe('🧰SERVIÇO: PIA COZINHA')
+    expect(t[3]).toBe('📍ENDEREÇO: Av. Augusto Emílio Estelita Lins, 187 - Jardim Camburi, Vitória - ES, 29090-590 (AP 203)')
+    expect(t[4]).toMatch(/^LINK ENDEREÇO: https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Av\./)
+    expect(t[4]).not.toContain('AP%20203')
+    expect(t[5]).toBe('Empresa: RÁPIDO')
   })
   it('some com as linhas sem dado', () => {
-    const t = montaRomaneio({ ...base, telefone: null, problema: null })
-    expect(t).not.toContain('📞')
-    expect(t).not.toContain('🔧')
+    const t = montaRomaneio({ ...base, problema: null, logradouro: null, cep: null, numero_endereco: null, bairro: null, complemento: null, cidade: null, uf: null })
+    expect(t).not.toContain('SERVIÇO')
+    expect(t).not.toContain('LINK')
+    expect(t).not.toContain('ENDEREÇO')
   })
-  it('endereço com referência', () => {
-    expect(enderecoEmLinha({ logradouro: 'Rua B', numero_endereco: null, complemento: null, bairro: null, cidade: 'Niterói', referencia: 'portão azul' }))
-      .toBe('Rua B - Niterói (ref.: portão azul)')
+  it('número da ficha e endereço', () => {
+    expect(numeroFicha('CH-000012')).toBe('12')
+    expect(enderecoCompleto({ logradouro: 'Rua B', numero_endereco: null, complemento: null, bairro: null, cidade: 'Niterói', uf: 'RJ', cep: null, referencia: 'portão azul' }))
+      .toBe('Rua B, Niterói - RJ (ref.: portão azul)')
   })
 })
 

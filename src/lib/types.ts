@@ -176,6 +176,12 @@ export interface Chamado extends Endereco {
   tecnico_id: string | null
   valor_orcamento: number | null
   parceiro: string | null
+  /** terceirizado: valor do serviço feito pelo parceiro */
+  valor_terceirizado: number | null
+  /** % que fica com a empresa (padrão 50) */
+  percentual_terceirizado: number
+  /** calculado pelo banco: valor × % */
+  receita_terceirizado: number
   observacoes: string | null
   pos_venda: boolean
   romaneio_enviado_em: string | null
@@ -209,6 +215,8 @@ export type NovoChamado = Partial<Endereco> & {
   motivo_id?: string | null
   motivo_obs?: string | null
   parceiro?: string | null
+  valor_terceirizado?: number | null
+  percentual_terceirizado?: number
   observacoes?: string | null
 }
 
@@ -300,6 +308,8 @@ export interface ResumoPraca {
   executados: number
   terceirizados: number
   cancelados: number
+  /** parte da empresa nos serviços passados a parceiros */
+  receita_terceirizado: number
   faturado: number
   recebido: number
   a_receber: number

@@ -20,7 +20,8 @@ export async function resumoPracas(sb: SupabaseClient, f: FiltroPainel): Promise
     ...r,
     chamados: num(r.chamados), em_chamado: num(r.em_chamado), orcamentos: num(r.orcamentos),
     agendados: num(r.agendados), no_local: num(r.no_local), executados: num(r.executados),
-    terceirizados: num(r.terceirizados), cancelados: num(r.cancelados), faturado: num(r.faturado),
+    terceirizados: num(r.terceirizados), cancelados: num(r.cancelados),
+    receita_terceirizado: num(r.receita_terceirizado), faturado: num(r.faturado),
     recebido: num(r.recebido), a_receber: num(r.a_receber), os_qtd: num(r.os_qtd),
     ticket_medio: num(r.ticket_medio), taxa_conversao: num(r.taxa_conversao),
   }))
@@ -37,7 +38,7 @@ export function agrupaPorPraca(linhas: ResumoPraca[]): Array<ResumoPraca & { mar
     }
     atual.marcas.push(l)
     for (const k of ['chamados', 'em_chamado', 'orcamentos', 'agendados', 'no_local', 'executados', 'terceirizados',
-      'cancelados', 'faturado', 'recebido', 'a_receber', 'os_qtd'] as const) {
+      'cancelados', 'receita_terceirizado', 'faturado', 'recebido', 'a_receber', 'os_qtd'] as const) {
       atual[k] += l[k]
     }
   }
@@ -55,8 +56,9 @@ export function totalGeral(linhas: ResumoPraca[]) {
       chamados: a.chamados + l.chamados, executados: a.executados + l.executados,
       agendados: a.agendados + l.agendados, cancelados: a.cancelados + l.cancelados,
       faturado: a.faturado + l.faturado, recebido: a.recebido + l.recebido, os_qtd: a.os_qtd + l.os_qtd,
+      receita_terceirizado: a.receita_terceirizado + l.receita_terceirizado,
     }),
-    { chamados: 0, executados: 0, agendados: 0, cancelados: 0, faturado: 0, recebido: 0, os_qtd: 0 },
+    { chamados: 0, executados: 0, agendados: 0, cancelados: 0, faturado: 0, recebido: 0, os_qtd: 0, receita_terceirizado: 0 },
   )
   return {
     ...t,

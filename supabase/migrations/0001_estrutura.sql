@@ -387,6 +387,10 @@ create table if not exists public.chamados (
   tecnico_id        uuid references public.tecnicos(id) on delete set null,
   valor_orcamento   numeric(12,2),
   parceiro          text,                 -- terceirizado: para quem foi passado
+  -- terceirizado: valor do serviço feito pelo parceiro e a parte da empresa (padrão 50%)
+  valor_terceirizado      numeric(12,2),
+  percentual_terceirizado numeric(5,2) not null default 50 check (percentual_terceirizado between 0 and 100),
+  receita_terceirizado    numeric(12,2) generated always as (round(coalesce(valor_terceirizado, 0) * percentual_terceirizado / 100, 2)) stored,
   observacoes       text,
   pos_venda         boolean not null default false,
   romaneio_enviado_em timestamptz,
@@ -726,7 +730,8 @@ begin
     empresa_id, praca_id, marca_id, cliente_id, canal, data_contato, hora_contato,
     turno, turno_manual, nome_contato, telefone, cep, logradouro, numero_endereco,
     complemento, bairro, cidade, uf, referencia, problema, status, agendado_data,
-    agendado_hora, tecnico_id, valor_orcamento, motivo_id, motivo_obs, parceiro, observacoes
+    agendado_hora, tecnico_id, valor_orcamento, motivo_id, motivo_obs, parceiro, valor_terceirizado,
+    percentual_terceirizado, observacoes
   ) values (
     v_empresa,
     (p ->> 'praca_id')::uuid,
@@ -751,6 +756,8 @@ begin
     nullif(p ->> 'motivo_id', '')::uuid,
     nullif(p ->> 'motivo_obs', ''),
     nullif(p ->> 'parceiro', ''),
+    nullif(p ->> 'valor_terceirizado', '')::numeric,
+    coalesce(nullif(p ->> 'percentual_terceirizado', '')::numeric, 50),
     nullif(p ->> 'observacoes', '')
   ) returning * into v_row;
 
@@ -838,6 +845,7 @@ returns table (
   praca_id uuid, praca text, marca_id uuid, marca text,
   chamados bigint, em_chamado bigint, orcamentos bigint, agendados bigint, no_local bigint,
   executados bigint, terceirizados bigint, cancelados bigint,
+  receita_terceirizado numeric,
   faturado numeric, recebido numeric, a_receber numeric, os_qtd bigint, ticket_medio numeric,
   taxa_conversao numeric
 )
@@ -860,6 +868,7 @@ language sql stable security invoker set search_path = public as $$
       count(*) filter (where status = 'no_local') as no_local,
       count(*) filter (where status = 'executado') as executados,
       count(*) filter (where status = 'terceirizado') as terceirizados,
+      sum(receita_terceirizado) filter (where status = 'terceirizado') as receita_terceirizado,
       count(*) filter (where status = 'cancelado') as cancelados
     from public.chamados ch
     where ch.empresa_id = public.minha_empresa() and ch.excluido_em is null
@@ -880,6 +889,7 @@ language sql stable security invoker set search_path = public as $$
   select s.praca_id, s.praca, s.marca_id, s.marca,
     coalesce(c.chamados, 0), coalesce(c.em_chamado, 0), coalesce(c.orcamentos, 0), coalesce(c.agendados, 0),
     coalesce(c.no_local, 0), coalesce(c.executados, 0), coalesce(c.terceirizados, 0), coalesce(c.cancelados, 0),
+    coalesce(c.receita_terceirizado, 0),
     coalesce(o.faturado, 0), coalesce(o.recebido, 0), coalesce(o.faturado, 0) - coalesce(o.recebido, 0),
     coalesce(o.os_qtd, 0),
     case when coalesce(o.os_qtd, 0) > 0 then round(o.faturado / o.os_qtd, 2) else 0 end,
@@ -1101,5 +1111,39 @@ grant execute on function public.turno_de(uuid, date, time) to authenticated;
 grant execute on function public.excluir_chamado(uuid) to authenticated;
 grant execute on function public.restaurar_chamado(uuid) to authenticated;
 grant execute on function public.regiao_do_endereco(uuid, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Endurecimento (recomendações do Security Advisor do Supabase)
+-- ---------------------------------------------------------------------
+-- search_path fixo em todas as funções
+alter function public.normaliza_telefone(text) set search_path = public;
+alter function public.normaliza_texto(text) set search_path = public;
+alter function public.set_updated_at() set search_path = public;
+alter function public._regiao_regras_normaliza() set search_path = public;
+alter function public.regiao_do_endereco(uuid, text, text) set search_path = public;
+alter function public.turno_de(uuid, date, time) set search_path = public;
+
+-- Ninguém sem login executa função nenhuma; funções internas e de trigger
+-- não são chamáveis pela API (triggers continuam funcionando).
+revoke execute on all functions in schema public from public, anon;
+revoke execute on function
+  public._chamados_before(), public._chamados_historico(), public._os_before(), public._os_after(),
+  public._os_itens_after(), public._os_comissao_guard(), public._profiles_guard(),
+  public._regiao_regras_normaliza(), public.set_updated_at(), public.handle_new_user(),
+  public.proxima_sequencia(uuid, text)
+from authenticated;
+
+-- O que o app (usuário logado) usa:
+grant execute on function
+  public.minha_empresa(), public.meu_papel(), public.sou_gestor(),
+  public.normaliza_telefone(text), public.normaliza_texto(text),
+  public.criar_chamado(jsonb), public.buscar_por_telefone(text), public.buscar_clientes(text, int),
+  public.resumo_pracas(date, date, uuid, uuid), public.ranking(text, date, date, uuid, uuid),
+  public.turno_de(uuid, date, time), public.regiao_do_endereco(uuid, text, text),
+  public.excluir_chamado(uuid), public.restaurar_chamado(uuid)
+to authenticated;
+
+-- funções novas também nascem fechadas para anon
+alter default privileges in schema public revoke execute on functions from public, anon;
 
 notify pgrst, 'reload schema';

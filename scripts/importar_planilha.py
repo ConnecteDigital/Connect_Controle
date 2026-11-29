@@ -250,12 +250,13 @@ def main():
                if c['tecnico'] else 'null')
         regiao = (f"(select id from public.regioes where praca_id = {praca} and nome = {q(c['regiao'])})" if c['regiao'] else 'null')
         cols = ('empresa_id, praca_id, marca_id, regiao_id, regiao_manual, canal, data_contato, hora_contato, turno, turno_manual, '
-                'nome_contato, bairro, cidade, problema, status, motivo_obs, agendado_data, tecnico_id, observacoes, '
+                'nome_contato, bairro, cidade, problema, status, motivo_obs, agendado_data, tecnico_id, valor_terceirizado, observacoes, '
                 'pos_venda, os_legado, atendente_id, atendente_nome, origem_importacao')
         vals = ', '.join([
             emp, praca, marca, regiao, q(c['regiao'] is not None), q(c['canal']), q(c['data']), "'12:00'",
             q(c['turno']), q(c['turno'] is not None), q(c['nome']), q(c['bairro']), q(c['cidade']), q(c['problema']),
-            q(c['status']), q(c['motivo_obs']), q(c['data']) if c['status'] == 'agendado' else 'null', tec, q(c['obs']),
+            q(c['status']), q(c['motivo_obs']), q(c['data']) if c['status'] == 'agendado' else 'null', tec,
+            q(c['valor']) if c['status'] == 'terceirizado' else 'null', q(c['obs']),
             q(c['pos_venda']), q(c['os_legado']), 'null', q(c['atendente']), q('planilha:' + c['aba']),
         ])
         if c['status'] == 'executado' and c['valor']:
