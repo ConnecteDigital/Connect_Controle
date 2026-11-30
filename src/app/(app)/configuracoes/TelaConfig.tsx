@@ -4,8 +4,8 @@ import { ABAS, type Aba } from './abas'
 
 import { useMemo, useRef, useState, useTransition, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Clock, ExternalLink, MapPin, Plus, RotateCcw, UserPlus, X } from 'lucide-react'
-import { editarMarca, editarPraca, editarSite, editarUsuario, salvarHorario, salvarModeloRomaneio, vincularUsuario } from '@/app/actions/config'
+import { ChevronDown, Clock, ExternalLink, FileText, MapPin, Plus, RotateCcw, UserPlus, X } from 'lucide-react'
+import { editarDadosOs, editarMarca, editarPraca, editarSite, editarUsuario, salvarHorario, salvarModeloRomaneio, vincularUsuario } from '@/app/actions/config'
 import { Gaveta } from '@/components/Gaveta'
 import { useToast } from '@/components/Toast'
 import { Bolha, selecionarNaUrl } from '@/components/peek'
@@ -14,8 +14,8 @@ import { PAPEL_LABEL } from '@/lib/permissoes'
 import { montaRomaneio, ROMANEIO_PADRAO, type DadosRomaneio } from '@/lib/domain/romaneio'
 import { formataTelefone, mascaraTelefone } from '@/lib/domain/telefone'
 import { TURNO_LABEL, turnoDe } from '@/lib/domain/turno'
-import type { Usuario } from '@/lib/db/config'
-import type { HorarioComercial, Marca, Papel, Praca, Site } from '@/lib/types'
+import type { CampoDadosOs, DadosOsSite, SiteConfig, Usuario } from '@/lib/db/config'
+import type { HorarioComercial, Marca, Papel, Praca } from '@/lib/types'
 import { Editavel, InterruptorSalvo } from './Editavel'
 
 
@@ -28,7 +28,7 @@ export interface TelaConfigProps {
   eu: string
   marcas: Marca[]
   pracas: Praca[]
-  sites: Site[]
+  sites: SiteConfig[]
   horario: HorarioComercial
   romaneioModelo: string | null
   /** yyyy-mm-dd, para o exemplo do romaneio */
@@ -297,7 +297,7 @@ function CartaoMarca({ m }: { m: Marca }) {
 
 /* ------------------------------------------------------------------ praças */
 
-function AbaPracas({ pracas, sites, marcas }: { pracas: Praca[]; sites: Site[]; marcas: Marca[] }) {
+function AbaPracas({ pracas, sites, marcas }: { pracas: Praca[]; sites: SiteConfig[]; marcas: Marca[] }) {
   return (
     <div className="grid gap-3.5 xl:grid-cols-2">
       {pracas.map((p) => <CartaoPraca key={p.id} p={p} sites={sites.filter((s) => s.praca_id === p.id)} marcas={marcas} />)}
@@ -305,7 +305,7 @@ function AbaPracas({ pracas, sites, marcas }: { pracas: Praca[]; sites: Site[]; 
   )
 }
 
-function CartaoPraca({ p, sites, marcas }: { p: Praca; sites: Site[]; marcas: Marca[] }) {
+function CartaoPraca({ p, sites, marcas }: { p: Praca; sites: SiteConfig[]; marcas: Marca[] }) {
   const toast = useToast()
   const [cidades, setCidades] = useState(p.cidades)
   const [base, setBase] = useState(p.cidades)
@@ -355,6 +355,15 @@ function CartaoPraca({ p, sites, marcas }: { p: Praca; sites: Site[]; marcas: Ma
         )}
       </div>
 
+      {linhas.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-2 text-[11.5px] text-faint">Cabeçalho da ordem de serviço <span className="text-faint/80">· sai na OS impressa e no link de assinatura</span></p>
+          <div className="flex flex-col gap-1.5">
+            {linhas.map(({ m, s }) => <CabecalhoOs key={s!.id} site={s!} marca={m} />)}
+          </div>
+        </div>
+      )}
+
       <div className="mt-4">
         <p className="mb-2 text-[11.5px] text-faint">Cidades atendidas <span className="text-faint/80">· sugerem a praça pelo CEP</span></p>
         <div className="flex flex-wrap gap-1.5">
@@ -376,6 +385,61 @@ function CartaoPraca({ p, sites, marcas }: { p: Praca; sites: Site[]; marcas: Ma
         </div>
       </div>
     </section>
+  )
+}
+
+const CAMPOS_OS: { c: CampoDadosOs; l: string; ph: string; tipo?: 'text' | 'email' | 'url'; largo?: boolean }[] = [
+  { c: 'razao', l: 'Razão social', ph: 'Nome da empresa na OS', largo: true },
+  { c: 'cnpj', l: 'CNPJ', ph: '00.000.000/0001-00' },
+  { c: 'telefones', l: 'Telefones', ph: '(00) 00000-0000, (00) 0000-0000' },
+  { c: 'endereco', l: 'Endereço', ph: 'Rua, número - bairro - cidade/UF', largo: true },
+  { c: 'email', l: 'E-mail', ph: 'contato@empresa.com.br', tipo: 'email' },
+  { c: 'site', l: 'Site', ph: 'www.empresa.com.br', tipo: 'url' },
+  { c: 'rodape', l: 'Rodapé', ph: 'Texto no fim da OS (padrão: razão social)', largo: true },
+]
+
+/** Dados do cabeçalho da OS de um site (praça × marca), editáveis no lugar. */
+function CabecalhoOs({ site, marca }: { site: SiteConfig; marca: Marca }) {
+  const [aberto, setAberto] = useState(false)
+  const [dados, setDados] = useState<DadosOsSite>(site.dados_os ?? {})
+  const [base, setBase] = useState(site.dados_os)
+  if (site.dados_os !== base) { setBase(site.dados_os); setDados(site.dados_os ?? {}) }
+  const preenchidos = CAMPOS_OS.filter((x) => dados[x.c]?.trim()).length
+  const resumo = [dados.razao, dados.cnpj].filter(Boolean).join(' · ')
+
+  return (
+    <div className="rounded-2xl bg-surface-2 shadow-[inset_0_0_0_1px_var(--border)]">
+      <button type="button" onClick={() => setAberto((a) => !a)} aria-expanded={aberto}
+        className="grid w-full grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl py-2.5 pl-3.5 pr-3 text-left transition-colors hover:bg-hover">
+        <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold"><Ponto cor={marca.cor} /><span className="truncate">{marca.nome_curto}</span></span>
+        <span className="flex min-w-0 items-center gap-2 text-[12.5px]">
+          <FileText size={13} className="shrink-0 text-faint" />
+          <span className={`truncate ${resumo ? 'text-fg' : 'text-faint'}`}>{resumo || 'Cabeçalho a preencher'}</span>
+        </span>
+        <span className="flex items-center gap-2 text-[11.5px] text-faint">
+          <span className="num hidden sm:inline">{preenchidos}/{CAMPOS_OS.length}</span>
+          <motion.span animate={{ rotate: aberto ? 180 : 0 }} transition={{ duration: 0.18 }}><ChevronDown size={15} /></motion.span>
+        </span>
+      </button>
+      <AnimatePresence initial={false}>
+        {aberto && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-hidden">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-2 px-3.5 pb-3.5 pt-1 sm:grid-cols-2">
+              {CAMPOS_OS.map((x) => (
+                <Editavel key={x.c} rotulo={x.l} valor={dados[x.c] ?? ''} placeholder={x.ph} tipo={x.tipo}
+                  className={x.largo ? 'sm:col-span-2' : ''}
+                  aoSalvar={async (v) => {
+                    const r = await editarDadosOs(site.id, x.c, v)
+                    if (r.ok) setDados((d) => ({ ...d, [x.c]: v.replace(/\s+/g, ' ').trim() || undefined }))
+                    return ok(r)
+                  }} />
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }
 

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured } from './config'
 
 // /preview: telas com dados fictícios, só existe em desenvolvimento (a página dá 404 em produção)
-const PUBLIC_PATHS = process.env.NODE_ENV === 'production' ? ['/login'] : ['/login', '/preview']
+const PUBLIC_PATHS = process.env.NODE_ENV === 'production' ? ['/login', '/assinar/'] : ['/login', '/assinar/', '/preview']
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request })
@@ -47,7 +47,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl)
   }
 
-  if (user && isPublicPath) {
+  // logado abrindo /assinar (ex.: técnico entrega o celular ao cliente) fica na página
+  if (user && isPublicPath && !request.nextUrl.pathname.startsWith('/assinar')) {
     const dashboardUrl = request.nextUrl.clone()
     dashboardUrl.pathname = '/'
     return NextResponse.redirect(dashboardUrl)

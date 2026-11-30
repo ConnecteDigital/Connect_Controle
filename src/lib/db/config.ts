@@ -48,10 +48,26 @@ export async function vincularUsuario(sb: SupabaseClient, email: string, nome: s
 
 /* ------------------------------------------------------------------ rede */
 
+/** Cabeçalho da OS (impressa/virtual) de cada site — sites.dados_os, migration 0010. */
+export interface DadosOsSite {
+  razao?: string
+  cnpj?: string
+  endereco?: string
+  telefones?: string
+  email?: string
+  site?: string
+  rodape?: string
+}
+export type CampoDadosOs = keyof DadosOsSite
+export const CAMPOS_DADOS_OS: CampoDadosOs[] = ['razao', 'cnpj', 'endereco', 'telefones', 'email', 'site', 'rodape']
+
+/** Site com o cabeçalho da OS (ausente enquanto a 0010 não for aplicada). */
+export type SiteConfig = Site & { dados_os?: DadosOsSite | null }
+
 export interface Rede {
   marcas: Marca[]
   pracas: Praca[]
-  sites: Site[]
+  sites: SiteConfig[]
 }
 
 /** Marcas, praças e sites (inclusive inativos). */
@@ -62,7 +78,7 @@ export async function carregarRede(sb: SupabaseClient): Promise<Rede> {
     sb.from('sites').select('*'),
   ])
   for (const r of [marcas, pracas, sites]) if (r.error) throw new Error(traduzErro(r.error.message))
-  return { marcas: marcas.data as Marca[], pracas: pracas.data as Praca[], sites: sites.data as Site[] }
+  return { marcas: marcas.data as Marca[], pracas: pracas.data as Praca[], sites: sites.data as SiteConfig[] }
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -95,6 +111,27 @@ export async function atualizarSite(sb: SupabaseClient, id: string, campos: Part
   const { data, error } = await sb.from('sites').update(limpo).eq('id', id).select('id').maybeSingle()
   if (error) throw new Error(traduzErro(error.message))
   if (!data) throw new Error('Você não tem permissão para isso.')
+}
+
+/** Troca um campo do cabeçalho da OS do site (mantém os outros). Vazio apaga. */
+export async function atualizarDadosOs(sb: SupabaseClient, id: string, campo: CampoDadosOs, valor: string): Promise<DadosOsSite> {
+  if (!CAMPOS_DADOS_OS.includes(campo)) throw new Error('Campo inválido.')
+  const v = valor.replace(/\s+/g, ' ').trim()
+  if (v.length > 240) throw new Error('Texto muito longo (máx. 240 caracteres).')
+  if (campo === 'email' && v && !/^\S+@\S+\.\S+$/.test(v)) throw new Error('Informe um e-mail válido.')
+  const atual = await sb.from('sites').select('dados_os').eq('id', id).maybeSingle()
+  if (atual.error) {
+    if (/dados_os/.test(atual.error.message)) throw new Error('Falta aplicar a atualização 0010 do banco (OS virtual). Peça ao suporte.')
+    throw new Error(traduzErro(atual.error.message))
+  }
+  if (!atual.data) throw new Error('Site não encontrado.')
+  const dados: DadosOsSite = { ...((atual.data.dados_os ?? {}) as DadosOsSite) }
+  if (v) dados[campo] = v
+  else delete dados[campo]
+  const { data, error } = await sb.from('sites').update({ dados_os: dados }).eq('id', id).select('dados_os').maybeSingle()
+  if (error) throw new Error(traduzErro(error.message))
+  if (!data) throw new Error('Você não tem permissão para isso.')
+  return data.dados_os as DadosOsSite
 }
 
 /* ------------------------------------------------------------------ empresa */

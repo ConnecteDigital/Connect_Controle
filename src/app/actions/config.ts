@@ -57,6 +57,16 @@ export async function editarSite(id: string, campos: Partial<Pick<Site, 'telefon
   })
 }
 
+/** Um campo do cabeçalho da OS do site (razão social, CNPJ...). */
+export async function editarDadosOs(id: string, campo: db.CampoDadosOs, valor: string): Promise<Resultado> {
+  return executa(async () => {
+    await exigeSessao({ gestor: true })
+    await db.atualizarDadosOs(await createClient(), id, campo, valor)
+    revalidatePath('/configuracoes')
+    return undefined
+  })
+}
+
 /** Horário comercial (define o turno automático do chamado). */
 export async function salvarHorario(h: HorarioComercial): Promise<Resultado> {
   return executa(async () => {
