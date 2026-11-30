@@ -44,6 +44,11 @@ export async function carregarCadastros(sb: SupabaseClient): Promise<Cadastros> 
   }
 }
 
+/** O técnico atende essa praça? (praça dele, praças extras, ou sem praça = todas) */
+export function atendePraca(t: { praca_id: string | null; pracas_extra?: string[] | null }, pracaId: string): boolean {
+  return !t.praca_id || t.praca_id === pracaId || !!t.pracas_extra?.includes(pracaId)
+}
+
 /** Recorta praças e sites às praças liberadas do usuário (null = todas). */
 export function cadastrosDoUsuario<T extends Pick<Cadastros, 'pracas' | 'sites'>>(c: T, permitidas: string[] | null | undefined): T {
   if (!permitidas?.length) return c

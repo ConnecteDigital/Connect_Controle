@@ -18,7 +18,7 @@ import {
 import { OsEditor } from './[id]/OsEditor'
 import { EditarChamado } from './[id]/EditarChamado'
 import type { RomaneioPronto } from '@/lib/romaneio-chamado'
-import type { Cadastros } from '@/lib/db/cadastros'
+import { atendePraca, type Cadastros } from '@/lib/db/cadastros'
 import type { ChamadoCompleto } from '@/lib/db/chamados'
 import type { Chamado, HistoricoChamado, StatusChamado } from '@/lib/types'
 
@@ -73,7 +73,7 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, podeOper
   const marca = cad.marcas.find((x) => x.id === c.marca_id)
   const regiao = cad.regioes.find((x) => x.id === c.regiao_id)
   const motivo = cad.motivos.find((x) => x.id === c.motivo_id)
-  const tecnicosPraca = cad.tecnicos.filter((t) => !t.praca_id || t.praca_id === c.praca_id).map((t) => ({ id: t.id, nome: t.nome }))
+  const tecnicosPraca = cad.tecnicos.filter((t) => atendePraca(t, c.praca_id)).map((t) => ({ id: t.id, nome: t.nome }))
   const wa = c.telefone ? linkWhatsappCliente(c.telefone) : null
   const mapa = linkMapa(c)
   const endereco = enderecoCompleto(c)

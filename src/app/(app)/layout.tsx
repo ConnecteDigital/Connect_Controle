@@ -24,7 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       horario={sessao.empresa.config.horario_comercial ?? HORARIO_PADRAO}
       cadastros={{
         problemas: cad.problemas.map((p) => p.nome),
-        tecnicos: cad.tecnicos.map((t) => ({ id: t.id, nome: t.nome, praca_id: t.praca_id })),
+        tecnicos: cad.tecnicos.map((t) => ({ id: t.id, nome: t.nome, praca_id: t.praca_id, pracas_extra: t.pracas_extra })),
         motivosCancelamento: cad.motivos.filter((m) => m.status === 'cancelado').map((m) => ({ id: m.id, nome: m.nome })),
       }}
     >

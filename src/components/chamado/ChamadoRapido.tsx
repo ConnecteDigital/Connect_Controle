@@ -1,5 +1,7 @@
 'use client'
 
+import { atendePraca } from '@/lib/db/cadastros'
+
 import { useEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, MessageCircle, Phone } from 'lucide-react'
@@ -20,7 +22,7 @@ export interface DadosChamadoRapido {
   marcaNome: string
   uf: string | null
   problemas: string[]
-  tecnicos: { id: string; nome: string; praca_id: string | null }[]
+  tecnicos: { id: string; nome: string; praca_id: string | null; pracas_extra?: string[] }[]
   motivosCancelamento: { id: string; nome: string }[]
   horario: HorarioComercial
 }
@@ -95,7 +97,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const telRef = useRef<HTMLInputElement>(null)
   useEffect(() => { telRef.current?.focus() }, [])
 
-  const tecnicos = dados.tecnicos.filter((t) => !t.praca_id || t.praca_id === dados.contexto.praca_id)
+  const tecnicos = dados.tecnicos.filter((t) => atendePraca(t, dados.contexto.praca_id))
 
   // ficha pelo telefone: cliente, negativado, chamados recentes na rede toda
   useEffect(() => {

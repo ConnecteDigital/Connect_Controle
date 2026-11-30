@@ -92,6 +92,8 @@ export interface Tecnico {
   grupo_whatsapp_url: string | null
   percentual_comissao: number
   ativo: boolean
+  /** outras praças que também atende (ex.: Rio → Petrópolis) */
+  pracas_extra?: string[]
 }
 
 export interface Problema {
