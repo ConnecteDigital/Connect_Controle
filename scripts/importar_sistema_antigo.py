@@ -10,7 +10,9 @@ Saída: um .sql re-executável (apaga a importação anterior da mesma base,
 marcada em chamados.origem_importacao = 'sistema_antigo:<base>:<ano>').
 
 Regras combinadas com o dono:
-  - Toda OS vira um chamado com a OS dentro, inclusive as vazias (sem valor).
+  - OS com valor vira chamado executado com a OS dentro. OS zerada (visita
+    aprovada sem serviço fechado): até 30 dias → agendado; mais antiga →
+    cancelado "sem valor no sistema antigo".
   - Status: Finalizado/sem status → executado e pago; Pagamento Pendente /
     Aberto → executado e pendente; Cancelado → chamado cancelado (sem OS; o
     valor fica nas observações, fora do faturado).
@@ -264,6 +266,7 @@ def main():
     ap.add_argument('--os', nargs='+', required=True)
     ap.add_argument('--clientes')
     ap.add_argument('--saida', required=True)
+    ap.add_argument('--hoje', default=None, help='yyyy-mm-dd (padrão: hoje); OS zerada até 30 dias antes vira agendado')
     a = ap.parse_args()
 
     ordens = []
@@ -275,6 +278,9 @@ def main():
     for c in clientes:
         por_nome.setdefault(norm(c['nome']), c)
 
+    import datetime as _dt
+    hoje = _dt.date.fromisoformat(a.hoje) if a.hoje else _dt.date.today()
+    limite_agenda = (hoje - _dt.timedelta(days=30)).isoformat()
     rel = Counter()
     valores = defaultdict(float)
     emp = f"(select id from public.empresas where slug = {q(a.empresa)})"
@@ -354,10 +360,15 @@ def main():
         ] if x)
         problema = problema_de(o['itens'][0]['desc']) if o['itens'] else None
 
+        zerada = vt == 0 and not terc
         if st == 'cancelado':
             status = 'cancelado'
         elif terc:
             status = 'terceirizado'
+        elif zerada and o['data'] >= limite_agenda:
+            status = 'agendado'  # visita aprovada, serviço ainda não finalizado
+        elif zerada:
+            status = 'cancelado'  # foi e não fechou
         else:
             status = 'executado'
 
@@ -372,15 +383,16 @@ def main():
         if status == 'terceirizado':
             valor_terc = ts or vt or None
             pct = round(min(max(vt / ts * 100, 0), 100), 2) if ts else (100 if vt else 50)
-        cols = ('empresa_id, praca_id, marca_id, canal, data_contato, hora_contato, nome_contato, telefone, cep, logradouro, '
+        cols = ('agendado_data, empresa_id, praca_id, marca_id, canal, data_contato, hora_contato, nome_contato, telefone, cep, logradouro, '
                 'numero_endereco, complemento, bairro, cidade, uf, problema, status, motivo_obs, parceiro, valor_terceirizado, '
                 'percentual_terceirizado, observacoes, os_legado, atendente_nome, origem_importacao, cliente_id')
         vals = ', '.join([
-            emp, praca_sql, marca, q('whatsapp'), q(o['data']), q('12:00'), q(o.get('cliente') or 'Sem nome'),
+            q(o['data']) if status == 'agendado' else 'null', emp, praca_sql, marca, q('whatsapp'), q(o['data']), q('12:00'), q(o.get('cliente') or 'Sem nome'),
             q(cli['telefone'] if cli else None), q(cli.get('cep') if cli else None), q(cli.get('logradouro') if cli else None),
             q(cli.get('numero') if cli else None), q(cli.get('complemento') if cli else None), q(cli.get('bairro') if cli else None),
             q(cli.get('cidade') if cli else None), q(cli.get('uf') if cli else None), q(problema), q(status),
-            q(f'Cancelada no sistema antigo (valor R$ {vt:.2f})') if status == 'cancelado' else 'null',
+            (q('Sem valor no sistema antigo (visita sem fechamento)') if zerada and status == 'cancelado'
+             else q(f'Cancelada no sistema antigo (valor R$ {vt:.2f})') if status == 'cancelado' else 'null'),
             q(resp) if status == 'terceirizado' else 'null', q(valor_terc), q(pct), q(obs), q(o['numero']), q(atend),
             q(f'sistema_antigo:{a.base}:{ano}'), cli_sql,
         ])
@@ -409,11 +421,12 @@ def main():
                 f"select id, data_contato, {tec_sql}, {q(sub)}, {q(desconto)}, {q('pago' if pago and vt > 0 else 'pendente')}, "
                 f"{q('Importada do sistema antigo · OS ' + o['numero'])} from ch returning id){cte_itens} select 1;")
             valores[f'{ano} faturado (OS)'] += vt
-            rel['OS sem valor (importadas zeradas)'] += vt == 0
         else:
             sql.append(f"insert into public.chamados ({cols}) values ({vals});")
             if status == 'terceirizado':
                 valores[f'{ano} terceirizado (parte da empresa)'] += vt
+            elif zerada:
+                rel[f'OS zerada → {status}'] += 1
             else:
                 valores[f'{ano} cancelado (fora do faturado)'] += vt
         valores[f'{ano} total do sistema antigo'] += vt
