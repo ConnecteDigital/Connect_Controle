@@ -6,7 +6,8 @@ import { STATUS } from '@/lib/domain/status'
 import { romaneioDoChamado } from '@/lib/romaneio-chamado'
 import { podeOperar, podeVer, telaInicial } from '@/lib/permissoes'
 import type { StatusChamado } from '@/lib/types'
-import { ListaChamados, PERIODOS } from './ListaChamados'
+import { ListaChamados } from './ListaChamados'
+import { PERIODOS } from './periodos'
 import type { DadosPeek } from './PeekChamado'
 
 export const metadata = { title: 'Chamados' }

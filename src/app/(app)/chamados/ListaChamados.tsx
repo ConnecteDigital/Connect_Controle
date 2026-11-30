@@ -13,13 +13,10 @@ import { useAtalho } from '@/components/Toast'
 import { StatusPill, Vazio, chipFiltro, segItem, Segmentado } from '@/components/ui'
 import { AreaPeek, FolhaLista, GrupoDia, IniciaisStatus, linhaLista } from '@/components/peek'
 import { PeekChamado, type DadosPeek } from './PeekChamado'
+import { PERIODOS } from './periodos'
 import type { Cadastros } from '@/lib/db/cadastros'
 import type { Chamado, StatusChamado } from '@/lib/types'
 
-export const PERIODOS: { v: Atalho | 'tudo'; l: string }[] = [
-  { v: 'hoje', l: 'Hoje' }, { v: 'ontem', l: 'Ontem' }, { v: 'semana', l: 'Semana' },
-  { v: 'mes', l: 'Mês' }, { v: 'mes_passado', l: 'Mês passado' }, { v: 'tudo', l: 'Tudo' },
-]
 const DIA = ['', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 
 function rotuloDia(d: string, hoje: string): string {

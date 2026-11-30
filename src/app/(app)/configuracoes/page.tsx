@@ -4,7 +4,8 @@ import { carregarRede, listarUsuarios } from '@/lib/db/config'
 import { hojeSP } from '@/lib/domain/periodo'
 import { HORARIO_PADRAO } from '@/lib/domain/turno'
 import { podeVer, telaInicial } from '@/lib/permissoes'
-import { ABAS, TelaConfig, type Aba } from './TelaConfig'
+import { TelaConfig } from './TelaConfig'
+import { ABAS, type Aba } from './abas'
 
 export const metadata = { title: 'Configurações' }
 

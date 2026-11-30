@@ -1,5 +1,7 @@
 'use client'
 
+import { ABAS, type Aba } from './abas'
+
 import { useMemo, useRef, useState, useTransition, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Clock, ExternalLink, MapPin, Plus, RotateCcw, UserPlus, X } from 'lucide-react'
@@ -16,13 +18,6 @@ import type { Usuario } from '@/lib/db/config'
 import type { HorarioComercial, Marca, Papel, Praca, Site } from '@/lib/types'
 import { Editavel, InterruptorSalvo } from './Editavel'
 
-export type Aba = 'usuarios' | 'marcas' | 'pracas' | 'horario'
-export const ABAS: { v: Aba; l: string }[] = [
-  { v: 'usuarios', l: 'Usuários' },
-  { v: 'marcas', l: 'Marcas' },
-  { v: 'pracas', l: 'Praças e sites' },
-  { v: 'horario', l: 'Horário e romaneio' },
-]
 
 export interface TelaConfigProps {
   abaInicial: Aba
