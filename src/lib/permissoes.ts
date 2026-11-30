@@ -13,6 +13,7 @@ export const PAPEL_LABEL: Record<Papel, string> = {
   atendente: 'Atendente',
   financeiro: 'Financeiro',
   visualizador: 'Visualizador',
+  coordenador: 'Coordenadora',
 }
 
 /** A ordem importa: os 7 primeiros vão na pílula do topo, o resto em "Mais". */
@@ -21,6 +22,8 @@ const ACESSO: Record<Papel, Modulo[]> = {
   atendente: ['inicio', 'chamados', 'agenda', 'orcamentos', 'os', 'clientes'],
   financeiro: ['inicio', 'financeiro', 'os', 'comissoes', 'notas', 'relatorios', 'painel', 'clientes'],
   visualizador: ['painel', 'relatorios'],
+  // vê a operação de todas as bases, sem criar nada
+  coordenador: ['inicio', 'chamados', 'agenda', 'painel', 'relatorios', 'os', 'orcamentos', 'clientes'],
 }
 
 export function podeVer(papel: Papel, modulo: Modulo): boolean {

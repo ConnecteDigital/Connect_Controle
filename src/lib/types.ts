@@ -1,6 +1,6 @@
 // Tipos das tabelas (espelham supabase/migrations/0001_estrutura.sql).
 
-export type Papel = 'master' | 'atendente' | 'financeiro' | 'visualizador'
+export type Papel = 'master' | 'atendente' | 'financeiro' | 'visualizador' | 'coordenador'
 export type Canal = 'whatsapp' | 'ligacao'
 export type Turno = 'comercial' | 'noite' | 'fim_de_semana'
 export type StatusChamado =
@@ -39,6 +39,8 @@ export interface Profile {
   nome: string
   papel: Papel
   ativo: boolean
+  /** praça em que cai ao entrar (sem escolha salva) */
+  praca_padrao_id?: string | null
 }
 
 export interface Marca {

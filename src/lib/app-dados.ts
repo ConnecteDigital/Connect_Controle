@@ -19,7 +19,8 @@ export const carregarApp = cache(async () => {
   let contexto: Contexto | null =
     salvo && contextoValido(cad, salvo.praca_id, salvo.marca_id) ? salvo : null
   if (!contexto) {
-    const primeiraPraca = cad.pracas[0]
+    // sem escolha salva: a praça fixa da atendente, senão a primeira
+    const primeiraPraca = cad.pracas.find((p) => p.id === sessao.profile.praca_padrao_id) ?? cad.pracas[0]
     const site = primeiraPraca
       ? cad.sites
           .filter((s) => s.praca_id === primeiraPraca.id)

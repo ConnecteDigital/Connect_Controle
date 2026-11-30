@@ -40,19 +40,21 @@ export interface TelaConfigProps {
   hoje: string
 }
 
-const PAPEIS: Papel[] = ['master', 'atendente', 'financeiro', 'visualizador']
+const PAPEIS: Papel[] = ['master', 'coordenador', 'atendente', 'financeiro', 'visualizador']
 const PAPEL_COR: Record<Papel, string> = {
   master: 'var(--foreground)',
   atendente: 'var(--st-agendado)',
   financeiro: 'var(--st-executado)',
   visualizador: 'var(--st-chamado)',
+  coordenador: 'var(--st-no_local)',
 }
-const PLURAL: Record<Papel, string> = { master: 'masters', atendente: 'atendentes', financeiro: 'financeiros', visualizador: 'visualizadores' }
+const PLURAL: Record<Papel, string> = { master: 'masters', atendente: 'atendentes', financeiro: 'financeiros', visualizador: 'visualizadores', coordenador: 'coordenadoras' }
 const PAPEL_DICA: Record<Papel, string> = {
   master: 'Tudo, inclusive usuários, técnicos e configurações.',
   atendente: 'Chamados, agenda, orçamentos, clientes e OS da linha em que está.',
   financeiro: 'Financeiro, pagamento de OS, comissões, notas e relatórios.',
   visualizador: 'Só olha o painel e os relatórios.',
+  coordenador: 'Vê chamados, agenda, OS, painel e relatórios de todas as bases, sem criar nem alterar.',
 }
 
 type Ok = { ok: true } | { ok: false; erro: string }
