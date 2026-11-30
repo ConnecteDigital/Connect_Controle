@@ -58,7 +58,7 @@ export interface DocumentoOSDados {
     endereco: string | null
     cep: string | null
   }
-  responsavel: { tecnico: string | null; equipe: string | null }
+  responsavel: { tecnico: string | null; equipe: string | null; atendente?: string | null }
   itens: ItemDocumentoOS[]
   subtotal: number
   desconto: number

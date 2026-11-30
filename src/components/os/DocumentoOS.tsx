@@ -123,6 +123,7 @@ export function DocumentoOS({ os, className = '', id }: { os: DocumentoOSDados; 
           <p className="dos-num font-semibold">Ordem de Serviço N°: {numeroOs(os.numero)}</p>
           <p className="dos-num">Data de Emissão: {emissao}</p>
           {responsavel && <p>Responsável: {responsavel}</p>}
+          {os.responsavel.atendente && <p>Atendente: {os.responsavel.atendente}</p>}
         </div>
       </section>
 
