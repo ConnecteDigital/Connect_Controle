@@ -13,6 +13,15 @@ export interface FiltroChamados {
   limite?: number
 }
 
+function filtroBusca(busca?: string): string | null {
+  if (!busca?.trim()) return null
+  const b = busca.trim().replace(/[%,()]/g, ' ')
+  const digitos = b.replace(/\D/g, '')
+  const ors = [`nome_contato.ilike.%${b}%`, `numero.ilike.%${b}%`, `bairro.ilike.%${b}%`]
+  if (digitos.length >= 4) ors.push(`telefone_norm.like.%${digitos}%`)
+  return ors.join(',')
+}
+
 /** Lista do contexto (praça × marca), mais recentes primeiro. */
 export async function listarChamados(sb: SupabaseClient, f: FiltroChamados): Promise<Chamado[]> {
   let q = sb
@@ -27,16 +36,30 @@ export async function listarChamados(sb: SupabaseClient, f: FiltroChamados): Pro
   if (f.de) q = q.gte('data_contato', f.de)
   if (f.ate) q = q.lte('data_contato', f.ate)
   if (f.status?.length) q = q.in('status', f.status)
-  if (f.busca?.trim()) {
-    const b = f.busca.trim().replace(/[%,()]/g, ' ')
-    const digitos = b.replace(/\D/g, '')
-    const ors = [`nome_contato.ilike.%${b}%`, `numero.ilike.%${b}%`, `bairro.ilike.%${b}%`]
-    if (digitos.length >= 4) ors.push(`telefone_norm.like.%${digitos}%`)
-    q = q.or(ors.join(','))
+  const ors = filtroBusca(f.busca)
+  if (ors) q = q.or(ors)
+  // importados sem marca definida aparecem nas duas marcas da praça
+  let pendentes = sb
+    .from('chamados')
+    .select('*')
+    .eq('praca_id', f.contexto.praca_id)
+    .neq('marca_id', f.contexto.marca_id)
+    .eq('marca_a_confirmar', true)
+    .is('excluido_em', null)
+    .limit(200)
+  if (f.de) pendentes = pendentes.gte('data_contato', f.de)
+  if (f.ate) pendentes = pendentes.lte('data_contato', f.ate)
+  if (f.status?.length) pendentes = pendentes.in('status', f.status)
+  if (ors) pendentes = pendentes.or(ors)
+  const [r, p] = await Promise.all([q, pendentes])
+  if (r.error) throw new Error(r.error.message)
+  const lista = r.data as Chamado[]
+  // coluna nova: se a migração ainda não rodou, segue sem os pendentes
+  if (!p.error && p.data?.length) {
+    lista.push(...(p.data as Chamado[]))
+    lista.sort((a, b) => (b.data_contato + b.hora_contato).localeCompare(a.data_contato + a.hora_contato))
   }
-  const { data, error } = await q
-  if (error) throw new Error(error.message)
-  return data as Chamado[]
+  return lista
 }
 
 /** Agenda do contexto: agendados de um intervalo, por data/hora. */
@@ -92,7 +115,7 @@ export type EdicaoChamado = Partial<Pick<Chamado,
   | 'regiao_id' | 'regiao_manual' | 'problema' | 'status' | 'motivo_id' | 'motivo_obs' | 'agendado_data'
   | 'agendado_hora' | 'tecnico_id' | 'valor_orcamento' | 'parceiro' | 'valor_terceirizado' | 'percentual_terceirizado'
   | 'observacoes' | 'pos_venda'
-  | 'cliente_id' | 'praca_id' | 'marca_id'>>
+  | 'cliente_id' | 'praca_id' | 'marca_id' | 'marca_a_confirmar'>>
 
 export async function atualizarChamado(sb: SupabaseClient, id: string, campos: EdicaoChamado): Promise<Chamado> {
   const { data, error } = await sb.from('chamados').update(campos).eq('id', id).select('*').single()

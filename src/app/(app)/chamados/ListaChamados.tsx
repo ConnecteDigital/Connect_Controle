@@ -39,7 +39,7 @@ export interface ListaProps {
   q?: string
   pracaNome?: string
   marcaNome?: string
-  cad: Pick<Cadastros, 'pracas' | 'marcas' | 'regioes' | 'tecnicos' | 'motivos' | 'servicos'>
+  cad: Pick<Cadastros, 'pracas' | 'marcas' | 'sites' | 'regioes' | 'tecnicos' | 'motivos' | 'servicos'>
   /** detalhes do chamado em `?id=` (carregados no servidor) */
   detalhe: DadosPeek | null
   selecionado: string | null
@@ -171,7 +171,10 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
                     </span>
                     <IniciaisStatus nome={c.nome_contato} cor={`var(--st-${c.status})`} className="max-sm:hidden" />
                     <span className="min-w-0">
-                      <b className="block truncate text-[14px] font-semibold">{c.nome_contato || 'Sem nome'}</b>
+                      <b className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold">
+                        <span className="truncate">{c.nome_contato || 'Sem nome'}</span>
+                        {c.marca_a_confirmar && <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--warning)_15%,transparent)] px-1.5 py-px text-[10.5px] font-semibold text-warning" title="Importado sem marca: confirme se foi SOS ou Rápido">marca?</span>}
+                      </b>
                       <span className="num block truncate text-[12px] text-soft">
                         <span className={aberto ? '' : 'lg:hidden'}>{c.problema ? `${c.problema} · ` : ''}</span>
                         {formataTelefone(c.telefone) || c.numero}

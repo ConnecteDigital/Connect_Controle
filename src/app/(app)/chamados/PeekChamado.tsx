@@ -51,7 +51,7 @@ export interface PeekProps {
   base: Chamado
   /** detalhes completos (histórico, OS, romaneio); null enquanto carrega */
   dados: DadosPeek | null
-  cad: Pick<Cadastros, 'pracas' | 'marcas' | 'regioes' | 'tecnicos' | 'motivos' | 'servicos'>
+  cad: Pick<Cadastros, 'pracas' | 'marcas' | 'sites' | 'regioes' | 'tecnicos' | 'motivos' | 'servicos'>
   hoje: string
   destaqueRomaneio?: boolean
   podeOperar: boolean
@@ -106,6 +106,8 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, podeOper
           </div>
         )}
 
+        {c.marca_a_confirmar && podeOperar && <ConfirmarMarca c={c} cad={cad} />}
+
         {podeOperar ? (
           <Funil key={`${c.id}-${c.status}-${c.updated_at}`} c={c} tecnicos={tecnicosPraca} hoje={hoje}
             motivos={cad.motivos.map((m) => ({ id: m.id, nome: m.nome, status: m.status }))}
@@ -144,6 +146,32 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, podeOper
         </PeekSecao>
       </PeekCorpo>
     </>
+  )
+}
+
+/** Importado sem marca: a atendente diz se foi SOS ou Rápido. */
+function ConfirmarMarca({ c, cad }: { c: Chamado; cad: Pick<Cadastros, 'marcas' | 'sites'> }) {
+  const router = useRouter()
+  const toast = useToast()
+  const [pendente, start] = useTransition()
+  const marcas = cad.marcas.filter((m) => (cad.sites ?? []).some((s) => s.praca_id === c.praca_id && s.marca_id === m.id))
+  return (
+    <Proximo titulo="Marca a confirmar" className="mb-2.5 shadow-[inset_0_0_0_1.5px_var(--warning)]">
+      <p className="mt-1.5 text-[13px] text-soft">Veio do sistema antigo sem dizer a marca. Qual site atendeu esse cliente?</p>
+      <div className="mt-3 flex gap-2">
+        {marcas.map((m) => (
+          <button key={m.id} type="button" disabled={pendente} className={`${btn.secundario} flex-1`}
+            onClick={() => start(async () => {
+              const r = await editarChamado(c.id, { marca_id: m.id, marca_a_confirmar: false })
+              if (!r.ok) return toast(r.erro, { tipo: 'erro' })
+              toast(`${c.numero} · ${m.nome_curto}`)
+              router.refresh()
+            })}>
+            <span className="size-2 rounded-full" style={{ background: m.cor ?? undefined }} /> É {m.nome_curto}
+          </button>
+        ))}
+      </div>
+    </Proximo>
   )
 }
 

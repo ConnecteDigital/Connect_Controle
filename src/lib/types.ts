@@ -185,6 +185,8 @@ export interface Chamado extends Endereco {
   observacoes: string | null
   pos_venda: boolean
   romaneio_enviado_em: string | null
+  /** importado sem marca: aparece nas duas marcas da praça até confirmar */
+  marca_a_confirmar?: boolean
   os_legado: string | null
   atendente_id: string | null
   atendente_nome: string | null

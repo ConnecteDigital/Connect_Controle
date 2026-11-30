@@ -208,6 +208,7 @@ def ler_clientes(caminho: str) -> list[dict]:
 # ----------------------------------------------------------------- regras
 
 FILIAL_PRACA = [
+    (r'RIO DE JANEIRO', 'Rio de Janeiro'),
     (r'BAURU|JA[UÚ]|FRANCA|MAR[IÍ]LIA|LEN[CÇ]', 'Interior de SP'),
     (r'JO[AÃ]O P', 'João Pessoa'),
     (r'RECIFE', 'Recife'),
@@ -266,6 +267,10 @@ def main():
     ap.add_argument('--os', nargs='+', required=True)
     ap.add_argument('--clientes')
     ap.add_argument('--saida', required=True)
+    ap.add_argument('--planilha-json', help='chamados já importados da planilha (id, os_legado, data_contato, nome_contato, marca, status, aba) para cruzar')
+    ap.add_argument('--abas-planilha', default='', help='trecho do nome das abas cujo nº de OS é deste sistema (ex.: NORTE)')
+    ap.add_argument('--marca-a-confirmar', action='store_true', help='OS que não estão na planilha entram com "marca a confirmar"')
+    ap.add_argument('--tecnico-primeiro-nome', action='store_true', help='técnico só pelo primeiro nome (como na planilha)')
     ap.add_argument('--hoje', default=None, help='yyyy-mm-dd (padrão: hoje); OS zerada até 30 dias antes vira agendado')
     a = ap.parse_args()
 
@@ -283,6 +288,38 @@ def main():
     limite_agenda = (hoje - _dt.timedelta(days=30)).isoformat()
     rel = Counter()
     valores = defaultdict(float)
+
+    # ---- cruzamento com a planilha (mesmo período já importado)
+    planilha = []
+    if a.planilha_json:
+        import json
+        bruto = json.load(open(a.planilha_json, encoding='utf-8'))
+        planilha = bruto[0]['json_agg'] if bruto and isinstance(bruto[0], dict) and 'json_agg' in bruto[0] else bruto
+    por_num = defaultdict(list)
+    for p in planilha:
+        d = re.sub(r'\D', '', p.get('os_legado') or '')
+        if d and a.abas_planilha.lower() in (p.get('aba') or '').lower():
+            por_num[int(d)].append(p)
+    usados = set()
+
+    def dias(x: str, y: str) -> int:
+        import datetime as _d
+        return abs((_d.date.fromisoformat(x) - _d.date.fromisoformat(y)).days)
+
+    def parecido(n1: str | None, n2: str | None) -> bool:
+        a1, a2 = norm(n1).split(), norm(n2).split()
+        return bool(a1 and a2) and (a1[0][:5] == a2[0][:5] or norm(n1)[:8] == norm(n2)[:8])
+
+    def casa(o: dict) -> dict | None:
+        n = int(re.sub(r'\D', '', o['numero']) or 0)
+        cands = [p for p in por_num.get(n, []) if p['id'] not in usados and (dias(p['data_contato'], o['data']) <= 7 or parecido(p['nome_contato'], o.get('cliente')))]
+        cands.sort(key=lambda p: (not parecido(p['nome_contato'], o.get('cliente')), dias(p['data_contato'], o['data'])))
+        if not cands:
+            cands = [p for p in planilha if p['id'] not in usados and dias(p['data_contato'], o['data']) <= 5 and norm(p['nome_contato'])[:10] == norm(o.get('cliente'))[:10]]
+        if cands:
+            usados.add(cands[0]['id'])
+            return cands[0]
+        return None
     emp = f"(select id from public.empresas where slug = {q(a.empresa)})"
     marca = f"(select id from public.marcas where nome_curto = {q(a.marca)} and empresa_id = {emp})"
     sql = [f'-- Importação do sistema antigo: base {a.base} ({len(ordens)} OS, {len(clientes)} clientes)', 'begin;',
@@ -330,6 +367,8 @@ def main():
             return None
         t = re.sub(r'^Gerente\s+', '', t.replace('Raymundo', 'Raimundo').replace('Edmar', 'Edimar'))
         p = t.split()
+        if a.tecnico_primeiro_nome:
+            return p[0]
         if len(p) > 1 and (p[1] in sozinhos or (p[0] in sozinhos and len(variantes[p[0]]) == 1)):
             return p[0]
         return ' '.join(p[:2])
@@ -360,6 +399,55 @@ def main():
         ] if x)
         problema = problema_de(o['itens'][0]['desc']) if o['itens'] else None
 
+        cli_sql = (f"(select id from public.clientes where empresa_id = {emp} and "
+                   + (f"telefone_norm = public.normaliza_telefone({q(cli['telefone'])})" if cli and cli['telefone']
+                      else f"public.normaliza_texto(nome) = public.normaliza_texto({q(o.get('cliente') or '')})")
+                   + " limit 1)")
+        par = casa(o) if planilha else None
+        if par:
+            rel[f"já na planilha ({par['marca']})"] += 1
+            pid = q(par['id'])
+            ja = f"OS {o['numero']} do sistema antigo"
+            if cli:  # planilha não tinha telefone/endereço: completa pela lista de clientes
+                sql.append(f"update public.chamados set cliente_id = coalesce(cliente_id, {cli_sql}), telefone = coalesce(telefone, {q(cli['telefone'])}), "
+                           f"cep = coalesce(cep, {q(cli.get('cep'))}), logradouro = coalesce(logradouro, {q(cli.get('logradouro'))}), "
+                           f"numero_endereco = coalesce(numero_endereco, {q(cli.get('numero'))}), complemento = coalesce(complemento, {q(cli.get('complemento'))}), "
+                           f"bairro = coalesce(bairro, {q(cli.get('bairro'))}), cidade = coalesce(cidade, {q(cli.get('cidade'))}), uf = coalesce(uf, {q(cli.get('uf'))}) "
+                           f"where id = {pid};")
+                rel['planilha completada com telefone/endereço'] += 1
+            sql.append(f"update public.chamados set os_legado = {q(o['numero'])}, problema = coalesce(problema, {q(problema)}), "
+                       f"observacoes = case when coalesce(observacoes, '') like {q('%' + ja + '%')} then observacoes "
+                       f"else concat_ws(E'\\n', observacoes, {q(obs)}) end where id = {pid};")
+            if vt > 0 and not terc and st != 'cancelado':
+                rel[f"planilha {par['status']} → executado com a OS do sistema"] += 1
+                pago = st not in ('pagamento pendente', 'aberto')
+                itens = [i for i in o['itens'] if i['total']]
+                soma = round(sum(i['total'] for i in itens), 2)
+                if soma < vt:
+                    itens.append({'desc': 'Diferença lançada no sistema antigo', 'q': 1, 'unit': round(vt - soma, 2), 'total': round(vt - soma, 2)})
+                    soma = vt
+                desconto = round(soma - vt, 2) if itens else 0
+                sub = soma if itens else vt
+                linhas_itens = []
+                for n, i in enumerate(itens):
+                    qq, uu = (i['q'], i['unit']) if round(i['q'] * i['unit'], 2) == round(i['total'], 2) else (1, i['total'])
+                    linhas_itens.append(f"({q(i['desc'][:500])}, {q(qq)}, {q(uu)}, {n})")
+                cte = ''
+                if linhas_itens:
+                    cte = (", it as (insert into public.os_itens (os_id, descricao, quantidade, valor_unitario, ordem) "
+                           "select os.id, v.d, v.q, v.u, v.o from os, (values " + ', '.join(linhas_itens) + ") v(d, q, u, o) returning 1)")
+                tec_par = (f"(select id from public.tecnicos where empresa_id = {emp} and praca_id = (select praca_id from public.chamados where id = {pid}) "
+                           f"and public.normaliza_texto(nome) = public.normaliza_texto({q(tec)}) limit 1)") if tec else 'null'
+                sql.append(f"delete from public.ordens_servico where chamado_id = {pid};")
+                sql.append(f"with os as (insert into public.ordens_servico (chamado_id, data_execucao, tecnico_id, subtotal, desconto, status_pagamento, observacoes) "
+                           f"values ({pid}, {q(o['data'])}, coalesce({tec_par}, (select tecnico_id from public.chamados where id = {pid})), {q(sub)}, {q(desconto)}, "
+                           f"{q('pago' if pago else 'pendente')}, {q('Importada do sistema antigo · OS ' + o['numero'])}) returning id){cte} select 1;")
+                valores[f'{ano} faturado (OS)'] += vt
+            else:
+                rel[f"planilha {par['status']} mantida (sistema {'zerada' if not vt else o.get('status') or 'terc'})"] += 1
+            valores[f'{ano} total do sistema antigo'] += vt
+            continue
+
         zerada = vt == 0 and not terc
         if st == 'cancelado':
             status = 'cancelado'
@@ -375,19 +463,15 @@ def main():
         praca_sql = f"(select id from public.pracas where nome = {q(praca)} and empresa_id = {emp})"
         tec_sql = (f"(select id from public.tecnicos where empresa_id = {emp} and praca_id = {praca_sql} "
                    f"and public.normaliza_texto(nome) = public.normaliza_texto({q(tec)}) limit 1)") if tec else 'null'
-        cli_sql = (f"(select id from public.clientes where empresa_id = {emp} and "
-                   + (f"telefone_norm = public.normaliza_telefone({q(cli['telefone'])})" if cli and cli['telefone']
-                      else f"public.normaliza_texto(nome) = public.normaliza_texto({q(o.get('cliente') or '')})")
-                   + " limit 1)")
         valor_terc, pct = None, 50
         if status == 'terceirizado':
             valor_terc = ts or vt or None
             pct = round(min(max(vt / ts * 100, 0), 100), 2) if ts else (100 if vt else 50)
-        cols = ('agendado_data, empresa_id, praca_id, marca_id, canal, data_contato, hora_contato, nome_contato, telefone, cep, logradouro, '
+        cols = ('marca_a_confirmar, agendado_data, empresa_id, praca_id, marca_id, canal, data_contato, hora_contato, nome_contato, telefone, cep, logradouro, '
                 'numero_endereco, complemento, bairro, cidade, uf, problema, status, motivo_obs, parceiro, valor_terceirizado, '
                 'percentual_terceirizado, observacoes, os_legado, atendente_nome, origem_importacao, cliente_id')
         vals = ', '.join([
-            q(o['data']) if status == 'agendado' else 'null', emp, praca_sql, marca, q('whatsapp'), q(o['data']), q('12:00'), q(o.get('cliente') or 'Sem nome'),
+            q(bool(a.marca_a_confirmar)), q(o['data']) if status == 'agendado' else 'null', emp, praca_sql, marca, q('whatsapp'), q(o['data']), q('12:00'), q(o.get('cliente') or 'Sem nome'),
             q(cli['telefone'] if cli else None), q(cli.get('cep') if cli else None), q(cli.get('logradouro') if cli else None),
             q(cli.get('numero') if cli else None), q(cli.get('complemento') if cli else None), q(cli.get('bairro') if cli else None),
             q(cli.get('cidade') if cli else None), q(cli.get('uf') if cli else None), q(problema), q(status),
