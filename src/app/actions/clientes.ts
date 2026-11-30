@@ -19,8 +19,16 @@ export async function editarCliente(id: string, campos: db.EdicaoCliente): Promi
   return executa(async () => {
     await exigeSessao()
     const c = await db.atualizarCliente(await createClient(), id, campos)
-    revalidatePath(`/clientes/${id}`)
+    revalidatePath('/clientes')
     return c
+  })
+}
+
+/** Ficha do cliente para o painel da lista (histórico com valores). */
+export async function fichaCliente(id: string): Promise<Resultado<db.FichaCliente | null>> {
+  return executa(async () => {
+    await exigeSessao()
+    return db.fichaCliente(await createClient(), id)
   })
 }
 
