@@ -79,3 +79,72 @@ export async function ranking(sb: SupabaseClient, dimensao: DimensaoRanking, f: 
     ticket_medio: num(r.ticket_medio), taxa_conversao: num(r.taxa_conversao),
   }))
 }
+
+/* ---------------------------------------------------------------- série diária */
+
+export interface PontoFaturado {
+  /** yyyy-mm-dd */
+  dia: string
+  total: number
+}
+
+export function somaDias(d: string, n: number): string {
+  const [y, m, dd] = d.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10)
+}
+
+/**
+ * Faturado por dia de execução (mesma base do resumo: OS de chamado não excluído).
+ * Devolve todos os dias do intervalo (zero onde não teve OS). Falhou → null.
+ */
+export async function faturadoPorDia(sb: SupabaseClient, f: FiltroPainel): Promise<PontoFaturado[] | null> {
+  const porDia = new Map<string, number>()
+  const PAGINA = 1000
+  for (let pagina = 0; pagina < 30; pagina++) {
+    let q = sb
+      .from('ordens_servico')
+      .select('data_execucao,total, chamado:chamados!inner(praca_id,marca_id,excluido_em)')
+      .gte('data_execucao', f.inicio)
+      .lte('data_execucao', f.fim)
+      .is('chamado.excluido_em', null)
+    if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)
+    if (f.marca_id) q = q.eq('chamado.marca_id', f.marca_id)
+    const { data, error } = await q.order('data_execucao').range(pagina * PAGINA, pagina * PAGINA + PAGINA - 1)
+    if (error) return null
+    for (const r of (data ?? []) as { data_execucao: string; total: number | string | null }[]) {
+      const dia = r.data_execucao.slice(0, 10)
+      porDia.set(dia, (porDia.get(dia) ?? 0) + Number(r.total ?? 0))
+    }
+    if (!data || data.length < PAGINA) break
+  }
+  const dias: PontoFaturado[] = []
+  for (let d = f.inicio; d <= f.fim; d = somaDias(d, 1)) dias.push({ dia: d, total: Math.round((porDia.get(d) ?? 0) * 100) / 100 })
+  return dias
+}
+
+/* ---------------------------------------------------------------- comparação */
+
+export type AtalhoPainel = 'hoje' | 'ontem' | 'semana' | 'mes' | 'mes_passado'
+
+/**
+ * Período anterior "justo" para comparar, sem contar dias que ainda não
+ * aconteceram: dia → mesmo dia da semana passada; semana → semana passada até
+ * o mesmo dia; mês → mês passado até o mesmo dia; mês passado → o anterior.
+ */
+export function periodoComparacao(atalho: AtalhoPainel, inicio: string, fim: string, hoje: string): { inicio: string; fim: string; label: string } {
+  const ate = fim > hoje ? hoje : fim
+  if (atalho === 'hoje' || atalho === 'ontem') {
+    const d = somaDias(inicio, -7)
+    const dow = new Date(`${d}T12:00:00Z`).getUTCDay()
+    const sem = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'][dow]
+    return { inicio: d, fim: d, label: `vs. ${sem} passad${dow === 0 || dow === 6 ? 'o' : 'a'}` }
+  }
+  if (atalho === 'semana') return { inicio: somaDias(inicio, -7), fim: somaDias(ate, -7), label: 'vs. sem. passada' }
+  const [y, m] = inicio.split('-').map(Number)
+  const py = m === 1 ? y - 1 : y
+  const pm = m === 1 ? 12 : m - 1
+  const ultimo = new Date(Date.UTC(py, pm, 0)).getUTCDate()
+  const ini = `${py}-${String(pm).padStart(2, '0')}-01`
+  const dia = Math.min(Number(ate.slice(8, 10)), ultimo)
+  return { inicio: ini, fim: `${ini.slice(0, 8)}${String(dia).padStart(2, '0')}`, label: atalho === 'mes' ? 'vs. mês passado' : 'vs. mês anterior' }
+}
