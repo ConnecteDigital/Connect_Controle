@@ -1,0 +1,412 @@
+'use client'
+
+import { useCallback, useMemo, useState, useTransition, type CSSProperties } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, QrCode, Search, Send, Wallet } from 'lucide-react'
+import { AreaPeek, Bolha, FolhaLista, GrupoDia, Info, InfoGrade, IniciaisStatus, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
+  linhaLista, selecionarNaUrl } from '@/components/peek'
+import { Segmentado, Vazio, btn, chipFiltro, inputCls, segItem } from '@/components/ui'
+import { useToast } from '@/components/Toast'
+import { formataDinheiro, parseDinheiro } from '@/lib/domain/dinheiro'
+import { formataTelefone } from '@/lib/domain/telefone'
+import { COR_PAGAMENTO, METODOS, ROTULO_METODO, ROTULO_PAGAMENTO, STATUS_PAGAMENTO, type OsLista } from '@/lib/db/ordens'
+import { registrarPagamentoOs } from '@/app/actions/ordens'
+import type { MetodoPagamento, StatusPagamento } from '@/lib/types'
+import {
+  PERIODOS, agruparPorDia, ddmm, ddmmaaaa, dinheiroCurto, enderecoCurto, linkWhatsapp, numeroCurto, rotuloDia, semAcento, type Per,
+} from '../orcamentos/comum'
+
+/** Tinta no claro; no escuro vira pílula clara (a tinta grafite some sobre a folha). */
+const tinta = `${btn.tinta} dark:bg-fg dark:text-bg`
+
+export interface TelaOsProps {
+  ordens: OsLista[]
+  /** OS pedida no ?id= que não está no período/filtro (abre o painel mesmo assim) */
+  extra?: OsLista | null
+  per: Per
+  hoje: string
+  /** rede: master/financeiro escolhem praça e marca; atendente fica na linha atual */
+  rede: boolean
+  pracaId: string | null
+  marcaId: string | null
+  pracas: { id: string; nome: string }[]
+  marcas: { id: string; nome: string; nome_curto: string }[]
+  podePagar: boolean
+  idInicial?: string | null
+  statusInicial?: StatusPagamento | null
+}
+
+const falta = (o: Pick<OsLista, 'total' | 'valor_pago'>) => Math.max(Math.round((o.total - o.valor_pago) * 100) / 100, 0)
+
+export function TelaOs(p: TelaOsProps) {
+  const [selId, setSelId] = useState<string | null>(p.idInicial ?? null)
+  const [filtro, setFiltro] = useState<StatusPagamento | null>(p.statusInicial ?? null)
+  const [busca, setBusca] = useState('')
+
+  const praca = (id: string | null) => p.pracas.find((x) => x.id === id)
+  const marca = (id: string | null) => p.marcas.find((x) => x.id === id)
+
+  const buscadas = useMemo(() => {
+    const b = semAcento(busca.trim())
+    if (!b) return p.ordens
+    const dig = b.replace(/\D/g, '')
+    return p.ordens.filter((o) => semAcento([o.numero, o.chamado.numero, o.chamado.nome_contato, o.chamado.bairro, o.tecnico_nome, ...o.itens.map((i) => i.descricao)].join(' ')).includes(b)
+      || (dig.length >= 4 && (o.chamado.telefone ?? '').replace(/\D/g, '').includes(dig)))
+  }, [p.ordens, busca])
+  const visiveis = filtro ? buscadas.filter((o) => o.status_pagamento === filtro) : buscadas
+  const conta = (s: StatusPagamento) => buscadas.filter((o) => o.status_pagamento === s).length
+  const faturado = buscadas.reduce((s, o) => s + o.total, 0)
+  const aReceber = buscadas.reduce((s, o) => s + falta(o), 0)
+  const grupos = agruparPorDia(visiveis, (o) => o.data_execucao)
+  const perNo = PERIODOS.find((x) => x.v === p.per)?.no ?? ''
+
+  const sel = p.ordens.find((o) => o.id === selId) ?? (p.extra?.id === selId ? p.extra : null)
+  const selecionar = useCallback((id: string | null) => { setSelId(id); selecionarNaUrl(id) }, [])
+  const fechar = useCallback(() => selecionar(null), [selecionar])
+  const mudarFiltro = (s: StatusPagamento | null) => { setFiltro(s); selecionarNaUrl(s, 's') }
+
+  const link = (m: { p?: Per; praca?: string | null; marca?: string | null }) => {
+    const q = new URLSearchParams()
+    q.set('p', m.p ?? p.per)
+    if (p.rede) {
+      const pr = 'praca' in m ? m.praca : p.pracaId
+      q.set('praca', pr ?? 'rede')
+      const mc = 'marca' in m ? m.marca : p.marcaId
+      if (mc) q.set('marca', mc)
+    }
+    return `/os?${q}`
+  }
+
+  const onde = p.rede
+    ? `${p.pracaId ? praca(p.pracaId)?.nome : 'Rede toda'} · ${p.marcaId ? marca(p.marcaId)?.nome_curto : 'todas as marcas'}`
+    : `${praca(p.pracaId)?.nome ?? ''} · ${marca(p.marcaId)?.nome_curto ?? ''}`
+
+  const campoBusca = (cls: string) => (
+    <label className={`relative ${cls}`}>
+      <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
+      <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Cliente, OS, técnico ou serviço" aria-label="Buscar OS"
+        className="h-8 w-full rounded-full bg-chip pl-8 pr-3 text-[12.5px] text-fg outline-none transition-shadow placeholder:text-faint focus:bg-surface focus:shadow-[0_0_0_1px_var(--border-strong)]" />
+    </label>
+  )
+
+  const lista = (
+    <FolhaLista
+      titulo="Ordens de serviço"
+      sub={<>
+        {onde}
+        <span className="text-faint"> · <span className="whitespace-nowrap"><b className="num font-semibold text-fg">{dinheiroCurto(faturado)}</b> {perNo}</span>
+          {aReceber > 0 && <> · <span className="whitespace-nowrap"><b className="num font-semibold text-warning">{dinheiroCurto(aReceber)}</b> a receber</span></>}</span>
+      </>}
+      direita={
+        <Segmentado>
+          {PERIODOS.map((x) => <Link key={x.v} href={link({ p: x.v })} className={segItem(p.per === x.v)}>{x.l}</Link>)}
+        </Segmentado>
+      }
+      filtros={
+        <div className="flex min-w-full flex-col gap-2">
+          <div className="flex gap-1.5">
+            <button type="button" onClick={() => mudarFiltro(null)} className={chipFiltro(filtro === null)}>Todas <em className="num not-italic opacity-60">{buscadas.length}</em></button>
+            {STATUS_PAGAMENTO.map((s) => (
+              <button key={s.v} type="button" onClick={() => mudarFiltro(filtro === s.v ? null : s.v)} className={chipFiltro(filtro === s.v)}>
+                {s.l} <em className="num not-italic opacity-60">{conta(s.v)}</em>
+              </button>
+            ))}
+            {p.rede && (
+              <Segmentado className="ml-1.5 shrink-0">
+                <Link href={link({ marca: null })} className={segItem(!p.marcaId)}>Todas as marcas</Link>
+                {p.marcas.map((x) => <Link key={x.id} href={link({ marca: x.id })} className={segItem(p.marcaId === x.id)}>{x.nome_curto}</Link>)}
+              </Segmentado>
+            )}
+            {campoBusca('ml-auto hidden w-56 shrink-0 md:block')}
+          </div>
+          {p.rede && (
+            <Segmentado className="shrink-0 self-start">
+              <Link href={link({ praca: null })} className={segItem(!p.pracaId)}>Rede toda</Link>
+              {p.pracas.map((x) => <Link key={x.id} href={link({ praca: x.id })} className={segItem(p.pracaId === x.id)}>{x.nome}</Link>)}
+            </Segmentado>
+          )}
+        </div>
+      }
+    >
+      <div className="px-2 pb-1 md:hidden">{campoBusca('block')}</div>
+      {!visiveis.length ? (
+        <Vazio titulo={busca ? `Nada encontrado para “${busca}”` : filtro ? `Nenhuma OS ${ROTULO_PAGAMENTO[filtro].toLowerCase()} ${perNo}` : `Nenhuma OS ${perNo}`}>
+          {busca ? 'Tente outro trecho do nome, o número da OS ou mude o período para “Tudo”.' : 'A OS nasce no chamado, quando o serviço é marcado como executado.'}
+        </Vazio>
+      ) : grupos.map((g) => (
+        <div key={g.dia}>
+          <GrupoDia>
+            {rotuloDia(g.dia, p.hoje)} · {g.itens.length}
+            <span className="num ml-1.5 font-sans normal-case tracking-normal">{dinheiroCurto(g.itens.reduce((s, o) => s + o.total, 0))}</span>
+          </GrupoDia>
+          {g.itens.map((o) => (
+            <LinhaOs key={o.id} o={o} selecionada={o.id === selId} aoClicar={() => selecionar(o.id === selId ? null : o.id)}
+              onde={p.rede && (!p.pracaId || !p.marcaId) ? [!p.pracaId && praca(o.chamado.praca_id)?.nome, !p.marcaId && marca(o.chamado.marca_id)?.nome_curto].filter(Boolean).join(' · ') : undefined} />
+          ))}
+        </div>
+      ))}
+    </FolhaLista>
+  )
+
+  return (
+    <AreaPeek aberto={!!sel} aoFechar={fechar} lista={lista}
+      peek={sel && <PainelOs key={sel.id} o={sel} hoje={p.hoje} podePagar={p.podePagar} aoFechar={fechar}
+        pracaNome={p.rede ? praca(sel.chamado.praca_id)?.nome : undefined} marca={marca(sel.chamado.marca_id)} />} />
+  )
+}
+
+/* ------------------------------------------------------------------ linha */
+
+function resumoItens(o: OsLista): string {
+  if (!o.itens.length) return o.chamado.problema ?? 'Serviço'
+  return o.itens[0].descricao + (o.itens.length > 1 ? ` +${o.itens.length - 1}` : '')
+}
+
+function LinhaOs({ o, selecionada, aoClicar, onde }: { o: OsLista; selecionada: boolean; aoClicar: () => void; onde?: string }) {
+  const cor = COR_PAGAMENTO[o.status_pagamento]
+  const resta = falta(o)
+  return (
+    <div role="button" tabIndex={0} onClick={aoClicar} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aoClicar() } }}
+      aria-pressed={selecionada}
+      className={`${linhaLista(selecionada)} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3.5 md:grid-cols-[36px_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.6fr)_96px_92px]`}>
+      <IniciaisStatus nome={o.chamado.nome_contato} cor={cor} className="hidden md:grid" />
+      <span className="min-w-0">
+        <b className="block truncate text-[14px] font-semibold">{o.chamado.nome_contato || 'Sem nome'}</b>
+        <span className="block truncate text-[12px] text-soft">
+          <span className="num">{numeroCurto(o.numero)}</span>
+          {onde && <> · {onde}</>}
+          <span className="md:hidden">{o.tecnico_nome ? ` · ${o.tecnico_nome}` : ''}</span>
+          <span className="num hidden md:inline">{!onde && o.chamado.telefone ? ` · ${formataTelefone(o.chamado.telefone)}` : ''}</span>
+        </span>
+      </span>
+      <span className="hidden min-w-0 text-[13px] md:block">
+        <span className="block truncate">{resumoItens(o)}</span>
+        <span className="block truncate text-[12px] text-soft">{[o.chamado.bairro || o.chamado.cidade, o.chamado.problema].filter(Boolean).join(' · ') || '—'}</span>
+      </span>
+      <span className="hidden min-w-0 text-[12.5px] md:block">
+        <span className="block truncate font-medium">{o.tecnico_nome ?? <span className="font-normal text-faint">sem técnico</span>}</span>
+        {o.comissao_valor > 0 && <span className="num block truncate text-[11.5px] text-faint">comissão {dinheiroCurto(o.comissao_valor)}</span>}
+      </span>
+      <span className="hidden text-right md:block">
+        <b className="num block font-display text-[14.5px] font-semibold tracking-[-0.01em]">{dinheiroCurto(o.total)}</b>
+        {o.status_pagamento === 'parcial' && <span className="num block text-[11.5px] text-warning">falta {dinheiroCurto(resta)}</span>}
+      </span>
+      <span className="flex flex-col items-end gap-1 md:block md:justify-self-end">
+        <b className="num font-display text-[14px] font-semibold md:hidden">{dinheiroCurto(o.total)}</b>
+        <span className="pill" style={{ '--st': cor } as CSSProperties}>{ROTULO_PAGAMENTO[o.status_pagamento]}</span>
+      </span>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ texto */
+
+export function textoResumoOs(o: OsLista, marcaNome: string | undefined): string {
+  const pago = o.status_pagamento === 'pago'
+  const l: string[] = []
+  l.push(`*${pago ? 'Recibo' : 'Resumo do serviço'} · ${numeroCurto(o.numero)}${marcaNome ? ` · ${marcaNome}` : ''}*`)
+  l.push(`${o.chamado.nome_contato ?? 'Cliente'} · feito em ${ddmmaaaa(o.data_execucao)}${o.tecnico_nome ? ` por ${o.tecnico_nome}` : ''}`)
+  l.push('')
+  for (const i of o.itens) {
+    const qtd = i.quantidade === 1 ? '' : ` (${String(i.quantidade).replace('.', ',')}${i.unidade !== 'UN' ? ` ${i.unidade.toLowerCase()}` : ''} × ${formataDinheiro(i.valor_unitario)})`
+    l.push(`• ${i.descricao}${qtd} — ${formataDinheiro(i.total)}`)
+  }
+  if (o.desconto > 0) l.push(`Desconto: − ${formataDinheiro(o.desconto)}`)
+  l.push(`*Total: ${formataDinheiro(o.total)}*`)
+  l.push('')
+  for (const pg of o.pagamentos) l.push(`Pago ${ROTULO_METODO[pg.metodo] ?? pg.metodo}${pg.data ? ` em ${ddmm(pg.data)}` : ''}: ${formataDinheiro(pg.valor)}`)
+  if (pago) l.push('Pagamento quitado. Obrigado pela confiança!')
+  else l.push(`*Falta pagar: ${formataDinheiro(falta(o))}*`)
+  if (o.garantia) l.push(`Garantia: ${o.garantia}`)
+  return l.join('\n')
+}
+
+/* ------------------------------------------------------------------ painel */
+
+const ICONE_METODO: Record<MetodoPagamento, typeof Wallet> = {
+  pix: QrCode, dinheiro: Banknote, cartao_credito: CreditCard, cartao_debito: CreditCard, boleto: FileText,
+}
+
+function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
+  o: OsLista; hoje: string; podePagar: boolean; aoFechar: () => void; pracaNome?: string; marca?: { nome: string; nome_curto: string }
+}) {
+  const router = useRouter()
+  const toast = useToast()
+  const [pendente, start] = useTransition()
+  const [pagando, setPagando] = useState(false)
+  const [metodo, setMetodo] = useState<MetodoPagamento>('pix')
+  const resta = falta(o)
+  const [valor, setValor] = useState(resta ? String(resta).replace('.', ',') : '')
+  const [data, setData] = useState(hoje)
+  const [copiado, setCopiado] = useState(false)
+
+  const pago = o.status_pagamento === 'pago'
+  const cor = COR_PAGAMENTO[o.status_pagamento]
+  const texto = textoResumoOs(o, marca?.nome)
+  const pct = o.total > 0 ? Math.min(o.valor_pago / o.total, 1) : 0
+
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(texto); setCopiado(true); setTimeout(() => setCopiado(false), 1600) } catch { toast('Não deu para copiar.', { tipo: 'erro' }) }
+  }
+  const salvarPagamento = () => {
+    const v = parseDinheiro(valor)
+    if (!v || v <= 0) { toast('Informe o valor recebido.', { tipo: 'erro' }); return }
+    start(async () => {
+      const r = await registrarPagamentoOs(o.id, { metodo, valor: v, data })
+      if (!r.ok) { toast(r.erro, { tipo: 'erro' }); return }
+      toast(r.data.status_pagamento === 'pago' ? 'Pagamento registrado. OS quitada.' : 'Pagamento registrado.')
+      setPagando(false)
+      router.refresh()
+    })
+  }
+
+  const titulo = pago
+    ? `Pago${o.pagamentos.length ? ` · ${o.pagamentos.length} ${o.pagamentos.length === 1 ? 'pagamento' : 'pagamentos'}` : ''}`
+    : `Próximo passo · receber ${formataDinheiro(resta)}`
+
+  return (
+    <>
+      <PeekCabecalho titulo={o.chamado.nome_contato || 'Sem nome'} aoFechar={aoFechar}
+        sub={<span className="num">{numeroCurto(o.numero)} · {numeroCurto(o.chamado.numero)} · {[pracaNome, marca?.nome_curto].filter(Boolean).join(' · ')} · {ddmm(o.data_execucao)}{o.tecnico_nome ? ` com ${o.tecnico_nome}` : ''}</span>} />
+      <PeekCorpo>
+        {/* total + barra do que já entrou */}
+        <div className="px-[22px] pb-3.5">
+          <div className="flex items-end justify-between gap-3">
+            <p className="num font-display text-[30px] font-bold leading-none tracking-[-0.035em]">{formataDinheiro(o.total)}</p>
+            <span className="pill mb-0.5" style={{ '--st': cor } as CSSProperties}>{ROTULO_PAGAMENTO[o.status_pagamento]}</span>
+          </div>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-chip">
+            <motion.div className="h-full rounded-full" style={{ background: cor }} initial={{ width: 0 }} animate={{ width: `${pct * 100}%` }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }} />
+          </div>
+          <p className="num mt-1.5 flex justify-between text-[11.5px] text-faint">
+            <span>recebido {formataDinheiro(o.valor_pago)}</span>
+            <span>{pago ? 'quitado' : `falta ${formataDinheiro(resta)}`}</span>
+          </p>
+        </div>
+
+        <Proximo titulo={titulo}>
+          <AnimatePresence mode="wait" initial={false}>
+            {pagando ? (
+              <motion.div key="form" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }} className="mt-2.5">
+                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Forma de pagamento">
+                  {METODOS.map((m) => {
+                    const Ic = ICONE_METODO[m.v]
+                    return (
+                      <button key={m.v} type="button" role="radio" aria-checked={metodo === m.v} onClick={() => setMetodo(m.v)} className={chipFiltro(metodo === m.v)}>
+                        <Ic size={13} /> {m.l}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <label className="flex flex-col gap-1 text-[11.5px] text-faint">Valor
+                    <input autoFocus className={`${inputCls} num bg-surface`} inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11.5px] text-faint">Data
+                    <input type="date" className={`${inputCls} num bg-surface`} value={data} max={hoje} onChange={(e) => setData(e.target.value)} />
+                  </label>
+                </div>
+                <div className="mt-2.5 flex gap-2">
+                  <button type="button" className={`${tinta} flex-1`} disabled={pendente} onClick={salvarPagamento}><Check size={15} /> {pendente ? 'Salvando…' : 'Salvar pagamento'}</button>
+                  <button type="button" className={btn.fantasma} onClick={() => setPagando(false)}>Cancelar</button>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div key="acoes" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+                <Bolha>{texto}</Bolha>
+                <div className="mt-3 flex gap-2">
+                  {!pago && podePagar && (
+                    <button type="button" className={`${tinta} flex-1`} onClick={() => setPagando(true)}><Wallet size={15} /> Registrar pagamento</button>
+                  )}
+                  <a href={linkWhatsapp(o.chamado.telefone, texto)} target="_blank" rel="noopener noreferrer"
+                    className={`${pago || !podePagar ? tinta : btn.secundario} flex-1`}>
+                    <Send size={15} /> {pago ? 'Enviar recibo no WhatsApp' : 'Enviar resumo'}
+                  </a>
+                </div>
+                <div className="mt-1.5 flex justify-center">
+                  <button type="button" className={`${btn.fantasma} ${btn.pequeno}`} onClick={copiar}>
+                    {copiado ? <Check size={13} /> : <Copy size={13} />} {copiado ? 'Copiado' : 'Copiar resumo'}
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </Proximo>
+
+        <div className="mt-4 flex flex-col gap-4">
+          <PeekSecao titulo={`Serviços · ${o.itens.length}`}>
+            <ul className="px-[22px]">
+              {o.itens.map((i) => (
+                <li key={i.id} className="flex items-baseline gap-3 py-1.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13.5px] leading-snug">{i.descricao}</span>
+                    {i.quantidade !== 1 && <span className="num block text-[12px] text-faint">{String(i.quantidade).replace('.', ',')}{i.unidade !== 'UN' ? ` ${i.unidade.toLowerCase()}` : ''} × {formataDinheiro(i.valor_unitario)}</span>}
+                  </span>
+                  <span className="num shrink-0 text-[13.5px] font-medium">{formataDinheiro(i.total)}</span>
+                </li>
+              ))}
+            </ul>
+            {o.desconto > 0 && (
+              <div className="mx-[22px] mt-1.5 border-t border-dashed border-line-strong pt-2 text-[13px] text-soft">
+                <p className="flex justify-between"><span>Subtotal</span><span className="num">{formataDinheiro(o.subtotal)}</span></p>
+                <p className="flex justify-between"><span>Desconto</span><span className="num">− {formataDinheiro(o.desconto)}</span></p>
+              </div>
+            )}
+          </PeekSecao>
+
+          <PeekSecao titulo="Pagamentos">
+            {o.pagamentos.length ? (
+              <ul className="px-[22px]">
+                {o.pagamentos.map((pg, k) => {
+                  const Ic = ICONE_METODO[pg.metodo] ?? Wallet
+                  return (
+                    <li key={k} className="flex items-center gap-3 py-1.5">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-chip text-soft"><Ic size={15} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13.5px]">{ROTULO_METODO[pg.metodo] ?? pg.metodo}{pg.parcelas && pg.parcelas > 1 ? ` · ${pg.parcelas}x` : ''}</span>
+                        <span className="num block text-[12px] text-faint">{pg.data ? ddmmaaaa(pg.data) : 'sem data'}</span>
+                      </span>
+                      <span className="num text-[13.5px] font-medium">{formataDinheiro(pg.valor)}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p className="px-[22px] pb-1 text-[13px] text-faint">{o.valor_pago > 0 ? `Constava como pago (${formataDinheiro(o.valor_pago)}), sem detalhe da forma.` : 'Nenhum pagamento registrado ainda.'}</p>
+            )}
+          </PeekSecao>
+
+          <PeekSecao titulo="Comissão do técnico">
+            <div className="flex items-center gap-3 px-[22px]">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px] font-medium">{o.tecnico_nome ?? 'Sem técnico'}</span>
+                <span className="num block text-[12px] text-faint">{o.comissao_percentual !== null ? `${String(o.comissao_percentual).replace('.', ',')}% sobre ${dinheiroCurto(o.total)}` : 'sem percentual'}</span>
+              </span>
+              <span className="text-right">
+                <span className="num block text-[13.5px] font-medium">{formataDinheiro(o.comissao_valor)}</span>
+                <span className={`block text-[12px] ${o.comissao_paga ? 'text-positive' : 'text-faint'}`}>{o.comissao_paga ? `paga${o.comissao_paga_em ? ` em ${ddmm(o.comissao_paga_em)}` : ''}` : 'a pagar'}</span>
+              </span>
+            </div>
+          </PeekSecao>
+        </div>
+
+        <div className="mt-4 border-t border-line">
+          <InfoGrade>
+            <Info rotulo="Telefone"><span className="num">{formataTelefone(o.chamado.telefone) || '—'}</span></Info>
+            <Info rotulo="Executada em"><span className="num">{ddmmaaaa(o.data_execucao)}</span></Info>
+            <Info rotulo="Endereço" largo>{enderecoCurto(o.chamado) || '—'}</Info>
+            {o.garantia && <Info rotulo="Garantia">{o.garantia}</Info>}
+            {o.observacoes && <Info rotulo="Observações" largo><span className="font-normal">{o.observacoes}</span></Info>}
+          </InfoGrade>
+        </div>
+        <div className="px-[22px]">
+          <Link href={`/chamados?id=${o.chamado_id}`} className={`${btn.secundario} w-full`}>
+            Abrir chamado {numeroCurto(o.chamado.numero)} <ArrowUpRight size={15} />
+          </Link>
+        </div>
+      </PeekCorpo>
+    </>
+  )
+}

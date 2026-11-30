@@ -1,0 +1,135 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { MetodoPagamento, OrdemServico, OsItem, PagamentoLinha, StatusPagamento } from '@/lib/types'
+import { traduzErro } from './chamados'
+
+/* =====================================================================
+   Tela de Ordens de serviço: lista (com o chamado e o técnico) e registro
+   de pagamento. A OS em si é criada/editada no chamado (salvarOs em os.ts);
+   aqui só se acrescenta pagamento — o banco recalcula valor_pago e
+   status_pagamento (trigger _os_before).
+   ===================================================================== */
+
+/** Linha de pagamento como guardada no jsonb (data é opcional nas antigas). */
+export interface Pagamento extends PagamentoLinha {
+  /** yyyy-mm-dd */
+  data?: string
+}
+
+export interface OsLista extends Omit<OrdemServico, 'pagamentos'> {
+  pagamentos: Pagamento[]
+  itens: OsItem[]
+  tecnico_nome: string | null
+  chamado: {
+    id: string
+    numero: string
+    praca_id: string
+    marca_id: string
+    nome_contato: string | null
+    telefone: string | null
+    logradouro: string | null
+    numero_endereco: string | null
+    complemento: string | null
+    bairro: string | null
+    cidade: string | null
+    problema: string | null
+  }
+}
+
+export const METODOS: { v: MetodoPagamento; l: string }[] = [
+  { v: 'pix', l: 'Pix' }, { v: 'dinheiro', l: 'Dinheiro' }, { v: 'cartao_credito', l: 'Cartão' },
+  { v: 'cartao_debito', l: 'Débito' }, { v: 'boleto', l: 'Boleto' },
+]
+export const ROTULO_METODO: Record<MetodoPagamento, string> = {
+  pix: 'Pix', dinheiro: 'Dinheiro', cartao_credito: 'Cartão de crédito', cartao_debito: 'Cartão de débito', boleto: 'Boleto',
+}
+
+export const STATUS_PAGAMENTO: { v: StatusPagamento; l: string; cor: string }[] = [
+  { v: 'pendente', l: 'Pendente', cor: 'var(--st-orcamento)' },
+  { v: 'parcial', l: 'Parcial', cor: 'var(--st-agendado)' },
+  { v: 'pago', l: 'Pago', cor: 'var(--st-executado)' },
+]
+export const COR_PAGAMENTO = Object.fromEntries(STATUS_PAGAMENTO.map((s) => [s.v, s.cor])) as Record<StatusPagamento, string>
+export const ROTULO_PAGAMENTO = Object.fromEntries(STATUS_PAGAMENTO.map((s) => [s.v, s.l])) as Record<StatusPagamento, string>
+
+export interface FiltroOs {
+  /** null = rede toda */
+  praca_id: string | null
+  /** null = todas as marcas */
+  marca_id: string | null
+  /** yyyy-mm-dd (data de execução) */
+  de?: string
+  ate?: string
+  limite?: number
+}
+
+const SELECT = `*, itens:os_itens(*), tecnico:tecnicos(nome),
+  chamado:chamados!inner(id, numero, praca_id, marca_id, nome_contato, telefone, logradouro, numero_endereco, complemento, bairro, cidade, problema, excluido_em)`
+
+type Linha = Omit<OsLista, 'tecnico_nome'> & { tecnico: { nome: string } | null; chamado: OsLista['chamado'] & { excluido_em?: string | null } }
+
+function achata(r: Linha): OsLista {
+  const { tecnico, chamado, ...o } = r
+  const { excluido_em: _ignorado, ...ch } = chamado
+  void _ignorado
+  return {
+    ...o,
+    subtotal: Number(o.subtotal), desconto: Number(o.desconto), total: Number(o.total), valor_pago: Number(o.valor_pago),
+    comissao_valor: Number(o.comissao_valor), comissao_percentual: o.comissao_percentual === null ? null : Number(o.comissao_percentual),
+    pagamentos: Array.isArray(o.pagamentos) ? o.pagamentos.map((p) => ({ ...p, valor: Number(p.valor) })) : [],
+    itens: [...(o.itens ?? [])].sort((a, b) => a.ordem - b.ordem).map((i) => ({ ...i, quantidade: Number(i.quantidade), valor_unitario: Number(i.valor_unitario), total: Number(i.total) })),
+    tecnico_nome: tecnico?.nome ?? null,
+    chamado: ch,
+  }
+}
+
+/** OS do período (data de execução), mais recentes primeiro, com chamado e técnico. */
+export async function listarOs(sb: SupabaseClient, f: FiltroOs): Promise<OsLista[]> {
+  let q = sb.from('ordens_servico').select(SELECT).is('chamado.excluido_em', null)
+    .order('data_execucao', { ascending: false }).order('created_at', { ascending: false }).limit(f.limite ?? 1000)
+  if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)
+  if (f.marca_id) q = q.eq('chamado.marca_id', f.marca_id)
+  if (f.de) q = q.gte('data_execucao', f.de)
+  if (f.ate) q = q.lte('data_execucao', f.ate)
+  const { data, error } = await q
+  if (error) throw new Error(traduzErro(error.message))
+  return (data as unknown as Linha[]).map(achata)
+}
+
+/** Uma OS (link direto ?id= fora do período/filtro). */
+export async function obterOs(sb: SupabaseClient, id: string): Promise<OsLista | null> {
+  const { data, error } = await sb.from('ordens_servico').select(SELECT).eq('id', id).maybeSingle()
+  if (error) throw new Error(traduzErro(error.message))
+  return data ? achata(data as unknown as Linha) : null
+}
+
+export interface NovoPagamento {
+  metodo: MetodoPagamento
+  valor: number
+  data: string
+}
+
+/**
+ * Acrescenta uma linha de pagamento à OS. O banco soma as linhas e define
+ * pago/parcial/pendente. Devolve a OS atualizada (cabeçalho).
+ */
+export async function registrarPagamento(sb: SupabaseClient, osId: string, p: NovoPagamento): Promise<OrdemServico> {
+  if (!(p.valor > 0)) throw new Error('Informe um valor maior que zero.')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(p.data)) throw new Error('Data inválida.')
+  const { data: atual, error: e1 } = await sb.from('ordens_servico').select('id, total, valor_pago, pagamentos, updated_at').eq('id', osId).maybeSingle()
+  if (e1) throw new Error(traduzErro(e1.message))
+  if (!atual) throw new Error('OS não encontrada.')
+  const linhas: Pagamento[] = Array.isArray(atual.pagamentos) ? atual.pagamentos : []
+  // OS antiga marcada como paga sem linhas: o que já constava vira uma linha, para a soma não zerar
+  if (!linhas.length && Number(atual.valor_pago) > 0) linhas.push({ metodo: 'dinheiro', valor: Number(atual.valor_pago) })
+  const falta = Math.round((Number(atual.total) - linhas.reduce((s, l) => s + Number(l.valor), 0)) * 100) / 100
+  if (p.valor > falta + 0.005) throw new Error(falta > 0 ? `O valor passa do que falta receber (${falta.toFixed(2).replace('.', ',')}).` : 'Essa OS já está paga.')
+
+  // updated_at na condição: se alguém registrou outro pagamento no meio, não sobrescreve
+  const { data, error } = await sb.from('ordens_servico')
+    .update({ pagamentos: [...linhas, { metodo: p.metodo, valor: p.valor, data: p.data }] })
+    .eq('id', osId).eq('updated_at', atual.updated_at)
+    .select('*').maybeSingle()
+  if (error) throw new Error(traduzErro(error.message))
+  if (!data) throw new Error('A OS mudou enquanto você registrava. Confira e tente de novo.')
+  return data as OrdemServico
+}

@@ -25,7 +25,7 @@ describe('telefone', () => {
     expect(telefoneBuscavel('(21) 97171-1247')).toBe(true)
   })
   it('links do WhatsApp', () => {
-    expect(linkWhatsappCliente('(21) 97171-1247', 'oi')).toBe('https://wa.me/5521971711247?text=oi')
+    expect(linkWhatsappCliente('(21) 97171-1247', 'oi')).toBe('https://api.whatsapp.com/send?phone=5521971711247&text=oi')
     expect(linkWhatsappCompartilhar('a b')).toBe('https://api.whatsapp.com/send?text=a%20b')
     expect(linkWhatsappCompartilhar('🗃️👤')).toContain('%F0%9F%97%83%EF%B8%8F%F0%9F%91%A4')
   })

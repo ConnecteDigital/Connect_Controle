@@ -32,12 +32,15 @@ export function telefoneBuscavel(valor: string | null | undefined): boolean {
   return !!d && d.length >= 10
 }
 
-/** Link para abrir conversa com o cliente no WhatsApp. */
+/**
+ * Link para abrir conversa com o cliente no WhatsApp (api.whatsapp.com
+ * direto — o redirecionamento do wa.me estraga emojis e acentos do texto).
+ */
 export function linkWhatsappCliente(telefone: string, texto?: string): string | null {
   const d = normalizaTelefone(telefone)
   if (!d || d.length < 10) return null
-  const q = texto ? `?text=${encodeURIComponent(texto)}` : ''
-  return `https://wa.me/55${d}${q}`
+  const q = texto ? `&text=${encodeURIComponent(texto)}` : ''
+  return `https://api.whatsapp.com/send?phone=55${d}${q}`
 }
 
 /**
