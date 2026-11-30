@@ -43,6 +43,6 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
   return (
     <ListaChamados todos={todos} per={per} periodoLabel={intervalo?.label ?? null} status={status} q={sp.q}
       pracaNome={praca?.nome} marcaNome={marca?.nome} cad={cad} detalhe={detalhe} selecionado={detalhe ? id : null}
-      destaqueRomaneio={sp.romaneio === '1'} podeOperar={podeOperar(papel)} hoje={hojeSP()} />
+      destaqueRomaneio={sp.romaneio === '1'} abrirOs={sp.os === '1'} podeOperar={podeOperar(papel)} hoje={hojeSP()} />
   )
 }

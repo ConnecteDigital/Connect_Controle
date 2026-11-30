@@ -41,11 +41,13 @@ export interface ListaProps {
   detalhe: DadosPeek | null
   selecionado: string | null
   destaqueRomaneio?: boolean
+  /** veio do "Aprovado" no novo chamado: abre a OS direto */
+  abrirOs?: boolean
   podeOperar: boolean
   hoje: string
 }
 
-export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, podeOperar, hoje }: ListaProps) {
+export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje }: ListaProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [, start] = useTransition()
@@ -205,7 +207,8 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
     <AreaPeek lista={folha} aberto={aberto} aoFechar={() => selecionar(null)}
       peek={base ? (
         <PeekChamado key={base.id} base={base} dados={detalhe} cad={cad} hoje={hoje} podeOperar={podeOperar}
-          destaqueRomaneio={destaqueRomaneio && detalhe?.chamado.id === base.id} aoFechar={() => selecionar(null)} />
+          destaqueRomaneio={destaqueRomaneio && detalhe?.chamado.id === base.id}
+          abrirOs={abrirOs && detalhe?.chamado.id === base.id} aoFechar={() => selecionar(null)} />
       ) : null} />
   )
 }

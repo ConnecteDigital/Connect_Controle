@@ -61,7 +61,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
   linhas: Linha[]
   contexto: Contexto
   usuario: { nome: string; papel: Papel }
-  cadastros: Pick<DadosChamadoRapido, 'problemas' | 'tecnicos' | 'motivosCancelamento'>
+  cadastros: Pick<DadosChamadoRapido, 'problemas' | 'tecnicos' | 'motivosRecusa'>
   horario: HorarioComercial
   novoAbertoInicial?: boolean
 }) {
@@ -197,6 +197,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
           aoSalvar={(c, status) => {
             setNovoAberto(false)
             if (status === 'agendado') router.push(`/chamados?id=${c.id}&romaneio=1`)
+            else if (status === 'aprovado') router.push(`/chamados?id=${c.id}&os=1`)
             else {
               toast(`${c.numero} criado`, { acao: { label: 'Abrir', fazer: () => router.push(`/chamados?id=${c.id}`) } })
               router.refresh()

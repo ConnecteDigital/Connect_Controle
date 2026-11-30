@@ -13,7 +13,8 @@ export default async function NovoChamadoPage() {
         horario: sessao.empresa.config.horario_comercial ?? HORARIO_PADRAO,
         problemas: cad.problemas.map((p) => p.nome),
         tecnicos: cad.tecnicos.map((t) => ({ id: t.id, nome: t.nome, praca_id: t.praca_id, pracas_extra: t.pracas_extra })),
-        motivosCancelamento: cad.motivos.filter((m) => m.status === 'cancelado').map((m) => ({ id: m.id, nome: m.nome })),
+        motivosRecusa: cad.motivos.filter((m) => m.status === 'chamado' || m.status === 'orcamento' || m.status === 'cancelado')
+          .map((m) => ({ id: m.id, nome: m.nome, status: m.status as 'chamado' | 'orcamento' | 'cancelado' })),
       }}
     />
   )

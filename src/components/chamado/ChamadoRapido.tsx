@@ -23,14 +23,22 @@ export interface DadosChamadoRapido {
   uf: string | null
   problemas: string[]
   tecnicos: { id: string; nome: string; praca_id: string | null; pracas_extra?: string[] }[]
-  motivosCancelamento: { id: string; nome: string }[]
+  /** motivos de recusa: status = em que situação o chamado fica (chamado parado, orçamento, cancelado) */
+  motivosRecusa: { id: string; nome: string; status: 'chamado' | 'orcamento' | 'cancelado' }[]
   horario: HorarioComercial
 }
 
-type StatusInicial = Extract<StatusChamado, 'chamado' | 'agendado' | 'orcamento' | 'cancelado'>
-const SITUACOES: { v: StatusInicial; l: string }[] = [
-  { v: 'chamado', l: 'Chamado' }, { v: 'agendado', l: 'Agendado' }, { v: 'orcamento', l: 'Orçamento' }, { v: 'cancelado', l: 'Cancelado' },
+/** Como o chamado nasce. "aprovado" salva e abre a OS; "recusado" vira a situação do motivo. */
+export type Situacao = 'chamado' | 'agendado' | 'aprovado' | 'recusado'
+const SITUACOES: { v: Situacao; l: string; dica: string }[] = [
+  { v: 'chamado', l: 'Chamado', dica: 'contato chegou, ainda sem visita' },
+  { v: 'agendado', l: 'Agendado', dica: 'visita marcada' },
+  { v: 'aprovado', l: 'Aprovado', dica: 'serviço fechado: já abre a OS' },
+  { v: 'recusado', l: 'Recusado', dica: 'não fechou: escolha o motivo' },
 ]
+const GRUPO_MOTIVO: Record<'chamado' | 'orcamento' | 'cancelado', string> = {
+  chamado: 'Não quis seguir', orcamento: 'Orçamento não aprovado', cancelado: 'Cancelado / erro',
+}
 
 function Secao({ titulo, children, acao }: { titulo: string; children: React.ReactNode; acao?: React.ReactNode }) {
   return (
@@ -51,7 +59,7 @@ function Secao({ titulo, children, acao }: { titulo: string; children: React.Rea
  */
 export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMudarSalvando }: {
   dados: DadosChamadoRapido
-  aoSalvar: (c: Chamado, status: StatusInicial) => void
+  aoSalvar: (c: Chamado, situacao: Situacao) => void
   idForm?: string
   aoMudarSalvando?: (salvando: boolean) => void
 }) {
@@ -87,7 +95,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
 
   const [problema, setProblema] = useState('')
   const [obs, setObs] = useState('')
-  const [status, setStatus] = useState<StatusInicial>('chamado')
+  const [situacao, setSituacao] = useState<Situacao>('chamado')
   const [agData, setAgData] = useState(() => hojeSP())
   const [agHora, setAgHora] = useState('')
   const [tecnicoId, setTecnicoId] = useState('')
@@ -145,8 +153,11 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   function salvar() {
     setErro(null)
     if (!normalizaTelefone(telefone) && !nome.trim()) return setErro('Informe o telefone ou o nome do cliente.')
-    if (status === 'agendado' && !agData) return setErro('Informe a data do agendamento.')
-    if (status === 'cancelado' && !motivoId && !obs.trim()) return setErro('Escolha o motivo do cancelamento.')
+    if (situacao === 'agendado' && !agData) return setErro('Informe a data do agendamento.')
+    if (situacao === 'recusado' && !motivoId) return setErro('Escolha o motivo da recusa.')
+    const motivo = dados.motivosRecusa.find((m) => m.id === motivoId)
+    // aprovado nasce como chamado e a OS abre em seguida (ao salvar a OS ele vira executado)
+    const status: StatusChamado = situacao === 'agendado' ? 'agendado' : situacao === 'recusado' ? (motivo?.status ?? 'cancelado') : 'chamado'
     startSalvar(async () => {
       const r = await criarChamado({
         ...dados.contexto,
@@ -160,11 +171,11 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         agendado_hora: status === 'agendado' && agHora ? agHora : null,
         tecnico_id: status === 'agendado' && tecnicoId ? tecnicoId : null,
         valor_orcamento: status === 'orcamento' ? parseDinheiro(valorOrc) : null,
-        motivo_id: status === 'cancelado' && motivoId ? motivoId : null,
+        motivo_id: situacao === 'recusado' && motivoId ? motivoId : null,
         observacoes: obs.trim() || null,
       })
       if (!r.ok) return setErro(r.erro)
-      aoSalvar(r.data, status)
+      aoSalvar(r.data, situacao)
     })
   }
 
@@ -182,6 +193,49 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
 
   return (
     <form id={idForm} onSubmit={(e) => { e.preventDefault(); salvar() }} className="flex flex-col">
+      <Secao titulo="Situação">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-chip p-1 sm:grid-cols-4">
+          {SITUACOES.map((x) => (
+            <button key={x.v} type="button" data-testid={`status-${x.v}`} onClick={() => setSituacao(x.v)} title={x.dica}
+              className={`h-9 rounded-xl text-[13px] transition-colors ${situacao === x.v ? 'bg-surface font-semibold text-fg shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-soft hover:text-fg'}`}>
+              {x.l}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-[12px] text-faint">{SITUACOES.find((x) => x.v === situacao)?.dica}</p>
+        {situacao === 'agendado' && (
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[150px_110px_1fr]">
+            <Campo label="Data"><input data-testid="ag-data" type="date" value={agData} onChange={(e) => setAgData(e.target.value)} className={inputCls} /></Campo>
+            <Campo label="Hora"><input data-testid="ag-hora" type="time" value={agHora} onChange={(e) => setAgHora(e.target.value)} className={inputCls} /></Campo>
+            <Campo label="Técnico" className="col-span-2 sm:col-span-1">
+              <select data-testid="tecnico" value={tecnicoId} onChange={(e) => setTecnicoId(e.target.value)} className={inputCls}>
+                <option value="">A definir</option>
+                {tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+              </select>
+            </Campo>
+          </div>
+        )}
+        {situacao === 'recusado' && (
+          <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_160px]">
+            <Campo label="Motivo">
+              <select data-testid="motivo" value={motivoId} onChange={(e) => setMotivoId(e.target.value)} className={inputCls}>
+                <option value="">Escolha…</option>
+                {(['chamado', 'orcamento', 'cancelado'] as const).map((g) => (
+                  <optgroup key={g} label={GRUPO_MOTIVO[g]}>
+                    {dados.motivosRecusa.filter((m) => m.status === g).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </Campo>
+            {dados.motivosRecusa.find((m) => m.id === motivoId)?.status === 'orcamento' && (
+              <Campo label="Valor passado (opcional)">
+                <input value={valorOrc} onChange={(e) => setValorOrc(e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} num`} />
+              </Campo>
+            )}
+          </div>
+        )}
+      </Secao>
+
       <Secao titulo="Contato" acao={buscando ? <span className="text-[12px] text-faint">procurando…</span> : ficha?.cliente && !ficha.negativado ? (
         <span className="inline-flex items-center gap-1 text-[12px] font-medium text-positive"><CheckCircle2 size={13} /> cliente encontrado</span>
       ) : null}>
@@ -197,6 +251,25 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         <div className="mt-3 flex gap-2">
           <button type="button" className={chip(canal === 'whatsapp')} onClick={() => setCanal('whatsapp')}><MessageCircle size={14} /> WhatsApp</button>
           <button type="button" className={chip(canal === 'ligacao')} onClick={() => setCanal('ligacao')}><Phone size={14} /> Ligação</button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-soft">
+          <span>Contato chegou</span>
+          {!editarQuando ? (
+            <>
+              <b className="num text-fg">{data === hojeSP() ? 'hoje' : data.split('-').reverse().join('/')} às {hora}</b>
+              <span>· {TURNO_LABEL[turnoManual || turnoAuto]}{!turnoManual && ' (automático)'}</span>
+              <button type="button" className="text-primary-ink underline-offset-2 hover:underline" onClick={() => setEditarQuando(true)}>alterar</button>
+            </>
+          ) : (
+            <div className="mt-1 grid w-full grid-cols-3 gap-2">
+              <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={inputCls} aria-label="Data do contato" />
+              <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} className={inputCls} aria-label="Hora do contato" />
+              <select value={turnoManual} onChange={(e) => setTurnoManual(e.target.value as Turno | '')} className={inputCls} aria-label="Turno">
+                <option value="">Auto ({TURNO_LABEL[turnoAuto]})</option>
+                {(Object.keys(TURNO_LABEL) as Turno[]).map((t) => <option key={t} value={t}>{TURNO_LABEL[t]}</option>)}
+              </select>
+            </div>
+          )}
         </div>
 
         {ficha?.negativado && (
@@ -251,61 +324,6 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         <Campo label="Observações" className="mt-3"><textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} className={textareaCls} /></Campo>
       </Secao>
 
-      <Secao titulo="Situação">
-        <div className="grid grid-cols-4 gap-1 rounded-lg border border-line bg-surface-2 p-1">
-          {SITUACOES.map((s) => (
-            <button key={s.v} type="button" data-testid={`status-${s.v}`} onClick={() => setStatus(s.v)}
-              className={`h-8 rounded-md text-[13px] transition-colors ${status === s.v ? 'bg-surface font-semibold text-fg shadow-sm ring-1 ring-line' : 'text-soft hover:text-fg'}`}>
-              {s.l}
-            </button>
-          ))}
-        </div>
-        {status === 'agendado' && (
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[150px_110px_1fr]">
-            <Campo label="Data"><input data-testid="ag-data" type="date" value={agData} onChange={(e) => setAgData(e.target.value)} className={inputCls} /></Campo>
-            <Campo label="Hora"><input data-testid="ag-hora" type="time" value={agHora} onChange={(e) => setAgHora(e.target.value)} className={inputCls} /></Campo>
-            <Campo label="Técnico" className="col-span-2 sm:col-span-1">
-              <select data-testid="tecnico" value={tecnicoId} onChange={(e) => setTecnicoId(e.target.value)} className={inputCls}>
-                <option value="">A definir</option>
-                {tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-              </select>
-            </Campo>
-          </div>
-        )}
-        {status === 'orcamento' && (
-          <Campo label="Valor passado (opcional)" className="mt-3 max-w-[200px]">
-            <input value={valorOrc} onChange={(e) => setValorOrc(e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} num`} />
-          </Campo>
-        )}
-        {status === 'cancelado' && (
-          <Campo label="Motivo" className="mt-3">
-            <select value={motivoId} onChange={(e) => setMotivoId(e.target.value)} className={inputCls}>
-              <option value="">Escolha…</option>
-              {dados.motivosCancelamento.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-            </select>
-          </Campo>
-        )}
-
-        <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-soft">
-          <span>Contato chegou</span>
-          {!editarQuando ? (
-            <>
-              <b className="num text-fg">{data === hojeSP() ? 'hoje' : data.split('-').reverse().join('/')} às {hora}</b>
-              <span>· {TURNO_LABEL[turnoManual || turnoAuto]}{!turnoManual && ' (automático)'}</span>
-              <button type="button" className="text-primary-ink underline-offset-2 hover:underline" onClick={() => setEditarQuando(true)}>alterar</button>
-            </>
-          ) : (
-            <div className="mt-1 grid w-full grid-cols-3 gap-2">
-              <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={inputCls} aria-label="Data do contato" />
-              <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} className={inputCls} aria-label="Hora do contato" />
-              <select value={turnoManual} onChange={(e) => setTurnoManual(e.target.value as Turno | '')} className={inputCls} aria-label="Turno">
-                <option value="">Auto ({TURNO_LABEL[turnoAuto]})</option>
-                {(Object.keys(TURNO_LABEL) as Turno[]).map((t) => <option key={t} value={t}>{TURNO_LABEL[t]}</option>)}
-              </select>
-            </div>
-          )}
-        </div>
-      </Secao>
 
       {erro && <p className="mx-5 mb-4 rounded-lg bg-[color-mix(in_srgb,var(--negative)_10%,transparent)] px-3 py-2 text-[13px] text-negative" role="alert">{erro}</p>}
     </form>

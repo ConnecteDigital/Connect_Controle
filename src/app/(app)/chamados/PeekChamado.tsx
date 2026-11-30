@@ -54,6 +54,7 @@ export interface PeekProps {
   cad: Pick<Cadastros, 'pracas' | 'marcas' | 'sites' | 'regioes' | 'tecnicos' | 'motivos' | 'servicos'>
   hoje: string
   destaqueRomaneio?: boolean
+  abrirOs?: boolean
   podeOperar: boolean
   aoFechar: () => void
 }
@@ -65,7 +66,7 @@ function quando(data: string, hora: string | null, hoje: string) {
   return hora ? `${dia} às ${hora.slice(0, 5)}` : dia
 }
 
-export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, podeOperar, aoFechar }: PeekProps) {
+export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs, podeOperar, aoFechar }: PeekProps) {
   // enquanto os detalhes não chegam, mostra o que a lista já tem
   const c = dados?.chamado.id === base.id ? dados.chamado : base
   const completo = dados?.chamado.id === base.id ? dados : null
@@ -135,9 +136,9 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, podeOper
           {c.observacoes && <Info rotulo="Observações" largo><span className="whitespace-pre-wrap font-normal">{c.observacoes}</span></Info>}
         </InfoGrade>
 
-        {completo && (c.status === 'executado' || completo.os || ['agendado', 'no_local'].includes(c.status)) && podeOperar && (
+        {completo && (c.status === 'executado' || completo.os || abrirOs || ['agendado', 'no_local'].includes(c.status)) && podeOperar && (
           <OsEditor key={completo.os ? `${completo.os.id}-${completo.os.total}-${completo.os.valor_pago}-${completo.os.itens.length}` : 'nova'} chamadoId={c.id} os={completo.os} servicos={cad.servicos} tecnicos={tecnicosPraca} tecnicoPadrao={c.tecnico_id}
-            problema={c.problema} dataPadrao={c.agendado_data ?? hoje} abrir={false} />
+            problema={c.problema} dataPadrao={c.agendado_data ?? hoje} abrir={!!abrirOs && !completo.os} />
         )}
 
         <PeekSecao titulo="Histórico">
