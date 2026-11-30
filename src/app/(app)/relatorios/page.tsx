@@ -39,7 +39,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
 
   // praça: padrão a do contexto; "todas" = rede toda
   const pracaParam = um(sp.praca)
-  const pracaSel = pracaParam === 'todas' ? null : cad.pracas.find((p) => p.id === (pracaParam ?? contexto?.praca_id))?.id ?? null
+  const pracaSel = pracaParam === 'todas' ? null : cad.pracasTodas.find((p) => p.id === (pracaParam ?? contexto?.praca_id))?.id ?? null
   const marcaSel = cad.marcas.find((m) => m.id === um(sp.m))?.id ?? null
 
   const dados = await carregarRelatorio(sb, { inicio, fim, praca_id: pracaSel, marca_id: marcaSel })
@@ -53,7 +53,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
       periodoTexto={inicio === fim ? br(inicio) : `${br(inicio)} a ${br(fim)}`}
       pracaSel={pracaSel}
       marcaSel={marcaSel}
-      pracas={cad.pracas.map((p) => ({ id: p.id, nome: p.nome }))}
+      pracas={cad.pracasTodas.map((p) => ({ id: p.id, nome: p.nome }))}
       marcas={cad.marcas.map((m) => ({ id: m.id, nome: m.nome_curto ?? m.nome, cor: m.cor }))}
       dados={dados}
     />

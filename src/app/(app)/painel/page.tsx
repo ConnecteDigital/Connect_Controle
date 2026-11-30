@@ -32,7 +32,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
 
   // rede: marca e praça opcionais pela URL; atendente: travado na linha dela
   const marcaSel = rede ? cad.marcas.find((m) => m.id === um(sp.m))?.id ?? null : contexto?.marca_id ?? null
-  const pracaSel = rede ? cad.pracas.find((p) => p.id === um(sp.praca))?.id ?? null : contexto?.praca_id ?? null
+  const pracaSel = rede ? cad.pracasTodas.find((p) => p.id === um(sp.praca))?.id ?? null : contexto?.praca_id ?? null
 
   // containers: todas as praças (o filtro de praça só destaca e detalha)
   const fRede: FiltroPainel = { inicio: intervalo.inicio, fim: intervalo.fim, marca_id: marcaSel, praca_id: rede ? null : pracaSel }
@@ -68,7 +68,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
       datas={variosDias ? `${ddmm(intervalo.inicio)} – ${ddmm(intervalo.fim)}` : dataBR(intervalo.inicio)}
       linhaNome={rede ? undefined : [praca?.nome, marca?.nome_curto ?? marca?.nome].filter(Boolean).join(' · ')}
       marcas={cad.marcas.map((m) => ({ id: m.id, nome: m.nome_curto ?? m.nome, cor: m.cor }))}
-      pracas={cad.pracas.map((p) => ({ id: p.id, nome: p.nome, uf: p.uf }))}
+      pracas={cad.pracasTodas.map((p) => ({ id: p.id, nome: p.nome, uf: p.uf }))}
       linhas={linhas}
       anterior={ant ? { chamados: ant.chamados, executados: ant.executados, faturado: ant.faturado } : null}
       comparaLabel={cmp.label}

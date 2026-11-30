@@ -4,7 +4,10 @@ import type { Marca, Motivo, Praca, Problema, Regiao, Servico, Site, Tecnico } f
 /** Tudo que a tela de chamado precisa para montar os seletores, numa ida só. */
 export interface Cadastros {
   marcas: Marca[]
+  /** praças em operação (seletor, novo chamado) */
   pracas: Praca[]
+  /** inclui as inativas (bases antigas): só para histórico em painel e relatórios */
+  pracasTodas: Praca[]
   sites: Site[]
   regioes: Regiao[]
   tecnicos: Tecnico[]
@@ -16,7 +19,7 @@ export interface Cadastros {
 export async function carregarCadastros(sb: SupabaseClient): Promise<Cadastros> {
   const [marcas, pracas, sites, regioes, tecnicos, problemas, motivos, servicos] = await Promise.all([
     sb.from('marcas').select('*').eq('ativo', true).order('ordem'),
-    sb.from('pracas').select('*').eq('ativo', true).order('ordem'),
+    sb.from('pracas').select('*').order('ordem'),
     sb.from('sites').select('*').eq('ativo', true),
     sb.from('regioes').select('*').order('ordem'),
     sb.from('tecnicos').select('*').eq('ativo', true).order('nome'),
@@ -29,7 +32,8 @@ export async function carregarCadastros(sb: SupabaseClient): Promise<Cadastros> 
   }
   return {
     marcas: marcas.data as Marca[],
-    pracas: pracas.data as Praca[],
+    pracas: (pracas.data as Praca[]).filter((p) => p.ativo),
+    pracasTodas: pracas.data as Praca[],
     sites: sites.data as Site[],
     regioes: regioes.data as Regiao[],
     tecnicos: tecnicos.data as Tecnico[],
