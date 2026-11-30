@@ -71,6 +71,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
   const [, start] = useTransition()
   const [ctx, setCtxOtimista] = useOptimistic(contexto)
   const [novoAberto, setNovoAberto] = useState(novoAbertoInicial)
+  const [novoSujo, setNovoSujo] = useState(false)
   const [paletaAberta, setPaletaAberta] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [maisCelular, setMaisCelular] = useState(false)
@@ -190,10 +191,11 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
         aoTrocarLinha={trocarLinha} aoNovo={opera ? abrirNovo : null}
         telas={modulos.map((m) => { const { href, label, icone: Icone } = MODULOS[m]; return { href, label, icone: <Icone size={16} /> } })} />
 
-      <Gaveta aberta={novoAberto} aoFechar={() => setNovoAberto(false)} titulo="Novo chamado"
+      <Gaveta aberta={novoAberto} aoFechar={() => setNovoAberto(false)} titulo="Novo chamado" fecharFora={false}
+        confirmarFechar={() => (novoSujo ? 'Fechar sem salvar? O que foi digitado neste chamado vai se perder.' : null)}
         sub={<span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: linha?.cor ?? undefined }} />{linha?.praca} · {linha?.marca}<span className="num text-faint">{linha?.telefone ? `· ${linha.telefone}` : ''}</span></span>}
         rodape={<BotaoSalvarChamado idForm="form-chamado-gaveta" salvando={salvando} />}>
-        <ChamadoRapido key={`${ctx.praca_id}-${ctx.marca_id}-${novoAberto}`} dados={dadosNovo} idForm="form-chamado-gaveta" aoMudarSalvando={setSalvando}
+        <ChamadoRapido key={`novo-${novoAberto}`} dados={dadosNovo} idForm="form-chamado-gaveta" aoMudarSalvando={setSalvando} aoMudarSujo={setNovoSujo}
           aoSalvar={(c, status) => {
             setNovoAberto(false)
             if (status === 'agendado') router.push(`/chamados?id=${c.id}&romaneio=1`)

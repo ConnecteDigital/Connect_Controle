@@ -33,7 +33,7 @@ export interface DadosChamadoRapido {
 export type Situacao = 'chamado' | 'orcamento' | 'agendado' | 'aprovado' | 'recusado'
 const SITUACOES: { v: Situacao; l: string; dica: string }[] = [
   { v: 'chamado', l: 'Chamado', dica: 'contato chegou, ainda sem visita' },
-  { v: 'orcamento', l: 'Orçamento', dica: 'passou o preço e ficou só no orçamento' },
+  { v: 'orcamento', l: 'Orçamento', dica: 'só pediu o preço e não seguiu (WhatsApp/ligação)' },
   { v: 'agendado', l: 'Agendado', dica: 'visita marcada' },
   { v: 'aprovado', l: 'Aprovado', dica: 'serviço fechado: já abre a OS' },
   { v: 'recusado', l: 'Recusado', dica: 'não fechou: escolha o motivo' },
@@ -59,11 +59,13 @@ function Secao({ titulo, children, acao }: { titulo: string; children: React.Rea
  * duplicado/negativado), CEP preenche o endereço, data/hora/turno sozinhos.
  * Usado na gaveta (qualquer tela) e na página /chamados/novo.
  */
-export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMudarSalvando }: {
+export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMudarSalvando, aoMudarSujo }: {
   dados: DadosChamadoRapido
   aoSalvar: (c: Chamado, situacao: Situacao) => void
   idForm?: string
   aoMudarSalvando?: (salvando: boolean) => void
+  /** avisa quando há algo digitado (para não fechar e perder) */
+  aoMudarSujo?: (sujo: boolean) => void
 }) {
   const [salvando, startSalvar] = useTransition()
   useEffect(() => { aoMudarSalvando?.(salvando) }, [salvando, aoMudarSalvando])
@@ -105,6 +107,9 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const [motivoId, setMotivoId] = useState('')
   const [cpf, setCpf] = useState('')
   const pedeCpf = situacao === 'agendado' || situacao === 'aprovado'
+
+  const sujo = [telefone, nome, cep, logradouro, numero, complemento, bairro, cidade, referencia, problema, obs, cpf].some((v) => v.trim() !== '')
+  useEffect(() => { aoMudarSujo?.(sujo) }, [sujo, aoMudarSujo])
 
   const telRef = useRef<HTMLInputElement>(null)
   useEffect(() => { telRef.current?.focus() }, [])
@@ -226,13 +231,6 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
             <input data-testid="cpf" value={cpf} onChange={(e) => setCpf(mascaraCpfCnpj(e.target.value))} inputMode="numeric"
               placeholder="000.000.000-00" className={`${inputCls} num`} />
           </Campo>
-        )}
-        {situacao === 'orcamento' && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-[200px]">
-            <Campo label="Valor passado (opcional)">
-              <input data-testid="valor-orcamento" value={valorOrc} onChange={(e) => setValorOrc(e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} num`} />
-            </Campo>
-          </div>
         )}
         {situacao === 'recusado' && (
           <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_160px]">

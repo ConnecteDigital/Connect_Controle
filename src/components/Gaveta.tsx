@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useMontado } from './useMontado'
@@ -9,9 +9,13 @@ import { useMontado } from './useMontado'
  * Gaveta lateral (desktop) / folha de baixo (celular). Esc fecha.
  * O conteúdo de trás continua à vista — a atendente não perde o contexto.
  */
-export function Gaveta({ aberta, aoFechar, titulo, sub, largura = 'max-w-[760px]', children, rodape }: {
+export function Gaveta({ aberta, aoFechar: fecharDireto, titulo, sub, largura = 'max-w-[760px]', children, rodape, fecharFora = true, confirmarFechar }: {
   aberta: boolean
   aoFechar: () => void
+  /** clicar fora fecha? (não, em formulário: perde o que foi digitado) */
+  fecharFora?: boolean
+  /** se devolver texto, pergunta antes de fechar (ex.: há dados digitados) */
+  confirmarFechar?: () => string | null
   titulo: React.ReactNode
   sub?: React.ReactNode
   largura?: string
@@ -19,6 +23,11 @@ export function Gaveta({ aberta, aoFechar, titulo, sub, largura = 'max-w-[760px]
   rodape?: React.ReactNode
 }) {
   const montado = useMontado()
+  const aoFechar = useCallback(() => {
+    const pergunta = confirmarFechar?.()
+    if (pergunta && !window.confirm(pergunta)) return
+    fecharDireto()
+  }, [confirmarFechar, fecharDireto])
   useEffect(() => {
     if (!aberta) return
     const h = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar()
@@ -34,7 +43,7 @@ export function Gaveta({ aberta, aoFechar, titulo, sub, largura = 'max-w-[760px]
   if (!aberta || !montado) return null
   return createPortal(
     <div className="fixed inset-0 z-50">
-      <div className="anim-aparece absolute inset-0 bg-[#141210]/30 backdrop-blur-[3px]" onClick={aoFechar} />
+      <div className="anim-aparece absolute inset-0 bg-[#141210]/30 backdrop-blur-[3px]" onClick={fecharFora ? aoFechar : undefined} />
       <aside role="dialog" aria-modal="true"
         className={`absolute inset-x-0 bottom-0 top-8 flex flex-col overflow-hidden rounded-t-[26px] bg-surface shadow-float md:inset-y-3 md:left-auto md:right-3 md:top-3 md:w-full md:rounded-[26px] anim-baixo md:anim-direita ${largura}`}>
         <header className="flex items-start justify-between gap-3 border-b border-line px-6 py-4">
