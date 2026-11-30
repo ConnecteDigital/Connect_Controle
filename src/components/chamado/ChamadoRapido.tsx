@@ -30,9 +30,10 @@ export interface DadosChamadoRapido {
 }
 
 /** Como o chamado nasce. "aprovado" salva e abre a OS; "recusado" vira a situação do motivo. */
-export type Situacao = 'chamado' | 'agendado' | 'aprovado' | 'recusado'
+export type Situacao = 'chamado' | 'orcamento' | 'agendado' | 'aprovado' | 'recusado'
 const SITUACOES: { v: Situacao; l: string; dica: string }[] = [
   { v: 'chamado', l: 'Chamado', dica: 'contato chegou, ainda sem visita' },
+  { v: 'orcamento', l: 'Orçamento', dica: 'passou o preço e ficou só no orçamento' },
   { v: 'agendado', l: 'Agendado', dica: 'visita marcada' },
   { v: 'aprovado', l: 'Aprovado', dica: 'serviço fechado: já abre a OS' },
   { v: 'recusado', l: 'Recusado', dica: 'não fechou: escolha o motivo' },
@@ -162,7 +163,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     if (pedeCpf && cpf.trim() && !documentoValido(cpf)) return setErro('CPF/CNPJ inválido — confira os números.')
     const motivo = dados.motivosRecusa.find((m) => m.id === motivoId)
     // aprovado nasce como chamado e a OS abre em seguida (ao salvar a OS ele vira executado)
-    const status: StatusChamado = situacao === 'agendado' ? 'agendado' : situacao === 'recusado' ? (motivo?.status ?? 'cancelado') : 'chamado'
+    const status: StatusChamado = situacao === 'agendado' ? 'agendado' : situacao === 'orcamento' ? 'orcamento' : situacao === 'recusado' ? (motivo?.status ?? 'cancelado') : 'chamado'
     startSalvar(async () => {
       const r = await criarChamado({
         ...dados.contexto,
@@ -199,7 +200,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   return (
     <form id={idForm} onSubmit={(e) => { e.preventDefault(); salvar() }} className="flex flex-col">
       <Secao titulo="Situação">
-        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-chip p-1 sm:grid-cols-4">
+        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-chip p-1 sm:grid-cols-5">
           {SITUACOES.map((x) => (
             <button key={x.v} type="button" data-testid={`status-${x.v}`} onClick={() => setSituacao(x.v)} title={x.dica}
               className={`h-9 rounded-xl text-[13px] transition-colors ${situacao === x.v ? 'bg-surface font-semibold text-fg shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-soft hover:text-fg'}`}>
@@ -225,6 +226,13 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
             <input data-testid="cpf" value={cpf} onChange={(e) => setCpf(mascaraCpfCnpj(e.target.value))} inputMode="numeric"
               placeholder="000.000.000-00" className={`${inputCls} num`} />
           </Campo>
+        )}
+        {situacao === 'orcamento' && (
+          <div className="mt-3 grid gap-3 sm:grid-cols-[200px]">
+            <Campo label="Valor passado (opcional)">
+              <input data-testid="valor-orcamento" value={valorOrc} onChange={(e) => setValorOrc(e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} num`} />
+            </Campo>
+          </div>
         )}
         {situacao === 'recusado' && (
           <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_160px]">
