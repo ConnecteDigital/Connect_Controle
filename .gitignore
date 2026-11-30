@@ -50,3 +50,7 @@ next-env.d.ts
 *.xlsx
 *.csv
 import_*.sql
+
+# python
+__pycache__/
+*.pyc
