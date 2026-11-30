@@ -12,7 +12,7 @@ marcada em chamados.origem_importacao = 'sistema_antigo:<base>:<ano>').
 Regras combinadas com o dono:
   - OS com valor vira chamado executado com a OS dentro. OS zerada (visita
     aprovada sem serviço fechado): até 30 dias → agendado; mais antiga →
-    cancelado "sem valor no sistema antigo".
+    orçamento "sem valor no sistema antigo (orçamento não aprovado)".
   - Status: Finalizado/sem status → executado e pago; Pagamento Pendente /
     Aberto → executado e pendente; Cancelado → chamado cancelado (sem OS; o
     valor fica nas observações, fora do faturado).
@@ -213,15 +213,18 @@ FILIAL_PRACA = [
     (r'JO[AÃ]O P', 'João Pessoa'),
     (r'RECIFE', 'Recife'),
     (r'LONDRINA', 'Londrina'),
+    (r'SALVADOR', 'Salvador'),
+    (r'VILA VELHA|VIT[OÓ]RIA|SERRA|CARIACICA', 'Vila Velha'),
 ]
 # só as bases que aparecem neste sistema; outros DDDs ficam na praça padrão
 # (cliente de fora atendido pela base, ou serviço terceirizado)
 DDD_PRACA = {
     **{d: 'Interior de SP' for d in ('14', '15', '16', '17', '18', '19')},
     '81': 'Recife', '87': 'Recife', '83': 'João Pessoa', '43': 'Londrina', '44': 'Londrina',
+    '71': 'Salvador', '27': 'Vila Velha', '28': 'Vila Velha',
 }
-PRACAS_NOVAS = {'Recife': 'PE', 'Londrina': 'PR'}  # bases antigas: entram inativas
-TERC = re.compile(r'te\w{0,3}ceir|terceiro', re.I)
+PRACAS_NOVAS = {'Recife': 'PE', 'Londrina': 'PR', 'Salvador': 'BA'}  # bases antigas: entram inativas
+TERC = re.compile(r'te\w{0,3}ceir|terceiro|terceri|tercer?izad', re.I)
 
 
 # cidade do cliente que tem praça própria (ex.: a Baixada atende Petrópolis,
@@ -252,8 +255,12 @@ def separa_responsavel(r: str | None) -> tuple[str | None, str | None]:
     partes = re.split(r'[-,–]?\s*\batendente\b\s*', r, maxsplit=1, flags=re.I)
     tec = partes[0]
     atend = partes[1].strip(' .-') if len(partes) > 1 else None
-    tec = re.sub(r'^[\s:.-]*(?:gerente\s+)?(?:t[eé]c\w{0,4}c?o?s?|tec\w*)\b\.?', '', tec.strip(), flags=re.I).strip(' .:-')
-    primeiro = re.split(r'\s+e\s+|/|,|&|\s+-\s+', tec, flags=re.I)[0].strip(' .-') if tec else ''
+    tec = re.sub(r'^([Tt][eéEÉ][cC][nN][iI][cC][oO])(?=[A-ZÁ-Ú])', r'\1 ', tec.strip())  # "TécnicoMarcos"
+    tec = re.sub(r'^[\s:.-]*(?:gerente\s+)?(?:t[eé]c\w{0,4}c?o?s?|tec\w*|tenico)\b\.?', '', tec, flags=re.I).strip(' .:-')
+    tec = re.sub(r'\s*-?\s*\b(r[aá]pido|pre[cç]o bom|sos)\b.*$', '', tec, flags=re.I).strip(' .:-')
+    if re.search(r'\b(ficha|recibo|cliente|errad)', tec, re.I):
+        tec = ''
+    primeiro = re.split(r'\s+e\s+|/|,|&|\s*-\s*', tec, flags=re.I)[0].strip(' .-') if tec else ''
     primeiro = re.sub(r'\s*\b(ajudante|auxiliar)\b.*$', '', primeiro, flags=re.I).strip()
     return (titulo(primeiro) if primeiro else None), (titulo(atend) if atend else None)
 
@@ -279,6 +286,7 @@ def main():
     ap.add_argument('--clientes')
     ap.add_argument('--saida', required=True)
     ap.add_argument('--planilha-json', help='chamados já importados da planilha (id, os_legado, data_contato, nome_contato, marca, status, aba) para cruzar')
+    ap.add_argument('--praca-planilha', default='', help='só casa pelo nº da OS com chamados desta praça (as abas de praças diferentes podem ter o mesmo nome)')
     ap.add_argument('--abas-planilha', default='', help='trecho do nome das abas cujo nº de OS é deste sistema (ex.: NORTE)')
     ap.add_argument('--marca-a-confirmar', action='store_true', help='OS que não estão na planilha entram com "marca a confirmar"')
     ap.add_argument('--tecnicos-na-praca-padrao', action='store_true', help='técnicos da base ficam na praça padrão mesmo quando a OS vai para outra praça')
@@ -310,7 +318,7 @@ def main():
     por_num = defaultdict(list)
     for p in planilha:
         d = re.sub(r'\D', '', p.get('os_legado') or '')
-        if d and a.abas_planilha.lower() in (p.get('aba') or '').lower():
+        if d and a.abas_planilha.lower() in (p.get('aba') or '').lower() and (not a.praca_planilha or p.get('praca') == a.praca_planilha):
             por_num[int(d)].append(p)
     usados = set()
 
@@ -378,6 +386,7 @@ def main():
         if not t:
             return None
         t = re.sub(r'^Gerente\s+', '', t.replace('Raymundo', 'Raimundo').replace('Edmar', 'Edimar').replace('Maick', 'Mayck'))
+        t = {'Marllo': 'Marllos', 'Mallos': 'Marllos', 'Marlos': 'Marllos', 'Vagne': 'Vagner', 'Fabio': 'Fábio'}.get(t.split()[0], t.split()[0]) + (' ' + ' '.join(t.split()[1:]) if len(t.split()) > 1 else '') if t else t
         p = t.split()
         if a.tecnico_primeiro_nome:
             return p[0]
@@ -416,6 +425,8 @@ def main():
                    + (f"telefone_norm = public.normaliza_telefone({q(cli['telefone'])})" if cli and cli['telefone']
                       else f"public.normaliza_texto(nome) = public.normaliza_texto({q(o.get('cliente') or '')})")
                    + " limit 1)")
+        dica = ' '.join(filter(None, [resp, ' '.join(o['texto'])]))
+        marca_dica = 'Rápido' if re.search(r'r[aá]pido|pre[cç]o bom', dica, re.I) else 'SOS' if re.search(r'\bsos\b', dica, re.I) else None
         par = casa(o) if planilha else None
         if par:
             rel[f"já na planilha ({par['marca']})"] += 1
@@ -469,7 +480,7 @@ def main():
         elif zerada and o['data'] >= limite_agenda:
             status = 'agendado'  # visita aprovada, serviço ainda não finalizado
         elif zerada:
-            status = 'cancelado'  # foi e não fechou
+            status = 'orcamento'  # passou o orçamento e o cliente não aprovou
         else:
             status = 'executado'
 
@@ -484,16 +495,23 @@ def main():
                 'numero_endereco, complemento, bairro, cidade, uf, problema, status, motivo_obs, parceiro, valor_terceirizado, '
                 'percentual_terceirizado, observacoes, os_legado, atendente_nome, origem_importacao, cliente_id')
         vals = ', '.join([
-            q(bool(a.marca_a_confirmar)), q(o['data']) if status == 'agendado' else 'null', emp, praca_sql, marca, q('whatsapp'), q(o['data']), q('12:00'), q(o.get('cliente') or 'Sem nome'),
+            # "a confirmar" só faz sentido onde a praça tem mais de um site
+            (f"({q(bool(a.marca_a_confirmar) and not marca_dica)} and (select count(*) from public.sites s where s.praca_id = {praca_sql}) > 1)"),
+            q(o['data']) if status == 'agendado' else 'null', emp, praca_sql,
+            # marca desejada se a praça tiver esse site; senão a primeira marca da praça
+            (f"coalesce((select s.marca_id from public.sites s where s.praca_id = {praca_sql} and s.marca_id = "
+             f"{(f'(select id from public.marcas where nome_curto = {q(marca_dica)} and empresa_id = {emp})' if marca_dica else marca)}), "
+             f"(select s.marca_id from public.sites s join public.marcas m on m.id = s.marca_id where s.praca_id = {praca_sql} order by m.ordem limit 1))"), q('whatsapp'), q(o['data']), q('12:00'), q(o.get('cliente') or 'Sem nome'),
             q(cli['telefone'] if cli else None), q(cli.get('cep') if cli else None), q(cli.get('logradouro') if cli else None),
             q(cli.get('numero') if cli else None), q(cli.get('complemento') if cli else None), q(cli.get('bairro') if cli else None),
             q(cli.get('cidade') if cli else None), q(cli.get('uf') if cli else None), q(problema), q(status),
-            (q('Sem valor no sistema antigo (visita sem fechamento)') if zerada and status == 'cancelado'
+            (q('Sem valor no sistema antigo (orçamento não aprovado)') if zerada and status == 'orcamento'
              else q(f'Cancelada no sistema antigo (valor R$ {vt:.2f})') if status == 'cancelado' else 'null'),
             q(resp) if status == 'terceirizado' else 'null', q(valor_terc), q(pct), q(obs), q(o['numero']), q(atend),
             q(f'sistema_antigo:{a.base}:{ano}'), cli_sql,
         ])
         rel[f'{praca} · {status}'] += 1
+        rel[f'marca pela descrição ({marca_dica})'] += bool(marca_dica)
         rel['casou com a lista de clientes'] += bool(cli)
         if status == 'executado':
             pago = st not in ('pagamento pendente', 'aberto')
