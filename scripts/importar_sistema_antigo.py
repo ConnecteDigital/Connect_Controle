@@ -224,7 +224,18 @@ PRACAS_NOVAS = {'Recife': 'PE', 'Londrina': 'PR'}  # bases antigas: entram inati
 TERC = re.compile(r'te\w{0,3}ceir|terceiro', re.I)
 
 
+# cidade do cliente que tem praça própria (ex.: a Baixada atende Petrópolis,
+# mas na rede Petrópolis é outra praça)
+CIDADE_PRACA = {'petropolis': 'Petrópolis'}
+
+
 def praca_da_os(o: dict, cli: dict | None, padrao: str) -> str:
+    if cli:
+        cidade = norm(cli.get('cidade'))
+        if cidade in CIDADE_PRACA:
+            return CIDADE_PRACA[cidade]
+        if not cidade and 'petropolis' in norm(cli.get('endereco')):
+            return 'Petrópolis'
     f = o.get('filial') or ''
     for rx, praca in FILIAL_PRACA:
         if re.search(rx, f, re.I):
@@ -270,6 +281,7 @@ def main():
     ap.add_argument('--planilha-json', help='chamados já importados da planilha (id, os_legado, data_contato, nome_contato, marca, status, aba) para cruzar')
     ap.add_argument('--abas-planilha', default='', help='trecho do nome das abas cujo nº de OS é deste sistema (ex.: NORTE)')
     ap.add_argument('--marca-a-confirmar', action='store_true', help='OS que não estão na planilha entram com "marca a confirmar"')
+    ap.add_argument('--tecnicos-na-praca-padrao', action='store_true', help='técnicos da base ficam na praça padrão mesmo quando a OS vai para outra praça')
     ap.add_argument('--tecnico-primeiro-nome', action='store_true', help='técnico só pelo primeiro nome (como na planilha)')
     ap.add_argument('--hoje', default=None, help='yyyy-mm-dd (padrão: hoje); OS zerada até 30 dias antes vira agendado')
     a = ap.parse_args()
@@ -365,7 +377,7 @@ def main():
     def limpa_tec(t: str | None) -> str | None:
         if not t:
             return None
-        t = re.sub(r'^Gerente\s+', '', t.replace('Raymundo', 'Raimundo').replace('Edmar', 'Edimar'))
+        t = re.sub(r'^Gerente\s+', '', t.replace('Raymundo', 'Raimundo').replace('Edmar', 'Edimar').replace('Maick', 'Mayck'))
         p = t.split()
         if a.tecnico_primeiro_nome:
             return p[0]
@@ -383,8 +395,9 @@ def main():
         tec = limpa_tec(tec)
         if terc:
             _, atend = separa_responsavel(resp)
+        praca_tec = a.praca_padrao if a.tecnicos_na_praca_padrao else praca
         if tec:
-            tecnicos.add((praca, tec))
+            tecnicos.add((praca_tec, tec))
         vt = o.get('valor_total') or 0.0
         ts = (o.get('total_serviços') or 0.0) + (o.get('total_produtos') or 0.0)
         st = (o.get('status') or '').lower()
@@ -436,7 +449,7 @@ def main():
                 if linhas_itens:
                     cte = (", it as (insert into public.os_itens (os_id, descricao, quantidade, valor_unitario, ordem) "
                            "select os.id, v.d, v.q, v.u, v.o from os, (values " + ', '.join(linhas_itens) + ") v(d, q, u, o) returning 1)")
-                tec_par = (f"(select id from public.tecnicos where empresa_id = {emp} and praca_id = (select praca_id from public.chamados where id = {pid}) "
+                tec_par = (f"(select id from public.tecnicos where empresa_id = {emp} and praca_id = (select id from public.pracas where nome = {q(praca_tec)} and empresa_id = {emp}) "
                            f"and public.normaliza_texto(nome) = public.normaliza_texto({q(tec)}) limit 1)") if tec else 'null'
                 sql.append(f"delete from public.ordens_servico where chamado_id = {pid};")
                 sql.append(f"with os as (insert into public.ordens_servico (chamado_id, data_execucao, tecnico_id, subtotal, desconto, status_pagamento, observacoes) "
@@ -461,7 +474,7 @@ def main():
             status = 'executado'
 
         praca_sql = f"(select id from public.pracas where nome = {q(praca)} and empresa_id = {emp})"
-        tec_sql = (f"(select id from public.tecnicos where empresa_id = {emp} and praca_id = {praca_sql} "
+        tec_sql = (f"(select id from public.tecnicos where empresa_id = {emp} and praca_id = (select id from public.pracas where nome = {q(praca_tec)} and empresa_id = {emp}) "
                    f"and public.normaliza_texto(nome) = public.normaliza_texto({q(tec)}) limit 1)") if tec else 'null'
         valor_terc, pct = None, 50
         if status == 'terceirizado':
