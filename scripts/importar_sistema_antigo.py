@@ -390,9 +390,34 @@ def main():
         if ' ' in n:
             variantes[n.split()[0]].add(n)
 
+    def dist(x: str, y: str) -> int:
+        prev = list(range(len(y) + 1))
+        for i, cx in enumerate(x, 1):
+            cur = [i]
+            for j, cy in enumerate(y, 1):
+                cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (cx != cy)))
+            prev = cur
+        return prev[-1]
+
+    # erros de digitação do mesmo nome ("Blendom", "Guilheme", "Andersin") viram o mais usado
+    primeiros = Counter()
+    for n, k in brutos.items():
+        primeiros[re.sub(r'[^\wÀ-ú]', '', n.split()[0])] += k
+    canonico = {}
+    for n in sorted(primeiros, key=lambda x: -primeiros[x]):
+        alvo = next((c for c in set(canonico.values()) if len(n) >= 4 and n[0].lower() == c[0].lower()
+                     and dist(norm(n), norm(c)) <= (2 if len(n) >= 6 else 1)), None)
+        canonico[n] = alvo or n
+
     def limpa_tec(t: str | None) -> str | None:
         if not t:
             return None
+        if re.match(r'^(empresa|cliente|ficha)\b', t, re.I):
+            return None
+        p0 = re.sub(r'[^\wÀ-ú]', '', t.split()[0])
+        if norm(p0) in ('tres', 'dois', 'tenico', 'tecnico', 'tecnicos', 'ajudante'):
+            return None
+        t = ' '.join([canonico.get(p0, p0)] + t.split()[1:])
         t = re.sub(r'^Gerente\s+', '', t.replace('Raymundo', 'Raimundo').replace('Edmar', 'Edimar').replace('Maick', 'Mayck'))
         t = {'Marllo': 'Marllos', 'Mallos': 'Marllos', 'Marlos': 'Marllos', 'Vagne': 'Vagner', 'Fabio': 'Fábio'}.get(t.split()[0], t.split()[0]) + (' ' + ' '.join(t.split()[1:]) if len(t.split()) > 1 else '') if t else t
         p = t.split()
