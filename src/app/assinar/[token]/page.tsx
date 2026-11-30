@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
   const { token } = await params
   const os = await carregar(token).catch(() => null)
   return {
-    title: { absolute: os ? `Ordem de serviço nº ${numeroOs(os.numero)} · ${os.cabecalho.marca}` : 'Ordem de serviço' },
+    title: { absolute: os ? `Ordem_${numeroOs(os.numero)}` : 'Ordem de serviço' },
     robots: { index: false, follow: false },
   }
 }
