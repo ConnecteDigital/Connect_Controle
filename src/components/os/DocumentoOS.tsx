@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react'
 import type { DocumentoOSDados } from '@/lib/db/os-virtual'
 import { ROTULO_METODO } from '@/lib/db/ordens'
 import { formataDinheiro } from '@/lib/domain/dinheiro'
@@ -6,20 +5,24 @@ import { dataBR } from '@/lib/domain/formato'
 import { formataTelefone } from '@/lib/domain/telefone'
 
 /* =====================================================================
-   Documento da ordem de serviço (mesmo desenho da OS impressa do sistema
-   antigo): cabeçalho da empresa, cliente × nº da OS, tabela de serviços,
-   pagamento e totais, assinatura e rodapé.
-   É documento: fundo branco e tinta escura mesmo no tema escuro.
+   Documento da ordem de serviço — cópia fiel do PDF que a empresa já
+   usa (Ordem de Serviço Nº 000843): logo à esquerda e dados da empresa à
+   direita, linha, Cliente × Nº da OS, Fornecedor, tabela Descrição /
+   Quantidade / Vlr. Unitário / Total, Dados de pagamento × SubTotal/Total
+   e a assinatura sobre a linha.
+   Papel branco e tinta preta sempre (mesmo no tema escuro).
    Sem 'use client' — serve para a página pública, a interna e a prévia.
-   Estreito (celular) os itens viram blocos; largo/impressão vira tabela.
    ===================================================================== */
 
 const CSS = `
-@page { size: A4; margin: 10mm 12mm 12mm; }
-.documento-os { -webkit-print-color-adjust: exact; print-color-adjust: exact; color-scheme: light; }
+@page { size: A4; margin: 12mm 14mm; }
+.documento-os { -webkit-print-color-adjust: exact; print-color-adjust: exact; color-scheme: light;
+  font-family: Roboto, "Helvetica Neue", Arial, sans-serif; letter-spacing: normal; }
+.documento-os * { letter-spacing: normal; }
+.documento-os .dos-num { font-variant-numeric: tabular-nums; }
 @media print {
   html, body { background: #fff !important; }
-  .documento-os { box-shadow: none !important; border-radius: 0 !important; max-width: none !important; margin: 0 !important; }
+  .documento-os { box-shadow: none !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
   .documento-os .dos-bloco { break-inside: avoid; }
 }
 `
@@ -45,173 +48,163 @@ export function numeroOs(numero: string): string {
   return numero.replace(/^OS-/i, '')
 }
 
+/** "Cpf" para 11 dígitos, "Cnpj" para o resto — como no PDF. */
+function rotuloDocumento(doc: string): string {
+  return doc.replace(/\D/g, '').length === 11 ? 'Cpf' : 'Cnpj'
+}
+
 function textoPagamento(os: DocumentoOSDados): string[] {
   if (os.dados_pagamento) return [os.dados_pagamento]
   const linhas = (os.pagamentos ?? []).filter((p) => p && p.valor > 0).map((p) => {
     const parc = p.parcelas && p.parcelas > 1 ? ` em ${p.parcelas}x` : ''
-    return `${ROTULO_METODO[p.metodo] ?? p.metodo}${parc}: ${formataDinheiro(p.valor)}`
+    return `${(ROTULO_METODO[p.metodo] ?? p.metodo).toUpperCase()}${parc} ${formataDinheiro(p.valor)}`
   })
   if (linhas.length) return linhas
-  return [os.status_pagamento === 'pago' ? 'Pago' : 'Pagamento a combinar']
+  return [os.status_pagamento === 'pago' ? 'PAGO' : 'A COMBINAR']
 }
 
-const ROTULO_STATUS: Record<DocumentoOSDados['status_pagamento'], { l: string; cor: string; fundo: string }> = {
-  pago: { l: 'Pago', cor: '#15803d', fundo: '#e8f5ec' },
-  parcial: { l: 'Pago em parte', cor: '#1d4ed8', fundo: '#e8effc' },
-  pendente: { l: 'A pagar', cor: '#b45309', fundo: '#fdf1e3' },
-}
-
-function Rotulo({ children }: { children: React.ReactNode }) {
-  return <span className="block text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8f897f]">{children}</span>
+function tel(t: string | null | undefined): string {
+  if (!t) return ''
+  return t.split(/\s*[,;/]\s*/).map((x) => formataTelefone(x) || x).join(', ')
 }
 
 export function DocumentoOS({ os, className = '', id }: { os: DocumentoOSDados; className?: string; id?: string }) {
   const c = os.cabecalho
-  const acento = c.cor || '#f97316'
   const responsavel = [os.responsavel.tecnico, os.responsavel.equipe].filter(Boolean).join(', ')
-  const contatoEmpresa = [c.telefones, c.email].filter(Boolean)
-  const status = ROTULO_STATUS[os.status_pagamento] ?? ROTULO_STATUS.pendente
   const pagamento = textoPagamento(os)
   const ass = os.assinatura
+  const emissao = os.emitida_em ? dataDoInstante(os.emitida_em) : dataBR(os.data_execucao)
+  const fornecedor = [
+    c.praca ? `FILIAL - ${c.praca.toUpperCase()}` : null,
+    c.marca && c.marca !== c.razao ? c.marca : null,
+  ].filter(Boolean).join(' - ')
+  const enderecoCliente = [os.cliente.endereco, os.cliente.cep ? `CEP ${os.cliente.cep}` : null].filter(Boolean).join(' - ')
 
   return (
-    <article id={id} style={{ '--acento': acento } as CSSProperties}
-      className={`documento-os @container mx-auto w-full max-w-[840px] overflow-hidden rounded-[22px] bg-white text-[#1d1b18] shadow-[0_1px_2px_rgba(20,16,10,.06),0_12px_32px_-12px_rgba(20,16,10,.18)] ${className}`}>
+    <article id={id}
+      className={`documento-os @container mx-auto w-full max-w-[800px] bg-white px-5 py-7 text-[12px] leading-[1.3] text-black shadow-[0_1px_3px_rgba(0,0,0,.12),0_10px_30px_-12px_rgba(0,0,0,.25)] @[560px]:px-10 @[560px]:py-10 ${className}`}>
       <style href="documento-os" precedence="default">{CSS}</style>
-      <div className="h-1.5 bg-[var(--acento)]" />
 
-      <div className="px-5 pb-6 pt-5 @xl:px-9 @xl:pb-8 @xl:pt-7 print:px-0 print:pb-0 print:pt-5">
-        {/* ------------------------------------------------ cabeçalho da empresa */}
-        <header className="dos-bloco flex flex-col gap-4 @xl:flex-row @xl:items-start @xl:justify-between">
-          <div className="min-w-0">
-            <h1 className="font-display text-[21px] font-bold leading-tight tracking-[-0.02em] @xl:text-[24px]">{c.razao}</h1>
-            {c.razao !== c.marca && <p className="mt-0.5 text-[12.5px] font-medium text-[#615c54]">{c.marca}</p>}
-            <div className="mt-2 space-y-0.5 text-[11.5px] leading-snug text-[#615c54]">
-              {c.cnpj && <p>CNPJ <span className="num">{c.cnpj}</span></p>}
-              {c.endereco && <p>{c.endereco}</p>}
-              {contatoEmpresa.length > 0 && <p className="num">{contatoEmpresa.join(' · ')}</p>}
-              {c.site && <p>{c.site.replace(/^https?:\/\//, '')}</p>}
-            </div>
+      {/* ------------------------------------------------ logo × empresa */}
+      <header className="dos-bloco flex flex-col gap-4 @[560px]:flex-row @[560px]:items-center @[560px]:justify-between">
+        <div className="flex w-[150px] shrink-0 items-center justify-start @[560px]:min-h-[130px]">
+          {c.logo_url
+            // eslint-disable-next-line @next/next/no-img-element -- logo da marca (arquivo público ou URL cadastrada)
+            ? <img src={c.logo_url} alt={c.marca} className="max-h-[130px] w-auto max-w-[150px] object-contain" />
+            : <span className="text-[20px] font-bold leading-tight" style={{ color: c.cor || '#000' }}>{c.marca}</span>}
+        </div>
+        <div className="min-w-0 @[560px]:w-[300px] @[560px]:self-start">
+          <p className="text-[15px] font-semibold leading-tight">{c.razao}</p>
+          <div className="mt-1 text-[10.5px] leading-[1.35]">
+            {c.endereco && <p>{c.endereco}</p>}
+            {c.cnpj && <p className="dos-num">Cnpj: {c.cnpj}</p>}
+            {c.telefones && <p className="dos-num">{tel(c.telefones)}</p>}
+            {c.email && <p>{c.email}</p>}
+            {c.site && <p>Site: {c.site.replace(/^https?:\/\//, '')}</p>}
           </div>
-          <div className="flex shrink-0 items-end justify-between gap-4 rounded-2xl bg-[#f6f4f0] px-4 py-3 @xl:block @xl:min-w-[190px] @xl:text-right">
-            <div>
-              <Rotulo>Ordem de serviço</Rotulo>
-              <p className="num font-display text-[26px] font-bold leading-none tracking-[-0.02em] @xl:mt-1">
-                <span className="mr-1 text-[15px] font-semibold text-[#8f897f]">Nº</span>{numeroOs(os.numero)}
-              </p>
-            </div>
-            <div className="text-right text-[11.5px] text-[#615c54] @xl:mt-2">
-              <p>Emissão <span className="num font-medium text-[#1d1b18]">{os.emitida_em ? dataDoInstante(os.emitida_em) : dataBR(os.data_execucao)}</span></p>
-            </div>
-          </div>
-        </header>
+        </div>
+      </header>
 
-        {/* ------------------------------------------------ cliente × execução */}
-        <section className="dos-bloco mt-5 grid gap-4 border-y border-[#ebe7e0] py-4 @xl:grid-cols-[minmax(0,1fr)_220px] @xl:gap-8">
-          <div className="min-w-0">
-            <Rotulo>Cliente</Rotulo>
-            <p className="mt-1 text-[15px] font-semibold leading-snug">{os.cliente.nome || '—'}</p>
-            <div className="mt-1 space-y-0.5 text-[12.5px] leading-snug text-[#4a463f]">
-              {os.cliente.contato && os.cliente.contato !== os.cliente.nome && <p>A/C {os.cliente.contato}</p>}
-              {os.cliente.telefone && <p className="num">{formataTelefone(os.cliente.telefone) || os.cliente.telefone}</p>}
-              {os.cliente.endereco && <p>{os.cliente.endereco}{os.cliente.cep ? ` · CEP ${os.cliente.cep}` : ''}</p>}
-              {os.cliente.cpf_cnpj && <p>CPF/CNPJ <span className="num">{os.cliente.cpf_cnpj}</span></p>}
-            </div>
+      <hr className="mt-6 border-0 border-t border-black @[560px]:mt-8" />
+
+      {/* ------------------------------------------------ cliente × nº da OS */}
+      <section className="dos-bloco mt-6 grid gap-4 @[560px]:mt-8 @[560px]:grid-cols-[minmax(0,1fr)_300px] @[560px]:gap-6">
+        <div className="min-w-0">
+          <p className="text-[11.5px]">Cliente</p>
+          <p className="text-[11.5px]">{os.cliente.nome || '—'}</p>
+          <div className="text-[10.5px] leading-[1.35]">
+            {os.cliente.contato && os.cliente.contato !== os.cliente.nome && <p>A/C {os.cliente.contato}</p>}
+            {os.cliente.telefone && <p className="dos-num">{formataTelefone(os.cliente.telefone) || os.cliente.telefone}</p>}
+            {enderecoCliente && <p>{enderecoCliente}</p>}
+            {os.cliente.cpf_cnpj && <p className="dos-num">{rotuloDocumento(os.cliente.cpf_cnpj)}: {os.cliente.cpf_cnpj}</p>}
           </div>
-          <div className="grid grid-cols-2 gap-4 @xl:grid-cols-1 @xl:gap-3">
-            <div>
-              <Rotulo>Data do serviço</Rotulo>
-              <p className="num mt-1 text-[13px] font-medium">{dataBR(os.data_execucao)}</p>
-            </div>
-            <div className="min-w-0">
-              <Rotulo>Responsável</Rotulo>
-              <p className="mt-1 text-[13px] font-medium leading-snug">{responsavel || '—'}</p>
-            </div>
-          </div>
+        </div>
+        <div className="min-w-0 text-[11.5px]">
+          <p className="dos-num font-semibold">Ordem de Serviço N°: {numeroOs(os.numero)}</p>
+          <p className="dos-num">Data de Emissão: {emissao}</p>
+          {responsavel && <p>Responsável: {responsavel}</p>}
+        </div>
+      </section>
+
+      {fornecedor && (
+        <section className="dos-bloco mt-4 text-[11.5px]">
+          <p>Fornecedor</p>
+          <p>{fornecedor}</p>
         </section>
+      )}
 
-        {/* ------------------------------------------------ serviços */}
-        <section className="mt-5">
-          <div className="hidden grid-cols-[minmax(0,1fr)_64px_104px_108px] gap-3 border-b border-[#1d1b18] pb-2 @xl:grid">
-            <Rotulo>Descrição</Rotulo>
-            <span className="text-right"><Rotulo>Qtd.</Rotulo></span>
-            <span className="text-right"><Rotulo>Vlr. unitário</Rotulo></span>
-            <span className="text-right"><Rotulo>Total</Rotulo></span>
-          </div>
-          <div className="mb-1 @xl:hidden"><Rotulo>Serviços</Rotulo></div>
-          <ul>
-            {os.itens.length === 0 && <li className="py-3 text-[13px] text-[#8f897f]">Nenhum serviço lançado.</li>}
-            {os.itens.map((i, n) => (
-              <li key={n} className="dos-bloco grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 border-b border-[#ebe7e0] py-3 print:py-2.5 @xl:grid-cols-[minmax(0,1fr)_64px_104px_108px] @xl:items-baseline">
-                <p className="col-span-2 whitespace-pre-line text-[13px] leading-relaxed @xl:col-span-1 print:leading-normal">{i.descricao}</p>
-                <p className="num text-[12px] text-[#615c54] @xl:text-right @xl:text-[13px] @xl:text-[#1d1b18]">
-                  {QTD.format(i.quantidade)} {i.unidade}
-                  <span className="@xl:hidden"> × {formataDinheiro(i.valor_unitario)}</span>
-                </p>
-                <p className="num hidden text-right text-[13px] @xl:block">{formataDinheiro(i.valor_unitario)}</p>
-                <p className="num text-right text-[13px] font-semibold">{formataDinheiro(i.total)}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {/* ------------------------------------------------ serviços */}
+      <table className="mt-5 w-full border-collapse text-[11.5px]">
+        <thead>
+          <tr className="border-y border-black">
+            <th className="py-2.5 pl-1.5 pr-2 text-left font-normal">Descrição</th>
+            <th className="w-[13%] px-1 py-2.5 text-center font-normal">Quantidade</th>
+            <th className="w-[18%] px-1 py-2.5 text-center font-normal">Vlr. Unitário</th>
+            <th className="w-[16%] px-1 py-2.5 text-center font-normal">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {os.itens.length === 0 && (
+            <tr><td colSpan={4} className="pl-1.5 pt-3 text-[#555]">Nenhum serviço lançado.</td></tr>
+          )}
+          {os.itens.map((i, n) => (
+            <tr key={n} className="dos-bloco align-top">
+              <td className="whitespace-pre-line pb-2 pl-1.5 pr-3 pt-3 font-medium">{i.descricao}</td>
+              <td className="dos-num px-1 pt-3 text-center">{QTD.format(i.quantidade)}{i.unidade && i.unidade.toLowerCase() !== 'un' ? ` ${i.unidade}` : ''}</td>
+              <td className="dos-num whitespace-nowrap px-1 pt-3 text-center">{formataDinheiro(i.valor_unitario)}</td>
+              <td className="dos-num whitespace-nowrap px-1 pt-3 text-center">{formataDinheiro(i.total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
 
-        {/* ------------------------------------------------ pagamento e totais */}
-        <section className="dos-bloco mt-5 grid gap-5 @xl:grid-cols-[minmax(0,1fr)_260px] @xl:gap-8">
-          <div className="order-2 min-w-0 @xl:order-1">
-            <div className="flex items-center gap-2">
-              <Rotulo>Dados de pagamento</Rotulo>
-              <span className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold" style={{ color: status.cor, background: status.fundo }}>{status.l}</span>
-            </div>
-            <div className="mt-1.5 space-y-0.5 text-[12.5px] leading-snug text-[#4a463f]">
-              {pagamento.map((l, n) => <p key={n} className="num whitespace-pre-line">{l}</p>)}
-            </div>
-            {os.garantia && (
-              <>
-                <div className="mt-3"><Rotulo>Garantia</Rotulo></div>
-                <p className="mt-1 whitespace-pre-line text-[12.5px] leading-snug text-[#4a463f]">{os.garantia}</p>
-              </>
-            )}
-          </div>
-          <dl className="order-1 space-y-1.5 rounded-2xl bg-[#f6f4f0] px-4 py-3.5 @xl:order-2">
-            <div className="flex items-baseline justify-between text-[12.5px] text-[#615c54]">
-              <dt>Subtotal</dt><dd className="num">{formataDinheiro(os.subtotal)}</dd>
-            </div>
+      {/* ------------------------------------------------ pagamento × totais */}
+      <section className="dos-bloco mt-3 grid gap-4 @[560px]:grid-cols-[minmax(0,1fr)_300px] @[560px]:gap-6">
+        <div className="min-w-0 text-[11px]">
+          <p>Dados de pagamento:</p>
+          {pagamento.map((l, n) => <p key={n} className="dos-num whitespace-pre-line">{l}</p>)}
+          {os.garantia && (
+            <>
+              <p className="mt-2">Garantia:</p>
+              <p className="whitespace-pre-line">{os.garantia}</p>
+            </>
+          )}
+        </div>
+        <table className="w-full border-collapse self-start text-[11.5px]">
+          <tbody>
+            <tr className="border-b border-black">
+              <td className="py-1 pr-3 text-right">SubTotal</td>
+              <td className="dos-num w-[46%] whitespace-nowrap py-1 text-center">{formataDinheiro(os.subtotal)}</td>
+            </tr>
             {os.desconto > 0 && (
-              <div className="flex items-baseline justify-between text-[12.5px] text-[#615c54]">
-                <dt>Desconto</dt><dd className="num">− {formataDinheiro(os.desconto)}</dd>
-              </div>
+              <tr className="border-b border-black">
+                <td className="py-1 pr-3 text-right">Desconto</td>
+                <td className="dos-num whitespace-nowrap py-1 text-center">- {formataDinheiro(os.desconto)}</td>
+              </tr>
             )}
-            <div className="flex items-baseline justify-between border-t border-[#e2ddd4] pt-2">
-              <dt className="text-[13px] font-semibold">Total</dt>
-              <dd className="num font-display text-[22px] font-bold tracking-[-0.02em]">{formataDinheiro(os.total)}</dd>
-            </div>
-          </dl>
-        </section>
+            <tr className="border-b border-black">
+              <td className="py-1 pr-3 text-right">Total</td>
+              <td className="dos-num whitespace-nowrap py-1 text-center font-semibold">{formataDinheiro(os.total)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
 
-        {/* ------------------------------------------------ assinatura */}
-        <section className="dos-bloco mt-8 @xl:mt-10 print:mt-6">
-          <div className="mx-auto max-w-[360px] text-center">
-            <div className="flex h-[96px] items-end justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element -- data URL da assinatura */}
-              {ass?.png && <img src={ass.png} alt={`Assinatura de ${ass.assinado_nome}`} className="max-h-[96px] max-w-full object-contain" />}
-            </div>
-            <div className="border-t border-[#1d1b18]" />
-            <p className="mt-1.5 text-[12.5px] font-semibold">{ass ? ass.assinado_nome : 'Assinatura do cliente'}</p>
-            {ass?.assinado_documento && <p className="num text-[11.5px] text-[#615c54]">CPF/CNPJ {ass.assinado_documento}</p>}
-            <p className="mt-0.5 text-[11px] leading-snug text-[#8f897f]">
-              {ass
-                ? <>Assinado eletronicamente em <span className="num">{dataHoraAssinatura(ass.assinado_em)}</span> (horário de Brasília)</>
-                : 'Declaro que o serviço descrito foi realizado.'}
-            </p>
-          </div>
-        </section>
-
-        {/* ------------------------------------------------ rodapé */}
-        <footer className="dos-bloco mt-8 print:mt-5 flex flex-col items-center gap-0.5 border-t border-[#ebe7e0] pt-3 text-center text-[10.5px] text-[#8f897f]">
-          <p className="font-medium text-[#615c54]">{c.rodape || c.razao}</p>
-          <p className="num">OS nº {numeroOs(os.numero)}{c.telefone_site ? ` · ${formataTelefone(c.telefone_site) || c.telefone_site}` : ''}</p>
-        </footer>
-      </div>
+      {/* ------------------------------------------------ assinatura */}
+      <section className="dos-bloco mt-8 w-full max-w-[260px] text-center @[560px]:ml-[8%]">
+        <div className="flex h-[80px] items-end justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element -- data URL da assinatura */}
+          {ass?.png && <img src={ass.png} alt={`Assinatura de ${ass.assinado_nome}`} className="max-h-[80px] max-w-full object-contain" />}
+        </div>
+        <div className="mt-1 border-t border-black" />
+        <p className="mt-1.5 text-[11px]">{ass ? ass.assinado_nome : 'Assinatura do cliente'}</p>
+        {ass?.assinado_documento && (
+          <p className="dos-num text-[9.5px] text-[#444]">{rotuloDocumento(ass.assinado_documento)}: {ass.assinado_documento}</p>
+        )}
+        {ass && (
+          <p className="dos-num text-[9.5px] text-[#444]">Assinado eletronicamente em {dataHoraAssinatura(ass.assinado_em)}</p>
+        )}
+      </section>
     </article>
   )
 }

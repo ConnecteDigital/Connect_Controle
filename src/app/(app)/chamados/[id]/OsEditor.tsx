@@ -6,6 +6,7 @@ import { CheckCircle2, FileText, Plus, Send, X } from 'lucide-react'
 import Link from 'next/link'
 import { salvarOrdemServico } from '@/app/actions/chamados'
 import { editarCliente } from '@/app/actions/clientes'
+import { mascaraCpfCnpj } from '@/lib/domain/documento'
 import { descricaoServico } from '@/lib/domain/modelo-texto'
 import { formataDinheiro, parseDinheiro } from '@/lib/domain/dinheiro'
 import { formataTelefone, linkWhatsappCliente, linkWhatsappCompartilhar } from '@/lib/domain/telefone'
@@ -232,7 +233,7 @@ export function OsEditor(p: Props) {
               <p className="text-soft">{p.cliente.endereco || 'sem endereço'}</p>
             </div>
             <Campo label="CPF / CNPJ do cliente" dica={p.cliente.id ? 'fica salvo na ficha do cliente' : 'cliente sem ficha: não será salvo'}>
-              <input value={cpf} onChange={(e) => setCpf(e.target.value)} inputMode="numeric" placeholder="opcional" className={`${inputCls} num bg-surface`} />
+              <input value={cpf} onChange={(e) => setCpf(mascaraCpfCnpj(e.target.value))} inputMode="numeric" placeholder="opcional" className={`${inputCls} num bg-surface`} />
             </Campo>
           </section>
 

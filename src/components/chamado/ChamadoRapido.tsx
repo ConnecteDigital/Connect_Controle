@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, MessageCircle, Phone } from 'lucide-react'
 import { criarChamado, fichaPorTelefone } from '@/app/actions/chamados'
+import { documentoValido, mascaraCpfCnpj } from '@/lib/domain/documento'
 import { consultarCep } from '@/app/actions/clientes'
 import { mascaraTelefone, telefoneBuscavel, normalizaTelefone } from '@/lib/domain/telefone'
 import { mascaraCep, limpaCep } from '@/lib/domain/cep'
@@ -101,6 +102,8 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const [tecnicoId, setTecnicoId] = useState('')
   const [valorOrc, setValorOrc] = useState('')
   const [motivoId, setMotivoId] = useState('')
+  const [cpf, setCpf] = useState('')
+  const pedeCpf = situacao === 'agendado' || situacao === 'aprovado'
 
   const telRef = useRef<HTMLInputElement>(null)
   useEffect(() => { telRef.current?.focus() }, [])
@@ -129,6 +132,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         setCidade((v) => v || (c.cidade ?? ''))
         setUf((v) => v || (c.uf ?? ''))
         setReferencia((v) => v || (c.referencia ?? ''))
+        setCpf((v) => v || (c.cpf_cnpj ? mascaraCpfCnpj(c.cpf_cnpj) : ''))
       }
     }, 300)
     return () => clearTimeout(t)
@@ -155,6 +159,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     if (!normalizaTelefone(telefone) && !nome.trim()) return setErro('Informe o telefone ou o nome do cliente.')
     if (situacao === 'agendado' && !agData) return setErro('Informe a data do agendamento.')
     if (situacao === 'recusado' && !motivoId) return setErro('Escolha o motivo da recusa.')
+    if (pedeCpf && cpf.trim() && !documentoValido(cpf)) return setErro('CPF/CNPJ inválido — confira os números.')
     const motivo = dados.motivosRecusa.find((m) => m.id === motivoId)
     // aprovado nasce como chamado e a OS abre em seguida (ao salvar a OS ele vira executado)
     const status: StatusChamado = situacao === 'agendado' ? 'agendado' : situacao === 'recusado' ? (motivo?.status ?? 'cancelado') : 'chamado'
@@ -173,7 +178,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         valor_orcamento: status === 'orcamento' ? parseDinheiro(valorOrc) : null,
         motivo_id: situacao === 'recusado' && motivoId ? motivoId : null,
         observacoes: obs.trim() || null,
-      })
+      }, { cpf_cnpj: pedeCpf && cpf.trim() ? cpf.trim() : null })
       if (!r.ok) return setErro(r.erro)
       aoSalvar(r.data, situacao)
     })
@@ -214,6 +219,12 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
               </select>
             </Campo>
           </div>
+        )}
+        {pedeCpf && (
+          <Campo label="CPF/CNPJ do cliente" className="mt-3">
+            <input data-testid="cpf" value={cpf} onChange={(e) => setCpf(mascaraCpfCnpj(e.target.value))} inputMode="numeric"
+              placeholder="000.000.000-00" className={`${inputCls} num`} />
+          </Campo>
         )}
         {situacao === 'recusado' && (
           <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_160px]">
