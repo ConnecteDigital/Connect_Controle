@@ -16,6 +16,7 @@ export interface CabecalhoOS {
   cor: string | null
   logo_url: string | null
   praca: string | null
+  praca_uf?: string | null
   telefone_site: string | null
   razao: string
   cnpj: string | null
