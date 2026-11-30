@@ -265,6 +265,13 @@ export interface OrdemServico {
   comissao_valor: number
   comissao_paga: boolean
   comissao_paga_em: string | null
+  /** outros técnicos/ajudantes que foram (texto, ex.: "Roger, Lucas") */
+  equipe?: string | null
+  /** texto livre do documento: "PAGAMENTO EFETUADO VIA BOLETO 11/08/2026" */
+  dados_pagamento?: string | null
+  token_publico?: string
+  assinado_em?: string | null
+  assinado_nome?: string | null
   created_at: string
 }
 

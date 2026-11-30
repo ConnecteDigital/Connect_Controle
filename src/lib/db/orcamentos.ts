@@ -114,6 +114,8 @@ export async function obterOrcamento(sb: SupabaseClient, id: string): Promise<Or
 }
 
 export interface OrcamentoEntrada extends Partial<Endereco> {
+  /** orçamento gerado a partir de um chamado */
+  chamado_id?: string | null
   praca_id: string
   marca_id: string
   nome_contato: string
@@ -164,6 +166,7 @@ export async function salvarOrcamento(sb: SupabaseClient, empresaId: string, e: 
     cep: vazio(e.cep), logradouro: vazio(e.logradouro), numero_endereco: vazio(e.numero_endereco), complemento: vazio(e.complemento),
     bairro: vazio(e.bairro), cidade: vazio(e.cidade), uf: vazio(e.uf), referencia: vazio(e.referencia),
     problema: vazio(e.problema),
+    ...(e.chamado_id ? { chamado_id: e.chamado_id } : {}),
     itens: e.itens.map((i) => ({
       servico_id: i.servico_id, descricao: i.descricao.trim(), quantidade: i.quantidade, unidade: i.unidade || 'UN', valor_unitario: i.valor_unitario,
     })),

@@ -19,9 +19,23 @@ const virgula = (n: number | null | undefined) => (n === null || n === undefined
 const qtd = (s: string) => Number(s.replace(',', '.')) || 0
 const din = (s: string) => parseDinheiro(s) ?? 0
 
-export function EditorOrcamento({ aberto, inicial, hoje, contexto, pracaNome, uf, marcaNome, servicos, problemas, aoFechar, aoSalvar }: {
+export interface RascunhoOrcamento {
+  chamado_id: string
+  nome_contato: string | null
+  telefone: string | null
+  logradouro: string | null
+  numero_endereco: string | null
+  complemento: string | null
+  bairro: string | null
+  cidade: string | null
+  problema: string | null
+}
+
+export function EditorOrcamento({ aberto, inicial, rascunho, hoje, contexto, pracaNome, uf, marcaNome, servicos, problemas, aoFechar, aoSalvar }: {
   aberto: boolean
   inicial: Orcamento | null
+  /** novo orçamento a partir de um chamado: já vem com cliente e endereço */
+  rascunho?: RascunhoOrcamento | null
   hoje: string
   contexto: { praca_id: string; marca_id: string }
   pracaNome: string
@@ -38,14 +52,15 @@ export function EditorOrcamento({ aberto, inicial, hoje, contexto, pracaNome, uf
   const o = inicial
   const [seq, setSeq] = useState(o?.itens.length ?? 0)
 
-  const [nome, setNome] = useState(o?.nome_contato ?? '')
-  const [telefone, setTelefone] = useState(o?.telefone ? mascaraTelefone(o.telefone) : '')
-  const [logradouro, setLogradouro] = useState(o?.logradouro ?? '')
-  const [numero, setNumero] = useState(o?.numero_endereco ?? '')
-  const [complemento, setComplemento] = useState(o?.complemento ?? '')
-  const [bairro, setBairro] = useState(o?.bairro ?? '')
-  const [cidade, setCidade] = useState(o?.cidade ?? pracaNome)
-  const [problema, setProblema] = useState(o?.problema ?? '')
+  const r = o ? null : rascunho ?? null
+  const [nome, setNome] = useState(o?.nome_contato ?? r?.nome_contato ?? '')
+  const [telefone, setTelefone] = useState(o?.telefone ? mascaraTelefone(o.telefone) : r?.telefone ? mascaraTelefone(r.telefone) : '')
+  const [logradouro, setLogradouro] = useState(o?.logradouro ?? r?.logradouro ?? '')
+  const [numero, setNumero] = useState(o?.numero_endereco ?? r?.numero_endereco ?? '')
+  const [complemento, setComplemento] = useState(o?.complemento ?? r?.complemento ?? '')
+  const [bairro, setBairro] = useState(o?.bairro ?? r?.bairro ?? '')
+  const [cidade, setCidade] = useState(o?.cidade ?? r?.cidade ?? pracaNome)
+  const [problema, setProblema] = useState(o?.problema ?? r?.problema ?? '')
   const [itens, setItens] = useState<ItemEdit[]>(() => o?.itens.map((i, k) => ({
     k, servico_id: i.servico_id, descricao: i.descricao, quantidade: virgula(i.quantidade), unidade: i.unidade, valor: virgula(i.valor_unitario),
   })) ?? [])
@@ -74,6 +89,7 @@ export function EditorOrcamento({ aberto, inicial, hoje, contexto, pracaNome, uf
         servico_id: i.servico_id, descricao: i.descricao, quantidade: qtd(i.quantidade), unidade: i.unidade, valor_unitario: din(i.valor),
       })),
       desconto: din(desconto), validade: validade || null, condicoes, garantia, observacoes,
+      chamado_id: r?.chamado_id ?? null,
     }
     start(async () => {
       const r = await salvarOrcamento(e, o?.id)

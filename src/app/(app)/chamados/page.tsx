@@ -33,8 +33,12 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
   let detalhe: DadosPeek | null = null
   if (completo) {
     const c = completo.chamado
+    const cpf = c.cliente_id
+      ? (await sb.from('clientes').select('cpf_cnpj').eq('id', c.cliente_id).maybeSingle()).data?.cpf_cnpj ?? null
+      : null
     detalhe = {
       ...completo,
+      cliente_cpf: cpf,
       podeExcluir: sessao.gestor || c.atendente_id === sessao.userId,
       romaneio: c.agendado_data ? romaneioDoChamado(c, cad, sessao.empresa, sessao.profile.nome) : null,
     }

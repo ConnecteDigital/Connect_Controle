@@ -20,6 +20,8 @@ export interface OsEntrada {
   status_pagamento?: 'pago' | 'pendente'
   garantia?: string | null
   observacoes?: string | null
+  equipe?: string | null
+  dados_pagamento?: string | null
   itens: ItemOsEntrada[]
 }
 
@@ -57,6 +59,8 @@ export async function salvarOs(sb: SupabaseClient, e: OsEntrada): Promise<OrdemS
     status_pagamento: e.pagamentos?.length ? 'pendente' : (e.status_pagamento ?? 'pendente'),
     garantia: e.garantia ?? null,
     observacoes: e.observacoes ?? null,
+    equipe: e.equipe ?? null,
+    dados_pagamento: e.dados_pagamento ?? null,
   }
 
   const { data: existente } = await sb.from('ordens_servico').select('id').eq('chamado_id', e.chamado_id).maybeSingle()

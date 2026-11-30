@@ -33,8 +33,15 @@ export default async function OrcamentosPage({ searchParams }: { searchParams: P
     if (m) marcas.push({ id: m.id, nome: m.nome, nome_curto: m.nome_curto, telefone: null })
   }
 
+  // "Gerar orçamento" a partir de um chamado: já vem com cliente e endereço
+  const chamadoBase = sp.novo === '1' && sp.chamado && /^[0-9a-f-]{36}$/i.test(sp.chamado)
+    ? (await sb.from('chamados').select('id, nome_contato, telefone, logradouro, numero_endereco, complemento, bairro, cidade, problema').eq('id', sp.chamado).maybeSingle()).data
+    : null
+
   return (
     <TelaOrcamentos
+      rascunho={chamadoBase ? { chamado_id: chamadoBase.id, nome_contato: chamadoBase.nome_contato, telefone: chamadoBase.telefone, logradouro: chamadoBase.logradouro,
+        numero_endereco: chamadoBase.numero_endereco, complemento: chamadoBase.complemento, bairro: chamadoBase.bairro, cidade: chamadoBase.cidade, problema: chamadoBase.problema } : null}
       orcamentos={orcamentos} extra={extra} per={per} hoje={hojeSP()}
       contexto={contexto} pracaNome={praca.nome} uf={praca.uf} marcas={marcas}
       escopo={escopo} podeVerPraca={podeVerPraca} podeEditar={podeOperar(papel)}

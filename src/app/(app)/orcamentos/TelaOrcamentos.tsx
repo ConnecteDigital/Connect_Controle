@@ -14,7 +14,7 @@ import { formataTelefone } from '@/lib/domain/telefone'
 import { COR_ORCAMENTO, ROTULO_ORCAMENTO, STATUS_ORCAMENTO, statusEfetivo, type Orcamento, type StatusOrcamento } from '@/lib/db/orcamentos'
 import { aprovarOrcamento, marcarOrcamentoEnviado, reabrirOrcamento, recusarOrcamento, renovarValidadeOrcamento } from '@/app/actions/orcamentos'
 import type { Servico } from '@/lib/types'
-import { EditorOrcamento } from './EditorOrcamento'
+import { EditorOrcamento, type RascunhoOrcamento } from './EditorOrcamento'
 import {
   PERIODOS, agruparPorDia, dataHoraSP, ddmm, ddmmaaaa, diaSP, dinheiroCurto, enderecoCurto, linkWhatsapp, numeroCurto, rotuloDia, semAcento, somaDias,
   type Per,
@@ -45,6 +45,8 @@ export interface TelaOrcamentosProps {
   statusInicial?: StatusOrcamento | null
   /** abre a gaveta: 'novo' ou id do orçamento */
   editorInicial?: string | null
+  /** "Gerar orçamento" de um chamado */
+  rascunho?: RascunhoOrcamento | null
 }
 
 const corDe = (s: StatusOrcamento) => COR_ORCAMENTO[s]
@@ -152,7 +154,7 @@ export function TelaOrcamentos(p: TelaOrcamentosProps) {
       <AreaPeek aberto={!!sel} aoFechar={fechar} lista={lista}
         peek={sel && <PainelOrcamento key={sel.id} o={sel} hoje={p.hoje} pracaNome={p.pracaNome} marca={marca(sel.marca_id)} podeEditar={p.podeEditar}
           aoFechar={fechar} aoEditar={() => setEditor({ aberto: true, id: sel.id })} />} />
-      <EditorOrcamento key={editor.aberto ? (editor.id ?? 'novo') : 'fechado'} aberto={editor.aberto} inicial={emEdicao} hoje={p.hoje}
+      <EditorOrcamento key={editor.aberto ? (editor.id ?? 'novo') : 'fechado'} aberto={editor.aberto} inicial={emEdicao} rascunho={editor.id ? null : p.rascunho} hoje={p.hoje}
         contexto={p.contexto} pracaNome={p.pracaNome} uf={p.uf} marcaNome={marca(emEdicao?.marca_id ?? p.contexto.marca_id)?.nome_curto ?? ''}
         servicos={p.servicos} problemas={p.problemas}
         aoFechar={() => setEditor({ aberto: false, id: null })}
