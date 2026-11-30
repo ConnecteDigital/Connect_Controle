@@ -111,3 +111,28 @@ begin
 end $$;
 
 reset role;
+
+-- ---------- folha mensal dos técnicos (0008) -----------------------------------
+reset role;
+do $$
+declare v_emp uuid := (select id from public.empresas where slug = 'sos-desentupidora');
+begin
+  -- garante a regra padrão mesmo que o seed rode depois
+  update public.empresas set config = config || '{"folha":{"salario_fixo":2200,"va":800,"faixas":[{"a_partir":0,"percentual":10,"va":false},{"a_partir":80000,"percentual":13,"va":true},{"a_partir":100000,"percentual":15,"va":true}]}}'::jsonb where id = v_emp;
+end $$;
+select pg_temp.como('00000000-0000-0000-0000-0000000000f1');
+do $$
+declare r record; v_tec uuid; v_mes date := date_trunc('month', (now() at time zone 'America/Sao_Paulo'))::date;
+begin
+  select f.* into r from public.folha_tecnicos(v_mes) f where f.os_qtd > 0 limit 1;
+  if r.tecnico_id is not null then
+    perform pg_temp.check(r.percentual = 10 and r.va = 0, 'abaixo de 80 mil: 10% sem V.A.');
+    perform pg_temp.check(r.total = 2200 + round(r.fichas * 0.10, 2), 'total = fixo + 10%');
+    perform public.pagar_folha(r.tecnico_id, v_mes);
+    perform pg_temp.check((select count(*) from public.folhas_tecnicos where tecnico_id = r.tecnico_id) = 1, 'folha paga gravada');
+    perform pg_temp.check(exists (select 1 from public.lancamentos where tecnico_id = r.tecnico_id and valor = r.total), 'saída lançada no financeiro');
+    perform public.desfazer_folha(r.tecnico_id, v_mes);
+    perform pg_temp.check(not exists (select 1 from public.folhas_tecnicos where tecnico_id = r.tecnico_id), 'folha desfeita');
+  end if;
+end $$;
+reset role;
