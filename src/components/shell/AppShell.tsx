@@ -51,6 +51,8 @@ export const MODULOS: Record<Modulo, { href: string; label: string; curto?: stri
   tecnicos: { href: '/tecnicos', label: 'Técnicos', icone: UserCog },
   configuracoes: { href: '/configuracoes', label: 'Configurações', icone: Settings },
 }
+/** Telas com o próprio botão laranja de criar: o "+ Novo" do topo some (N continua abrindo). */
+const TELAS_COM_BOTAO_PROPRIO = ['/financeiro', '/comissoes', '/notas', '/orcamentos']
 /** Até 7 módulos ficam na pílula; o resto vai para "Mais". */
 const NA_PILULA = 7
 
@@ -134,7 +136,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
               </button>
               <SeletorPraca linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
               <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
-              {opera && (
+              {opera && !TELAS_COM_BOTAO_PROPRIO.some((t) => pathname.startsWith(t)) && (
                 <button type="button" onClick={abrirNovo} data-testid="novo-chamado"
                   className="hidden h-[38px] items-center gap-1.5 rounded-full bg-primary pl-3 pr-4 text-[13.5px] font-semibold text-on-primary shadow-[0_8px_18px_-8px_rgba(249,115,22,.7)] transition-[background,transform] hover:bg-primary-dark active:scale-[0.97] md:flex">
                   <Plus size={16} strokeWidth={2.4} /> Novo
