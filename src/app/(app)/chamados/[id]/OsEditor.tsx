@@ -2,15 +2,18 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, X } from 'lucide-react'
+import { CheckCircle2, FileText, Plus, Send, X } from 'lucide-react'
+import Link from 'next/link'
 import { salvarOrdemServico } from '@/app/actions/chamados'
 import { editarCliente } from '@/app/actions/clientes'
 import { descricaoServico } from '@/lib/domain/modelo-texto'
 import { formataDinheiro, parseDinheiro } from '@/lib/domain/dinheiro'
-import { formataTelefone } from '@/lib/domain/telefone'
+import { formataTelefone, linkWhatsappCliente, linkWhatsappCompartilhar } from '@/lib/domain/telefone'
+import { linkAssinatura, textoWhatsappAssinatura } from '@/lib/domain/os-link'
 import { Campo, btn, inputCls, textareaCls } from '@/components/ui'
 import { Gaveta } from '@/components/Gaveta'
 import { PeekSecao } from '@/components/peek'
+import { FotosChamado } from '@/components/os/FotosChamado'
 import type { MetodoPagamento, OrdemServico, OsItem, Servico } from '@/lib/types'
 
 const METODOS: { v: MetodoPagamento; l: string }[] = [
@@ -18,6 +21,13 @@ const METODOS: { v: MetodoPagamento; l: string }[] = [
   { v: 'cartao_debito', l: 'Débito' }, { v: 'boleto', l: 'Boleto' },
 ]
 const ROTULO_CAMPO: Record<string, string> = { local: 'Tubulação / local', equipamento: 'Equipamento' }
+/** Modelo de texto quando o serviço é cobrado por metro. */
+function modeloMetro(modelo: string): string {
+  if (modelo.includes('{quantidade}')) return modelo
+  const m = modelo.replace(/,?\s*ao custo de \{valor\}\.?/, ' ao custo de {valor_unitario} por metro linear, foram utilizados {quantidade} metros, totalizando {valor}.')
+  return m !== modelo ? m : `${modelo} Foram utilizados {quantidade} metros a {valor_unitario} o metro, totalizando {valor}.`
+}
+const nomeServico = (nome: string) => nome.replace(/\s*\(valor fechado\)\s*/i, '')
 const EQUIPAMENTOS = ['Roto Rooter', 'Hidrojateamento', 'Roto Rooter e Hidrojateamento', 'Hidromax', 'Caminhão de sucção']
 
 interface ItemEdit {
@@ -40,6 +50,7 @@ export interface ClienteOs {
 
 interface Props {
   chamadoId: string
+  empresaId: string
   numeroChamado: string
   os: (OrdemServico & { itens: OsItem[] }) | null
   servicos: Servico[]
@@ -71,8 +82,11 @@ export function OsEditor(p: Props) {
 
   function textoAuto(i: ItemEdit): string {
     const sv = p.servicos.find((s) => s.id === i.servico_id)
-    return sv ? descricaoServico(sv.modelo_texto, sv.nome, i.campos, qtd(i.quantidade), num(i.valor), i.unidade) : i.descricao
+    if (!sv) return i.descricao
+    const modelo = i.unidade === 'M' && sv.modelo_texto ? modeloMetro(sv.modelo_texto) : sv.modelo_texto
+    return descricaoServico(modelo, sv.nome, i.campos, qtd(i.quantidade), num(i.valor), i.unidade)
   }
+  const catalogo = p.servicos.filter((s) => !/por metro/i.test(s.nome))
   function novoItem(sv: Servico): ItemEdit {
     const campos = Object.fromEntries(sv.campos.map((c) => [c, c === 'local' ? (p.problema ?? '').toLowerCase() : c === 'equipamento' ? 'Roto Rooter' : '']))
     const n: ItemEdit = { servico_id: sv.id, campos, descricao: '', manual: false, quantidade: '1', unidade: sv.unidade,
@@ -87,15 +101,15 @@ export function OsEditor(p: Props) {
       return p.os.itens.map((i) => ({ servico_id: i.servico_id, campos: {}, descricao: i.descricao, manual: true,
         quantidade: virgula(i.quantidade), unidade: i.unidade, valor: virgula(i.valor_unitario) }))
     }
-    const padrao = p.servicos.find((s) => /valor fechado/i.test(s.nome)) ?? p.servicos[0]
+    const padrao = p.servicos.find((s) => /^desobstru/i.test(s.nome) && !/por metro/i.test(s.nome)) ?? p.servicos[0]
     return padrao ? [novoItem(padrao)] : []
   })
   const [data, setData] = useState(p.os?.data_execucao ?? p.dataPadrao)
   const [tecnicoId, setTecnicoId] = useState(p.os?.tecnico_id ?? p.tecnicoPadrao ?? '')
   const [equipe, setEquipe] = useState(p.os?.equipe ?? '')
   const [desconto, setDesconto] = useState(p.os?.desconto ? virgula(p.os.desconto) : '')
-  const [pagamentos, setPagamentos] = useState<{ metodo: MetodoPagamento; valor: string }[]>(
-    p.os?.pagamentos.map((x) => ({ metodo: x.metodo, valor: virgula(x.valor) })) ?? [],
+  const [pagamentos, setPagamentos] = useState<{ metodo: MetodoPagamento; valor: string; parcelas: number }[]>(
+    p.os?.pagamentos.map((x) => ({ metodo: x.metodo, valor: virgula(x.valor), parcelas: x.parcelas ?? 1 })) ?? [],
   )
   const [dadosPagamento, setDadosPagamento] = useState(p.os?.dados_pagamento ?? '')
   const [garantia, setGarantia] = useState(p.os?.garantia ?? '90 dias')
@@ -142,7 +156,7 @@ export function OsEditor(p: Props) {
         tecnico_id: tecnicoId || null,
         equipe: equipe.trim() || null,
         desconto: num(desconto),
-        pagamentos: pagamentos.filter((x) => num(x.valor) > 0).map((x) => ({ metodo: x.metodo, valor: num(x.valor) })),
+        pagamentos: pagamentos.filter((x) => num(x.valor) > 0).map((x) => ({ metodo: x.metodo, valor: num(x.valor), ...(x.metodo === 'cartao_credito' ? { parcelas: x.parcelas || 1 } : {}) })),
         dados_pagamento: dadosPagamento.trim() || null,
         garantia: garantia || null,
         itens: itens.map((i) => ({ servico_id: i.servico_id, descricao: i.descricao, quantidade: qtd(i.quantidade), unidade: i.unidade, valor_unitario: num(i.valor) })),
@@ -150,7 +164,9 @@ export function OsEditor(p: Props) {
       if (!r.ok) setErro(r.erro)
       else {
         setAberto(false)
-        router.refresh()
+        // OS finalizada: abre a OS pronta (resumo, compartilhar, baixar PDF)
+        if (!p.os) router.push(`/os/${r.data.id}/imprimir?nova=1`)
+        else router.refresh()
       }
     })
   }
@@ -170,6 +186,22 @@ export function OsEditor(p: Props) {
               </span>
               <b className="num font-display text-[18px] font-bold tracking-[-0.02em]" data-testid="os-total">{formataDinheiro(p.os.total)}</b>
             </div>
+            {p.os.assinado_em ? (
+              <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-positive">
+                <CheckCircle2 size={14} /> Assinada pelo cliente{p.os.assinado_nome ? ` (${p.os.assinado_nome})` : ''} em {new Date(p.os.assinado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+              </p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href={`/os/${p.os.id}/imprimir`} className={`${btn.secundario} flex-1`}><FileText size={15} /> Ver / baixar PDF</Link>
+              {p.os.token_publico && !p.os.assinado_em && (
+                <a target="_blank" rel="noopener" className={`${btn.primario} flex-1`}
+                  href={(p.cliente.telefone && linkWhatsappCliente(p.cliente.telefone, textoWhatsappAssinatura(p.os.numero, linkAssinatura(p.os.token_publico))))
+                    || linkWhatsappCompartilhar(textoWhatsappAssinatura(p.os.numero, linkAssinatura(p.os.token_publico)))}>
+                  <Send size={15} /> Enviar ao cliente
+                </a>
+              )}
+            </div>
+            <div className="mt-3"><FotosChamado empresaId={p.empresaId} chamadoId={p.chamadoId} compacto /></div>
           </div>
         </PeekSecao>
       )}
@@ -219,10 +251,20 @@ export function OsEditor(p: Props) {
                         else atualizar(idx, { servico_id: null, manual: true, campos: {} })
                       }}
                       className="min-w-0 flex-1 rounded-full bg-transparent py-1 font-semibold outline-none">
-                      {p.servicos.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                      {catalogo.map((s) => <option key={s.id} value={s.id}>{nomeServico(s.nome)}</option>)}
+                      {sv && !catalogo.includes(sv) && <option value={sv.id}>{nomeServico(sv.nome)}</option>}
                       <option value="">{sv ? 'Item livre' : (i.descricao.startsWith('Taxa') ? 'Taxa' : 'Item livre')}</option>
                     </select>
                     <button type="button" aria-label="Remover serviço" className="grid size-7 place-items-center rounded-full text-faint hover:bg-chip hover:text-negative" onClick={() => setItens((l) => l.filter((_, k) => k !== idx))}><X size={14} /></button>
+                  </div>
+                  <div className="mb-3 inline-flex rounded-full bg-chip p-[3px]" role="radiogroup" aria-label="Cobrança">
+                    {([['UN', 'Valor fechado'], ['M', 'Por metro']] as const).map(([u, l]) => (
+                      <button key={u} type="button" role="radio" aria-checked={(i.unidade === 'M') === (u === 'M')}
+                        onClick={() => atualizar(idx, { unidade: u, quantidade: u === 'UN' ? '1' : i.unidade === 'M' ? i.quantidade : '' })}
+                        className={`h-8 rounded-full px-3.5 text-[12.5px] transition-colors ${(i.unidade === 'M') === (u === 'M') ? 'bg-surface font-semibold text-fg shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-soft hover:text-fg'}`}>
+                        {l}
+                      </button>
+                    ))}
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {Object.keys(i.campos).map((c) => (
@@ -231,10 +273,12 @@ export function OsEditor(p: Props) {
                           onChange={(e) => atualizar(idx, { campos: { ...i.campos, [c]: e.target.value } })} className={`${inputCls} bg-surface`} />
                       </Campo>
                     ))}
-                    <Campo label={i.unidade === 'M' ? 'Metros' : 'Quantidade'}>
-                      <input value={i.quantidade} inputMode="decimal" onChange={(e) => atualizar(idx, { quantidade: e.target.value })} className={`${inputCls} num bg-surface`} />
-                    </Campo>
-                    <Campo label={i.unidade === 'M' ? 'Valor do metro' : 'Valor'}>
+                    {i.unidade === 'M' && (
+                      <Campo label="Metros">
+                        <input value={i.quantidade} inputMode="decimal" placeholder="ex.: 5,4" onChange={(e) => atualizar(idx, { quantidade: e.target.value })} className={`${inputCls} num bg-surface`} />
+                      </Campo>
+                    )}
+                    <Campo label={i.unidade === 'M' ? 'Valor do metro' : 'Valor do serviço'}>
                       <input data-testid="os-valor" value={i.valor} inputMode="decimal" placeholder="R$" onChange={(e) => atualizar(idx, { valor: e.target.value })} className={`${inputCls} num bg-surface`} />
                     </Campo>
                   </div>
@@ -247,9 +291,9 @@ export function OsEditor(p: Props) {
             })}
             <datalist id="os-equipamentos">{EQUIPAMENTOS.map((e) => <option key={e} value={e} />)}</datalist>
             <div className="flex flex-wrap gap-1.5">
-              {p.servicos.map((s) => (
+              {catalogo.map((s) => (
                 <button key={s.id} type="button" onClick={() => adicionar(s.id)} className="inline-flex h-8 items-center gap-1 rounded-full bg-chip px-3 text-[12.5px] text-soft hover:text-fg">
-                  <Plus size={13} /> {s.nome}
+                  <Plus size={13} /> {nomeServico(s.nome)}
                 </button>
               ))}
               <button type="button" onClick={adicionarTaxa} className="inline-flex h-8 items-center gap-1 rounded-full bg-chip px-3 text-[12.5px] text-soft hover:text-fg"><Plus size={13} /> Taxa</button>
@@ -294,13 +338,18 @@ export function OsEditor(p: Props) {
                   {METODOS.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
                 </select>
                 <input value={x.valor} inputMode="decimal" placeholder="R$" onChange={(e) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, valor: e.target.value } : y))} className={`${inputCls} num w-40`} />
+                {x.metodo === 'cartao_credito' && (
+                  <select value={x.parcelas} aria-label="Parcelas" onChange={(e) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, parcelas: Number(e.target.value) } : y))} className={`${inputCls} w-24`}>
+                    {Array.from({ length: 12 }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}x</option>)}
+                  </select>
+                )}
                 <button type="button" aria-label="Remover pagamento" className="grid size-10 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-negative" onClick={() => setPagamentos((l) => l.filter((_, j) => j !== k))}><X size={14} /></button>
               </div>
             ))}
             <div className="flex flex-wrap gap-2">
               {METODOS.map((m) => (
                 <button key={m.v} type="button" className={`${btn.secundario} ${btn.pequeno}`} data-testid={`pagar-${m.v}`}
-                  onClick={() => setPagamentos((l) => [...l, { metodo: m.v, valor: Math.max(total - pago, 0).toFixed(2).replace('.', ',') }])}>
+                  onClick={() => setPagamentos((l) => [...l, { metodo: m.v, valor: Math.max(total - pago, 0).toFixed(2).replace('.', ','), parcelas: 1 }])}>
                   + {m.l}{total - pago > 0 ? ` ${formataDinheiro(total - pago)}` : ''}
                 </button>
               ))}
@@ -308,6 +357,12 @@ export function OsEditor(p: Props) {
             <Campo label="Dados de pagamento (sai no documento)" className="mt-3">
               <input value={dadosPagamento} onChange={(e) => setDadosPagamento(e.target.value)} placeholder="ex.: PAGAMENTO EFETUADO VIA PIX 30/11/2026" className={inputCls} />
             </Campo>
+          </section>
+
+          <section>
+            <p className="mb-2 font-display text-[11.5px] font-semibold uppercase tracking-[0.06em] text-faint">Fotos</p>
+            <p className="mb-2.5 text-[12.5px] text-soft">Foto do serviço que o técnico mandou, comprovante do cartão…</p>
+            <FotosChamado empresaId={p.empresaId} chamadoId={p.chamadoId} />
           </section>
 
           {erro && <p className="rounded-2xl bg-[color-mix(in_srgb,var(--negative)_10%,transparent)] px-3.5 py-2.5 text-[13px] text-negative" role="alert">{erro}</p>}

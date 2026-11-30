@@ -97,7 +97,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const [obs, setObs] = useState('')
   const [situacao, setSituacao] = useState<Situacao>('chamado')
   const [agData, setAgData] = useState(() => hojeSP())
-  const [agHora, setAgHora] = useState('')
+  const [agHora, setAgHora] = useState(() => horaSP())
   const [tecnicoId, setTecnicoId] = useState('')
   const [valorOrc, setValorOrc] = useState('')
   const [motivoId, setMotivoId] = useState('')

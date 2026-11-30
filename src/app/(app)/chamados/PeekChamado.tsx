@@ -10,6 +10,7 @@ import { formataTelefone, linkWhatsappCliente } from '@/lib/domain/telefone'
 import { dataBR, enderecoCompleto, linkMapa } from '@/lib/domain/romaneio'
 import { diaIso, TURNO_LABEL } from '@/lib/domain/turno'
 import { haQuanto } from '@/lib/domain/formato'
+import { horaSP } from '@/lib/domain/periodo'
 import { useToast } from '@/components/Toast'
 import { Campo, StatusPill, btn, inputCls } from '@/components/ui'
 import {
@@ -142,7 +143,7 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
         {completo && podeOperar && (
           <div className="mt-4">
             <OsEditor key={completo.os ? `${completo.os.id}-${completo.os.total}-${completo.os.valor_pago}-${completo.os.itens.length}` : 'nova'}
-              chamadoId={c.id} numeroChamado={c.numero} os={completo.os} servicos={cad.servicos} tecnicos={tecnicosPraca} tecnicoPadrao={c.tecnico_id}
+              chamadoId={c.id} empresaId={c.empresa_id} numeroChamado={c.numero} os={completo.os} servicos={cad.servicos} tecnicos={tecnicosPraca} tecnicoPadrao={c.tecnico_id}
               problema={c.problema} dataPadrao={c.agendado_data ?? hoje}
               cliente={{ id: c.cliente_id, nome: c.nome_contato, telefone: c.telefone, endereco, cpf_cnpj: completo.cliente_cpf ?? null }}
               aberto={osAberta} aoMudarAberto={setOsAberta} />
@@ -196,7 +197,8 @@ function textoHist(h: HistoricoChamado) {
       {h.acao === 'criado' && <>Criou como <b className="text-fg">{L[h.para ?? ''] ?? h.para}</b></>}
       {h.acao === 'status' && <>{L[h.de ?? '']} → <b className="text-fg">{L[h.para ?? '']}</b></>}
       {h.acao === 'editado' && <>Alterou {(h.campos ?? []).map((k) => CAMPO_LABEL[k] ?? k).join(', ')}</>}
-      {h.acao === 'os' && <>Lançou a OS <b className="num text-fg">{h.para}</b></>}
+      {h.acao === 'os' && h.para === 'assinada' && <><b className="text-positive">Cliente assinou a OS</b> <span className="num">{h.de}</span></>}
+      {h.acao === 'os' && h.para !== 'assinada' && <>Lançou a OS <b className="num text-fg">{h.para}</b></>}
       {h.acao === 'excluido' && <b className="text-negative">Excluiu o chamado</b>}
       {h.acao === 'restaurado' && <b className="text-fg">Restaurou o chamado</b>}
       <span className="num text-faint"> · {h.usuario_nome || 'sistema'} · {hora}</span>
@@ -231,7 +233,7 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
   const [enviado, setEnviado] = useState(c.romaneio_enviado_em)
 
   const [agData, setAgData] = useState(c.agendado_data ?? hoje)
-  const [agHora, setAgHora] = useState(c.agendado_hora?.slice(0, 5) ?? '')
+  const [agHora, setAgHora] = useState(() => c.agendado_hora?.slice(0, 5) ?? horaSP())
   const [tecnicoId, setTecnicoId] = useState(c.tecnico_id ?? '')
   const [motivoId, setMotivoId] = useState('')
   const [motivoObs, setMotivoObs] = useState('')
@@ -318,17 +320,14 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
             : <div className="mt-2.5 h-28 animate-pulse rounded-[4px_16px_16px_16px] bg-bolha" />}
           <div className="mt-3 flex gap-2">
             <a href={romaneio?.link ?? '#'} target="_blank" rel="noopener" onClick={marcarEnviado} data-testid="link-whatsapp"
-              className={`${btn.secundario} flex-1 ${romaneio ? '' : 'pointer-events-none opacity-50'}`}>
+              className={`${btn.primario} flex-1 ${romaneio ? '' : 'pointer-events-none opacity-50'}`}>
               <Send size={15} /> {enviado ? 'Reenviar romaneio' : 'Enviar romaneio'}
             </a>
-            <button type="button" disabled={pendente} onClick={() => iniciar('no_local')} className={`${btn.secundario} flex-1`} data-testid="acao-no_local">
-              <MapPin size={15} /> Técnico no local
+            <button type="button" onClick={copiarRomaneio} disabled={!romaneio} className={btn.secundario} data-testid="copiar-romaneio">
+              <Copy size={15} /> {romaneio?.grupo ? 'Copiar e abrir grupo' : 'Copiar'}
             </button>
           </div>
-          <div className="mt-2 flex items-center justify-between text-[11.5px] text-faint">
-            <span>{enviado ? `Enviado ${new Date(enviado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : 'Ainda não enviado ao técnico'}</span>
-            <button type="button" onClick={copiarRomaneio} className="inline-flex items-center gap-1 font-medium text-soft hover:text-fg"><Copy size={12} /> {romaneio?.grupo ? 'Copiar e abrir grupo' : 'Copiar'}</button>
-          </div>
+          <p className="mt-2 text-[11.5px] text-faint">{enviado ? `Enviado ${new Date(enviado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : 'Ainda não enviado ao técnico'}</p>
         </Proximo>
       ) : c.status === 'no_local' ? (
         <Proximo titulo={`Técnico no local${tecnico ? ` · ${tecnico}` : ''}`}>
