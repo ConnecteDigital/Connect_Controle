@@ -208,6 +208,7 @@ def ler_clientes(caminho: str) -> list[dict]:
 # ----------------------------------------------------------------- regras
 
 FILIAL_PRACA = [
+    (r'CABO FRIO', 'Cabo Frio'),
     (r'RIO DE JANEIRO', 'Rio de Janeiro'),
     (r'BAURU|JA[UÚ]|FRANCA|MAR[IÍ]LIA|LEN[CÇ]', 'Interior de SP'),
     (r'JO[AÃ]O P', 'João Pessoa'),
@@ -223,7 +224,7 @@ DDD_PRACA = {
     '81': 'Recife', '87': 'Recife', '83': 'João Pessoa', '43': 'Londrina', '44': 'Londrina',
     '71': 'Salvador', '27': 'Vila Velha', '28': 'Vila Velha',
 }
-PRACAS_NOVAS = {'Recife': 'PE', 'Londrina': 'PR', 'Salvador': 'BA'}  # bases antigas: entram inativas
+PRACAS_NOVAS = {'Recife': 'PE', 'Londrina': 'PR', 'Salvador': 'BA', 'Cabo Frio': 'RJ'}  # bases antigas: entram inativas
 TERC = re.compile(r'te\w{0,3}ceir|terceiro|terceri|tercer?izad', re.I)
 
 
@@ -288,6 +289,7 @@ def main():
     ap.add_argument('--planilha-json', help='chamados já importados da planilha (id, os_legado, data_contato, nome_contato, marca, status, aba) para cruzar')
     ap.add_argument('--praca-planilha', default='', help='só casa pelo nº da OS com chamados desta praça (as abas de praças diferentes podem ter o mesmo nome)')
     ap.add_argument('--abas-planilha', default='', help='trecho do nome das abas cujo nº de OS é deste sistema (ex.: NORTE)')
+    ap.add_argument('--marca-historico', help='nome curto de uma marca "histórico" (inativa) para OS antigas sem marca; as recentes ficam "a confirmar"')
     ap.add_argument('--marca-a-confirmar', action='store_true', help='OS que não estão na planilha entram com "marca a confirmar"')
     ap.add_argument('--tecnicos-na-praca-padrao', action='store_true', help='técnicos da base ficam na praça padrão mesmo quando a OS vai para outra praça')
     ap.add_argument('--tecnico-primeiro-nome', action='store_true', help='técnico só pelo primeiro nome (como na planilha)')
@@ -332,7 +334,8 @@ def main():
 
     def casa(o: dict) -> dict | None:
         n = int(re.sub(r'\D', '', o['numero']) or 0)
-        cands = [p for p in por_num.get(n, []) if p['id'] not in usados and (dias(p['data_contato'], o['data']) <= 7 or parecido(p['nome_contato'], o.get('cliente')))]
+        cands = [p for p in por_num.get(n, []) if p['id'] not in usados and dias(p['data_contato'], o['data']) <= 31
+                 and (dias(p['data_contato'], o['data']) <= 7 or parecido(p['nome_contato'], o.get('cliente')))]
         cands.sort(key=lambda p: (not parecido(p['nome_contato'], o.get('cliente')), dias(p['data_contato'], o['data'])))
         if not cands:
             cands = [p for p in planilha if p['id'] not in usados and dias(p['data_contato'], o['data']) <= 5 and norm(p['nome_contato'])[:10] == norm(o.get('cliente'))[:10]]
@@ -353,6 +356,11 @@ def main():
         sql.append(f"insert into public.sites (empresa_id, praca_id, marca_id, ativo) select {emp}, p.id, {marca}, true "
                    f"from public.pracas p where p.empresa_id = {emp} and p.nome = {q(nome)} on conflict (praca_id, marca_id) do nothing;")
 
+    if a.marca_historico:
+        sql.append(f"insert into public.marcas (empresa_id, nome, nome_curto, cor, ordem, ativo) select {emp}, {q(a.marca_historico + ' (sem marca)')}, "
+                   f"{q(a.marca_historico)}, '#a7a197', 99, false where not exists (select 1 from public.marcas where empresa_id = {emp} and nome_curto = {q(a.marca_historico)});")
+        sql.append(f"insert into public.sites (empresa_id, praca_id, marca_id, ativo) select {emp}, p.id, m.id, true from public.pracas p, public.marcas m "
+                   f"where p.empresa_id = {emp} and m.empresa_id = {emp} and m.nome_curto = {q(a.marca_historico)} on conflict (praca_id, marca_id) do nothing;")
     # clientes (sem duplicar telefone; sem telefone, sem duplicar nome)
     for c in clientes:
         cols = 'empresa_id, nome, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf, observacoes'
@@ -394,6 +402,7 @@ def main():
             return p[0]
         return ' '.join(p[:2])
 
+    fim_cabecalho = len(sql)
     tecnicos = set()
     for o in ordens:
         cli = por_nome.get(norm(o.get('cliente')))
@@ -427,6 +436,8 @@ def main():
                    + " limit 1)")
         dica = ' '.join(filter(None, [resp, ' '.join(o['texto'])]))
         marca_dica = 'Rápido' if re.search(r'r[aá]pido|pre[cç]o bom', dica, re.I) else 'SOS' if re.search(r'\bsos\b', dica, re.I) else None
+        historico = bool(a.marca_historico) and not marca_dica and o['data'] < limite_agenda
+        marca_hist_sql = f"(select id from public.marcas where nome_curto = {q(a.marca_historico)} and empresa_id = {emp})" if a.marca_historico else 'null'
         par = casa(o) if planilha else None
         if par:
             rel[f"já na planilha ({par['marca']})"] += 1
@@ -496,11 +507,11 @@ def main():
                 'percentual_terceirizado, observacoes, os_legado, atendente_nome, origem_importacao, cliente_id')
         vals = ', '.join([
             # "a confirmar" só faz sentido onde a praça tem mais de um site
-            (f"({q(bool(a.marca_a_confirmar) and not marca_dica)} and (select count(*) from public.sites s where s.praca_id = {praca_sql}) > 1)"),
+            (f"({q(bool(a.marca_a_confirmar) and not marca_dica and not historico)} and (select count(*) from public.sites s join public.marcas m on m.id = s.marca_id where s.praca_id = {praca_sql} and m.ativo) > 1)"),
             q(o['data']) if status == 'agendado' else 'null', emp, praca_sql,
             # marca desejada se a praça tiver esse site; senão a primeira marca da praça
             (f"coalesce((select s.marca_id from public.sites s where s.praca_id = {praca_sql} and s.marca_id = "
-             f"{(f'(select id from public.marcas where nome_curto = {q(marca_dica)} and empresa_id = {emp})' if marca_dica else marca)}), "
+             f"{(f'(select id from public.marcas where nome_curto = {q(marca_dica)} and empresa_id = {emp})' if marca_dica else marca_hist_sql if historico else marca)}), "
              f"(select s.marca_id from public.sites s join public.marcas m on m.id = s.marca_id where s.praca_id = {praca_sql} order by m.ordem limit 1))"), q('whatsapp'), q(o['data']), q('12:00'), q(o.get('cliente') or 'Sem nome'),
             q(cli['telefone'] if cli else None), q(cli.get('cep') if cli else None), q(cli.get('logradouro') if cli else None),
             q(cli.get('numero') if cli else None), q(cli.get('complemento') if cli else None), q(cli.get('bairro') if cli else None),
@@ -512,6 +523,7 @@ def main():
         ])
         rel[f'{praca} · {status}'] += 1
         rel[f'marca pela descrição ({marca_dica})'] += bool(marca_dica)
+        rel['marca histórico (OS antiga sem marca)'] += historico
         rel['casou com a lista de clientes'] += bool(cli)
         if status == 'executado':
             pago = st not in ('pagamento pendente', 'aberto')
@@ -553,7 +565,7 @@ def main():
         f"and t.praca_id = p.id and public.normaliza_texto(t.nome) = public.normaliza_texto({q(nome)}));"
         for praca, nome in sorted(tecnicos)
     ]
-    corpo = sql[:3 + 2 * len(PRACAS_NOVAS) + len(clientes)] + tec_sql_lista + sql[3 + 2 * len(PRACAS_NOVAS) + len(clientes):]
+    corpo = sql[:fim_cabecalho] + tec_sql_lista + sql[fim_cabecalho:]
     corpo.append('commit;')
     open(a.saida, 'w', encoding='utf-8').write('\n'.join(corpo) + '\n')
 

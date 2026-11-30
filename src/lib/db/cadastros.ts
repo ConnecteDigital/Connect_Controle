@@ -34,7 +34,8 @@ export async function carregarCadastros(sb: SupabaseClient): Promise<Cadastros> 
     marcas: marcas.data as Marca[],
     pracas: (pracas.data as Praca[]).filter((p) => p.ativo),
     pracasTodas: pracas.data as Praca[],
-    sites: sites.data as Site[],
+    // site de marca inativa (ex.: "Histórico" das importações) não vira linha de atendimento
+    sites: (sites.data as Site[]).filter((s) => (marcas.data as Marca[]).some((m) => m.id === s.marca_id)),
     regioes: regioes.data as Regiao[],
     tecnicos: tecnicos.data as Tecnico[],
     problemas: problemas.data as Problema[],
