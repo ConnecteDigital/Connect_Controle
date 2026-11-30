@@ -215,7 +215,7 @@ FILIAL_PRACA = [
     (r'RECIFE', 'Recife'),
     (r'LONDRINA', 'Londrina'),
     (r'SALVADOR', 'Salvador'),
-    (r'CUIAB', 'Cuiabá'),
+    (r'CUI[AÁ]B', 'Cuiabá'),
     (r'PETR[OÓ]POLIS', 'Petrópolis'),
     (r'JUIZ DE FORA', 'Juiz de Fora'),
     (r'VILA VELHA|VIT[OÓ]RIA|SERRA|CARIACICA', 'Vila Velha'),
@@ -239,9 +239,10 @@ CIDADE_PRACA = {'petropolis': 'Petrópolis'}
 def praca_da_os(o: dict, cli: dict | None, padrao: str) -> str:
     if cli:
         cidade = norm(cli.get('cidade'))
-        if cidade in CIDADE_PRACA:
+        # só a cidade de Petrópolis-RJ (Cuiabá tem o bairro "Jardim Petrópolis")
+        if cidade in CIDADE_PRACA and (cli.get('uf') or 'RJ') == 'RJ':
             return CIDADE_PRACA[cidade]
-        if not cidade and 'petropolis' in norm(cli.get('endereco')):
+        if not cidade and re.search(r'petropolis\s*[-,/]\s*rj', norm(cli.get('endereco'))):
             return 'Petrópolis'
     f = o.get('filial') or ''
     for rx, praca in FILIAL_PRACA:
