@@ -44,6 +44,12 @@ export async function carregarCadastros(sb: SupabaseClient): Promise<Cadastros> 
   }
 }
 
+/** Recorta praças e sites às praças liberadas do usuário (null = todas). */
+export function cadastrosDoUsuario<T extends Pick<Cadastros, 'pracas' | 'sites'>>(c: T, permitidas: string[] | null | undefined): T {
+  if (!permitidas?.length) return c
+  return { ...c, pracas: c.pracas.filter((p) => permitidas.includes(p.id)), sites: c.sites.filter((s) => permitidas.includes(s.praca_id)) }
+}
+
 /** Sites (marcas) disponíveis numa praça, na ordem das marcas. */
 export function marcasDaPraca(c: Pick<Cadastros, 'sites' | 'marcas'>, pracaId: string): Marca[] {
   const ids = new Set(c.sites.filter((s) => s.praca_id === pracaId).map((s) => s.marca_id))

@@ -20,7 +20,8 @@ export const PAPEL_LABEL: Record<Papel, string> = {
 const ACESSO: Record<Papel, Modulo[]> = {
   master: ['inicio', 'chamados', 'agenda', 'orcamentos', 'os', 'financeiro', 'painel', 'relatorios', 'clientes', 'comissoes', 'notas', 'tecnicos', 'configuracoes'],
   atendente: ['inicio', 'chamados', 'agenda', 'orcamentos', 'os', 'clientes'],
-  financeiro: ['inicio', 'financeiro', 'os', 'comissoes', 'notas', 'relatorios', 'painel', 'clientes'],
+  // financeiro: contas, baixa de comissão dos técnicos e notas (sem dashboard de desempenho)
+  financeiro: ['financeiro', 'comissoes', 'os', 'notas'],
   visualizador: ['painel', 'relatorios'],
   // vê a operação de todas as bases, sem criar nada
   coordenador: ['inicio', 'chamados', 'agenda', 'painel', 'relatorios', 'os', 'orcamentos', 'clientes'],

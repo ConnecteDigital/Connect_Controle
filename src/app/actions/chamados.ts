@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { exigeSessao } from '@/lib/sessao'
 import { gravarContexto } from '@/lib/contexto'
-import { carregarCadastros, contextoValido } from '@/lib/db/cadastros'
+import { carregarCadastros, cadastrosDoUsuario, contextoValido } from '@/lib/db/cadastros'
 import * as db from '@/lib/db/chamados'
 import { salvarOs, type OsEntrada } from '@/lib/db/os'
 import { validaMudanca } from '@/lib/domain/status'
@@ -16,10 +16,10 @@ const CAMINHO = '/chamados'
 /** Troca praça → site em que a atendente está trabalhando. */
 export async function trocarContexto(c: Contexto): Promise<Resultado> {
   return executa(async () => {
-    await exigeSessao()
+    const sessao = await exigeSessao()
     const sb = await createClient()
-    const cad = await carregarCadastros(sb)
-    if (!contextoValido(cad, c.praca_id, c.marca_id)) throw new Error('Essa marca não atende nessa praça.')
+    const cad = cadastrosDoUsuario(await carregarCadastros(sb), sessao.profile.pracas_permitidas)
+    if (!contextoValido(cad, c.praca_id, c.marca_id)) throw new Error('Você não atende essa praça.')
     await gravarContexto(c)
     revalidatePath('/', 'layout')
     return undefined

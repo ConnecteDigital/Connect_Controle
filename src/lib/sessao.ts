@@ -23,7 +23,7 @@ export const getSessao = cache(async (): Promise<Sessao | null> => {
 
   const { data } = await supabase
     .from('profiles')
-    .select('id, empresa_id, nome, papel, ativo, praca_padrao_id, empresa:empresas(id, nome, slug, config, ativo)')
+    .select('id, empresa_id, nome, papel, ativo, praca_padrao_id, pracas_permitidas, empresa:empresas(id, nome, slug, config, ativo)')
     .eq('id', claims.sub)
     .maybeSingle<Profile & { empresa: Empresa | null }>()
   if (!data || !data.ativo || !data.empresa) return null

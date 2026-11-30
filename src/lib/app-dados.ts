@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getSessao } from '@/lib/sessao'
 import { lerContexto } from '@/lib/contexto'
-import { carregarCadastros, contextoValido } from '@/lib/db/cadastros'
+import { carregarCadastros, cadastrosDoUsuario, contextoValido } from '@/lib/db/cadastros'
 import type { Contexto } from '@/lib/types'
 
 /**
@@ -14,7 +14,9 @@ export const carregarApp = cache(async () => {
   const sessao = await getSessao()
   if (!sessao) redirect('/login')
   const sb = await createClient()
-  const [cad, salvo] = await Promise.all([carregarCadastros(sb), lerContexto()])
+  const [todos, salvo] = await Promise.all([carregarCadastros(sb), lerContexto()])
+  // atendente fixa só enxerga (e troca entre) as praças dela
+  const cad = cadastrosDoUsuario(todos, sessao.profile.pracas_permitidas)
 
   let contexto: Contexto | null =
     salvo && contextoValido(cad, salvo.praca_id, salvo.marca_id) ? salvo : null

@@ -41,6 +41,8 @@ export interface Profile {
   ativo: boolean
   /** praça em que cai ao entrar (sem escolha salva) */
   praca_padrao_id?: string | null
+  /** null = todas; atendente fixa só nas dela */
+  pracas_permitidas?: string[] | null
 }
 
 export interface Marca {
