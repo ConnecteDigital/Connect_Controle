@@ -1,14 +1,20 @@
+'use client'
+
 import Link from 'next/link'
-import type { CSSProperties } from 'react'
-import { MessageCircle, Phone, Search } from 'lucide-react'
-import { hojeSP, type Atalho } from '@/lib/domain/periodo'
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+import { MessageCircle, Phone, Search, X } from 'lucide-react'
+import { diaIso } from '@/lib/domain/turno'
+import { dataBR } from '@/lib/domain/romaneio'
 import { STATUS } from '@/lib/domain/status'
 import { formataTelefone } from '@/lib/domain/telefone'
-import { diaIso, TURNO_LABEL } from '@/lib/domain/turno'
-import { dataBR } from '@/lib/domain/romaneio'
-import { Cabecalho, StatusPill, Vazio, inputCls } from '@/components/ui'
-import { BotaoNovoChamado } from '@/components/chamado/BotaoNovoChamado'
-import type { Chamado, Regiao, StatusChamado, Tecnico } from '@/lib/types'
+import type { Atalho } from '@/lib/domain/periodo'
+import { useAtalho } from '@/components/Toast'
+import { StatusPill, Vazio, chipFiltro, segItem, Segmentado } from '@/components/ui'
+import { AreaPeek, FolhaLista, GrupoDia, IniciaisStatus, linhaLista } from '@/components/peek'
+import { PeekChamado, type DadosPeek } from './PeekChamado'
+import type { Cadastros } from '@/lib/db/cadastros'
+import type { Chamado, StatusChamado } from '@/lib/types'
 
 export const PERIODOS: { v: Atalho | 'tudo'; l: string }[] = [
   { v: 'hoje', l: 'Hoje' }, { v: 'ontem', l: 'Ontem' }, { v: 'semana', l: 'Semana' },
@@ -17,10 +23,11 @@ export const PERIODOS: { v: Atalho | 'tudo'; l: string }[] = [
 const DIA = ['', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 
 function rotuloDia(d: string, hoje: string): string {
-  if (d === hoje) return 'Hoje'
   const [y, m, dd] = hoje.split('-').map(Number)
-  const ontem = new Date(Date.UTC(y, m - 1, dd - 1)).toISOString().slice(0, 10)
-  if (d === ontem) return 'Ontem'
+  const desloca = (n: number) => new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10)
+  if (d === hoje) return 'Hoje'
+  if (d === desloca(-1)) return 'Ontem'
+  if (d === desloca(1)) return 'Amanhã'
   return `${DIA[diaIso(d)]} ${dataBR(d).slice(0, 5)}`
 }
 
@@ -32,26 +39,64 @@ export interface ListaProps {
   q?: string
   pracaNome?: string
   marcaNome?: string
-  tecnicos: Pick<Tecnico, 'id' | 'nome'>[]
-  regioes: Pick<Regiao, 'id' | 'nome'>[]
-  hoje?: string
+  cad: Pick<Cadastros, 'pracas' | 'marcas' | 'regioes' | 'tecnicos' | 'motivos' | 'servicos'>
+  /** detalhes do chamado em `?id=` (carregados no servidor) */
+  detalhe: DadosPeek | null
+  selecionado: string | null
+  destaqueRomaneio?: boolean
+  podeOperar: boolean
+  hoje: string
 }
 
-/** Desenho da lista (sem buscar dados) — usado pela página e pela prévia. */
-export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, marcaNome, tecnicos, regioes, hoje = hojeSP() }: ListaProps) {
-  const chamados = status ? todos.filter((c) => c.status === status) : todos
+export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, podeOperar, hoje }: ListaProps) {
+  const router = useRouter()
+  const pathname = usePathname()
+  const [, start] = useTransition()
+  // seleção otimista: o painel abre na hora com os dados da linha; o resto chega do servidor
+  const [sel, setSel] = useState<string | null>(selecionado)
+  const [selServidor, setSelServidor] = useState(selecionado)
+  if (selServidor !== selecionado) { setSelServidor(selecionado); setSel(selecionado) }
+  const [busca, setBusca] = useState(q ?? '')
+
+  const chamados = useMemo(() => (status ? todos.filter((c) => c.status === status) : todos), [todos, status])
   const conta = (s: StatusChamado) => todos.filter((c) => c.status === s).length
-  const tecnico = (id: string | null) => tecnicos.find((t) => t.id === id)?.nome
-  const regiao = (id: string | null) => regioes.find((r) => r.id === id)?.nome
-  const sp = { q }
-  const intervalo = periodoLabel ? { label: periodoLabel } : null
-  const praca = { nome: pracaNome }
-  const marca = { nome: marcaNome }
-  const link = (mudar: Record<string, string | null>) => {
+  const tecnico = (id: string | null) => cad.tecnicos.find((t) => t.id === id)?.nome
+  const regiao = (id: string | null) => cad.regioes.find((r) => r.id === id)?.nome
+
+  const url = useCallback((mudar: Record<string, string | null>) => {
     const p = new URLSearchParams()
-    for (const [k, v] of Object.entries({ p: per, s: status, q: sp.q ?? null, ...mudar })) if (v) p.set(k, v)
-    return `/chamados?${p.toString()}`
+    for (const [k, v] of Object.entries({ p: per, s: status, q: q ?? null, id: sel, ...mudar })) if (v) p.set(k, v)
+    const qs = p.toString()
+    return qs ? `${pathname}?${qs}` : pathname
+  }, [per, status, q, sel, pathname])
+
+  const selecionar = useCallback((id: string | null) => {
+    setSel(id)
+    start(() => router.replace(url({ id, romaneio: null }), { scroll: false }))
+  }, [router, url])
+
+  // navegação por teclado: j/k ou setas
+  const lista = useRef<HTMLDivElement>(null)
+  const mover = (d: 1 | -1) => {
+    if (!chamados.length) return
+    const i = chamados.findIndex((c) => c.id === sel)
+    const prox = chamados[Math.min(Math.max(i + d, 0), chamados.length - 1)] ?? chamados[0]
+    selecionar(prox.id)
+    lista.current?.querySelector(`[data-id="${prox.id}"]`)?.scrollIntoView({ block: 'nearest' })
   }
+  useAtalho('j', () => mover(1))
+  useAtalho('k', () => mover(-1))
+  useAtalho('arrowdown', () => mover(1))
+  useAtalho('arrowup', () => mover(-1))
+
+  // busca com debounce, sem perder o foco
+  useEffect(() => {
+    if ((q ?? '') === busca) return
+    const t = setTimeout(() => start(() => router.replace(url({ q: busca || null, id: null }), { scroll: false })), 280)
+    return () => clearTimeout(t)
+  }, [busca, q, router, url])
+
+  const base = chamados.find((c) => c.id === sel) ?? todos.find((c) => c.id === sel) ?? (detalhe?.chamado.id === sel ? detalhe.chamado : null)
 
   // agrupa por dia do contato
   const grupos: { dia: string; itens: Chamado[] }[] = []
@@ -60,110 +105,107 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
     if (g?.dia === c.data_contato) g.itens.push(c)
     else grupos.push({ dia: c.data_contato, itens: [c] })
   }
+  const aberto = !!base
 
-  return (
-    <>
-      <Cabecalho
-        titulo="Chamados"
-        sub={<span className="inline-flex items-center gap-1.5">{praca?.nome} · {marca?.nome}<span className="text-faint">· {todos.length} {intervalo ? intervalo.label.toLowerCase() : 'no total'}</span></span>}
-        acoes={
-          <>
-            <form action="/chamados" className="relative w-full sm:w-72">
-              <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
-              <input type="hidden" name="p" value={per} />
-              {status && <input type="hidden" name="s" value={status} />}
-              <input name="q" defaultValue={sp.q} placeholder="Nome, telefone, nº ou bairro" className={`${inputCls} pl-9`} />
-            </form>
-            <BotaoNovoChamado />
-          </>
-        }
-      />
-
-      {/* período */}
-      <div className="-mx-4 mb-3 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div className="inline-flex rounded-lg border border-line bg-surface p-0.5">
-          {PERIODOS.map((p) => (
-            <Link key={p.v} href={link({ p: p.v })} prefetch
-              className={`whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] transition-colors ${per === p.v ? 'bg-ink font-semibold text-ink-fg' : 'text-soft hover:text-fg'}`}>
-              {p.l}
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      {/* abas de status com contagem */}
-      <div className="-mx-4 mb-4 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
-        <div className="flex gap-5">
-          {[{ valor: null as StatusChamado | null, label: 'Todos', n: todos.length }, ...STATUS.map((s) => ({ valor: s.valor as StatusChamado | null, label: s.label, n: conta(s.valor) }))].map((t) => {
-            const ativo = status === t.valor
-            return (
-              <Link key={t.label} href={link({ s: t.valor })}
-                className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 py-2 text-[13px] transition-colors ${ativo ? 'border-primary font-semibold text-fg' : 'border-transparent text-soft hover:text-fg'}`}>
-                {t.valor && <span className="size-1.5 rounded-full" style={{ background: `var(--st-${t.valor})` }} />}
-                {t.label}
-                <span className={`num rounded-full px-1.5 text-[11.5px] ${ativo ? 'bg-primary-soft text-primary-ink' : 'bg-surface-2 text-faint'}`}>{t.n}</span>
+  const folha = (
+    <FolhaLista
+      titulo="Chamados"
+      sub={<>{pracaNome} · {marcaNome} <span className="text-faint">· <span className="num">{todos.length}</span> {periodoLabel ? periodoLabel.toLowerCase() : 'no total'}</span></>}
+      direita={
+        <>
+          <label className="relative block">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, telefone, nº, bairro"
+              className="h-9 w-[200px] rounded-full bg-chip pl-9 pr-8 text-[13px] outline-none transition-[width,background,box-shadow] placeholder:text-faint focus:w-[240px] focus:bg-surface focus:shadow-[0_0_0_1px_var(--primary),0_0_0_4px_var(--primary-soft)] max-sm:w-[calc(100vw-64px)] max-sm:focus:w-[calc(100vw-64px)]" />
+            {busca && <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-faint hover:text-fg"><X size={13} /></button>}
+          </label>
+          <Segmentado className="max-xl:hidden">
+            {PERIODOS.map((p) => (
+              <Link key={p.v} href={url({ p: p.v, id: null })} replace scroll={false} className={segItem(per === p.v)}>{p.l}</Link>
+            ))}
+          </Segmentado>
+        </>
+      }
+      filtros={
+        <>
+          {/* período no celular/tablet vira chips */}
+          <span className="flex gap-1.5 xl:hidden">
+            {PERIODOS.slice(0, 4).map((p) => (
+              <Link key={p.v} href={url({ p: p.v, id: null })} replace scroll={false}
+                className={`inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-[12.5px] ${per === p.v ? 'bg-surface font-semibold shadow-[0_0_0_1px_var(--border-strong)]' : 'text-soft'}`}>{p.l}</Link>
+            ))}
+            <span className="mx-1 w-px shrink-0 bg-line" />
+          </span>
+          {[{ valor: null as StatusChamado | null, label: 'Todos', n: todos.length }, ...STATUS.map((s) => ({ valor: s.valor as StatusChamado | null, label: s.label, n: conta(s.valor) }))]
+            .filter((t) => t.valor === null || t.n > 0 || t.valor === status)
+            .map((t) => (
+              <Link key={t.label} href={url({ s: t.valor })} replace scroll={false} className={chipFiltro(status === t.valor)}>
+                {t.valor && status !== t.valor && <span className="size-1.5 rounded-full" style={{ background: `var(--st-${t.valor})` }} />}
+                {t.label} <em className="num not-italic opacity-60">{t.n}</em>
               </Link>
-            )
-          })}
-        </div>
-      </div>
-
+            ))}
+        </>
+      }
+    >
       {!chamados.length ? (
-        <div className="rounded-xl border border-dashed border-line-strong bg-surface">
-          <Vazio titulo={sp.q ? `Nada encontrado para “${sp.q}”` : 'Nenhum chamado neste período'}>
-            {sp.q ? 'Tente outro trecho do nome ou do telefone, ou mude o período para “Tudo”.' : <>Aperte <b>N</b> ou o botão <b>Novo chamado</b> quando o próximo contato chegar.</>}
-          </Vazio>
-        </div>
+        <Vazio titulo={q ? `Nada encontrado para “${q}”` : 'Nenhum chamado neste período'}>
+          {q ? 'Tente outro trecho do nome ou do telefone, ou mude o período para “Tudo”.' : <>Aperte <b>N</b> ou o <b>+ Novo</b> quando o próximo contato chegar.</>}
+        </Vazio>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-line bg-surface">
-          {/* cabeçalho das colunas (desktop) */}
-          <div className="hidden grid-cols-[92px_minmax(0,1.5fr)_minmax(0,1.3fr)_118px_minmax(0,1fr)_minmax(0,0.8fr)] gap-4 border-b border-line px-4 py-2 text-[11.5px] font-medium text-faint lg:grid">
-            <span>Nº</span><span>Cliente</span><span>Problema · local</span><span>Status</span><span>Agenda</span><span>Atendente</span>
-          </div>
+        <div ref={lista} role="listbox" aria-label="Chamados">
           {grupos.map((g) => (
             <div key={g.dia}>
-              {(per !== 'hoje' && per !== 'ontem') && (
-                <div className="flex items-center gap-2 border-b border-line bg-surface-2 px-4 py-1.5 text-[12px] font-semibold text-soft">
-                  {rotuloDia(g.dia, hoje)} <span className="num font-normal text-faint">{g.itens.length}</span>
-                </div>
-              )}
-              {g.itens.map((c) => (
-                <Link key={c.id} href={`/chamados/${c.id}`} prefetch={false}
-                  className="group grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-b border-line px-4 py-3 last:border-0 transition-colors hover:bg-hover lg:grid-cols-[92px_minmax(0,1.5fr)_minmax(0,1.3fr)_118px_minmax(0,1fr)_minmax(0,0.8fr)] lg:items-center lg:gap-4 lg:py-2.5"
-                  style={{ '--st': `var(--st-${c.status})` } as CSSProperties}>
-                  <span className="order-3 font-mono text-[11.5px] text-faint lg:order-none">
-                    {c.numero}
-                    <span className="ml-2 inline-flex items-center gap-1 lg:ml-0 lg:mt-0.5 lg:flex" title={`${c.canal === 'whatsapp' ? 'WhatsApp' : 'Ligação'} · ${TURNO_LABEL[c.turno]}`}>
-                      {c.canal === 'whatsapp' ? <MessageCircle size={11} /> : <Phone size={11} />}
-                      <span className="num">{c.hora_contato.slice(0, 5)}</span>
-                      {c.turno !== 'comercial' && <span className={`size-1.5 rounded-full ${c.turno === 'noite' ? 'bg-[var(--st-no_local)]' : 'bg-[var(--st-orcamento)]'}`} />}
+              <GrupoDia>{rotuloDia(g.dia, hoje)} · <span className="num">{g.itens.length}</span></GrupoDia>
+              {g.itens.map((c) => {
+                const on = c.id === sel
+                return (
+                  <div key={c.id} data-id={c.id} role="option" aria-selected={on} tabIndex={0}
+                    onClick={() => selecionar(on ? null : c.id)} onKeyDown={(e) => e.key === 'Enter' && selecionar(c.id)}
+                    className={`${linhaLista(on)} grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[48px_36px_minmax(0,1fr)_auto] ${aberto ? 'xl:grid-cols-[48px_36px_minmax(0,1.3fr)_minmax(0,1fr)_108px]' : 'lg:grid-cols-[48px_36px_minmax(0,1.3fr)_minmax(0,1.1fr)_120px_108px]'} lg:gap-x-3.5`}>
+                    <span className="num text-[12.5px] text-soft">
+                      {c.hora_contato.slice(0, 5)}
+                      <span className="mt-0.5 flex items-center gap-1 text-faint" title={c.canal === 'whatsapp' ? 'WhatsApp' : 'Ligação'}>
+                        {c.canal === 'whatsapp' ? <MessageCircle size={11} /> : <Phone size={11} />}
+                        {c.turno !== 'comercial' && <span className={`size-1.5 rounded-full ${c.turno === 'noite' ? 'bg-[var(--st-no_local)]' : 'bg-[var(--st-orcamento)]'}`} title={c.turno === 'noite' ? 'Noite' : 'Fim de semana'} />}
+                      </span>
                     </span>
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13.5px] font-semibold group-hover:text-primary-ink">{c.nome_contato || 'Sem nome'}</span>
-                    <span className="num block truncate font-mono text-[11.5px] text-soft">{formataTelefone(c.telefone) || '—'}</span>
-                  </span>
-                  <span className="col-span-2 min-w-0 text-[13px] lg:col-span-1">
-                    <span className="block truncate">{c.problema || <span className="text-faint">sem problema informado</span>}</span>
-                    <span className="block truncate text-[12px] text-soft">{[c.bairro || c.cidade, regiao(c.regiao_id)].filter(Boolean).join(' · ') || '—'}</span>
-                  </span>
-                  <span className="row-start-1 col-start-2 justify-self-end lg:row-auto lg:col-auto lg:justify-self-start"><StatusPill status={c.status} /></span>
-                  <span className="order-4 text-[12.5px] lg:order-none">
-                    {c.agendado_data ? (
-                      <>
-                        <span className="num font-medium">{rotuloDia(c.agendado_data, hoje)}{c.agendado_hora ? ` ${c.agendado_hora.slice(0, 5)}` : ''}</span>
-                        <span className="block truncate text-soft">{tecnico(c.tecnico_id) ?? 'técnico a definir'}</span>
-                      </>
-                    ) : <span className="text-faint">—</span>}
-                  </span>
-                  <span className="hidden truncate text-[12.5px] text-soft lg:block">{c.atendente_nome ?? '—'}</span>
-                </Link>
-              ))}
+                    <IniciaisStatus nome={c.nome_contato} cor={`var(--st-${c.status})`} className="max-sm:hidden" />
+                    <span className="min-w-0">
+                      <b className="block truncate text-[14px] font-semibold">{c.nome_contato || 'Sem nome'}</b>
+                      <span className="num block truncate text-[12px] text-soft">
+                        <span className={aberto ? '' : 'lg:hidden'}>{c.problema ? `${c.problema} · ` : ''}</span>
+                        {formataTelefone(c.telefone) || c.numero}
+                      </span>
+                    </span>
+                    <span className={`hidden min-w-0 text-[13px] ${aberto ? '' : 'lg:block'}`}>
+                      <span className="block truncate">{c.problema || <span className="text-faint">sem problema informado</span>}</span>
+                      <span className="block truncate text-[12px] text-soft">{[c.bairro || c.cidade, regiao(c.regiao_id)].filter(Boolean).join(' · ') || '—'}</span>
+                    </span>
+                    <span className={`hidden min-w-0 text-[12.5px] ${aberto ? 'xl:block' : 'lg:block'}`}>
+                      {c.agendado_data ? (
+                        <>
+                          <b className="num block truncate font-semibold">{rotuloDia(c.agendado_data, hoje)}{c.agendado_hora ? ` ${c.agendado_hora.slice(0, 5)}` : ''}</b>
+                          <span className="block truncate text-soft">{tecnico(c.tecnico_id) ?? 'técnico a definir'}</span>
+                        </>
+                      ) : <span className="text-faint">sem agenda</span>}
+                    </span>
+                    <span className="justify-self-end"><StatusPill status={c.status} /></span>
+                  </div>
+                )
+              })}
             </div>
           ))}
         </div>
       )}
-      {todos.length >= 1000 && <p className="mt-3 text-center text-[12px] text-faint">Mostrando os 1.000 mais recentes. Use a busca ou um período menor.</p>}
-    </>
+      {todos.length >= 1000 && <p className="py-3 text-center text-[12px] text-faint">Mostrando os 1.000 mais recentes. Use a busca ou um período menor.</p>}
+    </FolhaLista>
+  )
+
+  return (
+    <AreaPeek lista={folha} aberto={aberto} aoFechar={() => selecionar(null)}
+      peek={base ? (
+        <PeekChamado key={base.id} base={base} dados={detalhe} cad={cad} hoje={hoje} podeOperar={podeOperar}
+          destaqueRomaneio={destaqueRomaneio && detalhe?.chamado.id === base.id} aoFechar={() => selecionar(null)} />
+      ) : null} />
   )
 }

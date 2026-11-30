@@ -2,7 +2,8 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured } from './config'
 
-const PUBLIC_PATHS = ['/login']
+// /preview: telas com dados fictícios, só existe em desenvolvimento (a página dá 404 em produção)
+const PUBLIC_PATHS = process.env.NODE_ENV === 'production' ? ['/login'] : ['/login', '/preview']
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request })

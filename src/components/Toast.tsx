@@ -31,7 +31,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end md:pr-6" aria-live="polite">
         {avisos.map((a) => (
           <div key={a.id} role="status"
-            className="anim-baixo pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-ink px-4 py-2.5 text-[13px] text-ink-fg shadow-float">
+            className="anim-baixo pointer-events-auto flex max-w-md items-center gap-3 rounded-full bg-[#141210] px-5 py-3 text-[13px] text-white dark:bg-[#2a282f] shadow-float">
             <span className={`size-1.5 shrink-0 rounded-full ${a.tipo === 'erro' ? 'bg-[#f87171]' : 'bg-primary'}`} />
             <span className="min-w-0">{a.texto}</span>
             {a.acao && (

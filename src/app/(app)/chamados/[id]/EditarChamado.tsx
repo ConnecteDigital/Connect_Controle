@@ -6,7 +6,9 @@ import { editarChamado } from '@/app/actions/chamados'
 import { consultarCep } from '@/app/actions/clientes'
 import { mascaraTelefone } from '@/lib/domain/telefone'
 import { mascaraCep, limpaCep } from '@/lib/domain/cep'
-import { Campo, btnPrimario, btnSecundario, inputCls } from '@/components/ui'
+import { Campo, btn, inputCls, textareaCls } from '@/components/ui'
+import { Gaveta } from '@/components/Gaveta'
+import { Pencil } from 'lucide-react'
 import type { Chamado } from '@/lib/types'
 
 const CAMPOS = ['nome_contato', 'telefone', 'cep', 'logradouro', 'numero_endereco', 'complemento', 'bairro', 'cidade', 'uf', 'referencia', 'problema', 'observacoes'] as const
@@ -34,36 +36,39 @@ export function EditarChamado({ chamado }: { chamado: Chamado }) {
     if (r.ok && r.data) setV((x) => ({ ...x, logradouro: r.data!.logradouro || x.logradouro, bairro: r.data!.bairro || x.bairro, cidade: r.data!.cidade, uf: r.data!.uf }))
   }
 
-  if (!aberto) return <button type="button" className="text-xs underline" onClick={() => setAberto(true)}>Editar</button>
+  function salvar() {
+    start(async () => {
+      const campos = Object.fromEntries(CAMPOS.filter((c) => v[c] !== ((chamado[c] as string | null) ?? '')).map((c) => [c, v[c] || null]))
+      if (!Object.keys(campos).length) return setAberto(false)
+      const r = await editarChamado(chamado.id, campos)
+      if (!r.ok) setErro(r.erro)
+      else { setAberto(false); router.refresh() }
+    })
+  }
 
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4" onClick={() => setAberto(false)}>
-      <div className="w-full max-w-2xl rounded-xl bg-[var(--surface)] p-5" onClick={(e) => e.stopPropagation()}>
-        <h3 className="mb-3 font-semibold">Editar chamado {chamado.numero}</h3>
-        <div className="grid gap-2 sm:grid-cols-3">
+    <>
+      <button type="button" className={btn.icone + ' size-8'} onClick={() => setAberto(true)} aria-label="Editar dados" title="Editar dados">
+        <Pencil size={14} />
+      </button>
+      <Gaveta aberta={aberto} aoFechar={() => setAberto(false)} titulo="Editar chamado" sub={<span className="num">{chamado.numero}</span>} largura="max-w-[620px]"
+        rodape={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setAberto(false)} className={btn.fantasma}>Cancelar</button>
+            <button type="button" disabled={pendente} className={btn.primario} onClick={salvar}>{pendente ? 'Salvando…' : 'Salvar'}</button>
+          </div>
+        }>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-6 sm:grid-cols-3">
           {CAMPOS.map((c) => (
-            <Campo key={c} label={LABEL[c]} className={c === 'observacoes' || c === 'logradouro' || c === 'referencia' ? 'sm:col-span-3' : ''}>
+            <Campo key={c} label={LABEL[c]} className={c === 'observacoes' || c === 'logradouro' || c === 'referencia' || c === 'nome_contato' || c === 'problema' ? 'sm:col-span-3' : ''}>
               {c === 'observacoes'
-                ? <textarea rows={2} value={v[c]} onChange={(e) => set(c, e.target.value)} className={inputCls} />
+                ? <textarea rows={3} value={v[c]} onChange={(e) => set(c, e.target.value)} className={textareaCls} />
                 : <input value={v[c]} onChange={(e) => (c === 'cep' ? aoCep(e.target.value) : set(c, c === 'telefone' ? mascaraTelefone(e.target.value) : e.target.value))} className={inputCls} />}
             </Campo>
           ))}
+          {erro && <p className="rounded-2xl bg-[color-mix(in_srgb,var(--negative)_10%,transparent)] px-3.5 py-2.5 text-[13px] text-negative sm:col-span-3" role="alert">{erro}</p>}
         </div>
-        {erro && <p className="mt-2 text-sm text-red-700">{erro}</p>}
-        <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={() => setAberto(false)} className={btnSecundario}>Cancelar</button>
-          <button type="button" disabled={pendente} className={btnPrimario}
-            onClick={() => start(async () => {
-              const campos = Object.fromEntries(CAMPOS.filter((c) => v[c] !== ((chamado[c] as string | null) ?? '')).map((c) => [c, v[c] || null]))
-              if (!Object.keys(campos).length) return setAberto(false)
-              const r = await editarChamado(chamado.id, campos)
-              if (!r.ok) setErro(r.erro)
-              else { setAberto(false); router.refresh() }
-            })}>
-            {pendente ? 'Salvando…' : 'Salvar'}
-          </button>
-        </div>
-      </div>
-    </div>
+      </Gaveta>
+    </>
   )
 }

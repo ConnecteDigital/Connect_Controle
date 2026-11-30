@@ -1,85 +1,90 @@
 @import "tailwindcss";
 
 /* =====================================================================
-   Connect Controle — identidade visual
-   Base: Connect Financeiro 1 (neutros quentes, um único laranja, cards
-   planos com borda de 1px, sidebar quase preta, tipografia densa).
-   Acréscimos: tema escuro, status por cor, superfícies flutuantes.
+   Connect Controle — identidade visual (versão aprovada)
+   Fundo quente com "folhas" brancas arredondadas flutuando, menu em pílula
+   no topo, um único laranja de ação, "tinta" preta para destaques.
+   Tipografia: Funnel Display (títulos/números) + Funnel Sans (texto).
    Tema: <html data-theme="light|dark"> (script em layout.tsx).
    ===================================================================== */
 
 :root {
-  --background: #f7f7f5;
+  /* fundo quente com folhas brancas flutuando */
+  --background: #f3f2ef;
   --surface: #ffffff;
-  --surface-2: #fbfaf8;
-  --surface-hover: #f3f1ec;
-  --foreground: #17140f;
-  --foreground-soft: #6b6459;
-  --foreground-faint: #a39e93;
-  --border: #e7e3da;
-  --border-strong: #d6d1c6;
+  --surface-2: #f8f7f4;
+  --surface-hover: #f6f5f2;
+  --chip: #f0eeea;
+  --foreground: #141210;
+  --foreground-soft: #6f695f;
+  --foreground-faint: #a7a197;
+  --border: rgba(20, 18, 16, 0.07);
+  --border-strong: rgba(20, 18, 16, 0.14);
 
   --primary: #f97316;
   --primary-dark: #ea580c;
-  --primary-ink: #c2410c;        /* laranja para texto sobre claro */
-  --primary-soft: #fde7d3;
-  --on-primary: #17140f;
+  --primary-ink: #c2410c;
+  --primary-soft: rgba(249, 115, 22, 0.12);
+  --on-primary: #141210;
 
-  --sidebar-bg: #111014;
-  --sidebar-active: #1c1a1e;
-  --sidebar-border: rgba(255, 255, 255, 0.07);
-  --sidebar-foreground: #f2f0ec;
-  --sidebar-foreground-soft: #a3a094;
+  /* "tinta": o preto dos destaques (pílula ativa, cartão de faturado, barra do celular) */
+  --ink: #141210;
+  --on-ink: #ffffff;
+  --ink-soft: #a7a197;
 
-  --positive: #1e7a4c;
-  --warning: #a9791f;
-  --negative: #b3452c;
+  --positive: #15803d;
+  --warning: #b45309;
+  --negative: #be123c;
 
-  /* status do funil (tinta para texto/ponto; o fundo é um tint de 12%) */
-  --st-chamado: #6b6459;
-  --st-orcamento: #b7791f;
+  --st-chamado: #78716c;
+  --st-orcamento: #c2410c;
   --st-agendado: #2563eb;
   --st-no_local: #7c3aed;
-  --st-executado: #1e7a4c;
+  --st-executado: #15803d;
   --st-terceirizado: #0e7490;
-  --st-cancelado: #b3452c;
+  --st-cancelado: #be123c;
 
-  --shadow-float: 0 12px 40px -12px rgba(23, 20, 15, 0.25), 0 2px 6px rgba(23, 20, 15, 0.06);
-  --radius: 12px;
-  --radius-sm: 8px;
+  --bolha: #e6f5e1;
+  --sombra: 0 1px 2px rgba(20, 18, 16, 0.04), 0 10px 30px -18px rgba(20, 18, 16, 0.18);
+  --shadow-float: 0 24px 60px -20px rgba(20, 18, 16, 0.35), 0 2px 6px rgba(20, 18, 16, 0.06);
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --background: #0d0c0f;
-  --surface: #161519;
-  --surface-2: #1b1a1f;
-  --surface-hover: #211f25;
-  --foreground: #f2f0ec;
-  --foreground-soft: #a3a094;
-  --foreground-faint: #6e6a62;
-  --border: #29272d;
-  --border-strong: #38353c;
+  --background: #0c0b0d;
+  --surface: #161518;
+  --surface-2: #1d1c20;
+  --surface-hover: #1b1a1e;
+  --chip: rgba(255, 255, 255, 0.06);
+  --foreground: #f3f1ed;
+  --foreground-soft: #a29d94;
+  --foreground-faint: #66625b;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
 
   --primary-ink: #fb923c;
-  --primary-soft: rgba(249, 115, 22, 0.14);
+  --primary-soft: rgba(249, 115, 22, 0.15);
 
-  --sidebar-bg: #08080a;
-  --sidebar-active: #18171b;
+  /* no escuro a "tinta" vira um grafite com borda (não fica branco) */
+  --ink: #25232a;
+  --on-ink: #f3f1ed;
+  --ink-soft: #8e8981;
 
   --positive: #4ade80;
   --warning: #fbbf24;
-  --negative: #f87171;
+  --negative: #fb7185;
 
-  --st-chamado: #b9b4aa;
-  --st-orcamento: #fbbf24;
+  --st-chamado: #a8a29e;
+  --st-orcamento: #fb923c;
   --st-agendado: #60a5fa;
-  --st-no_local: #a78bfa;
+  --st-no_local: #c4b5fd;
   --st-executado: #4ade80;
   --st-terceirizado: #22d3ee;
-  --st-cancelado: #f87171;
+  --st-cancelado: #fb7185;
 
-  --shadow-float: 0 16px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--border);
+  --bolha: #1d2a20;
+  --sombra: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-float: 0 30px 70px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08);
   color-scheme: dark;
 }
 
@@ -89,6 +94,7 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-hover: var(--surface-hover);
+  --color-chip: var(--chip);
   --color-fg: var(--foreground);
   --color-soft: var(--foreground-soft);
   --color-faint: var(--foreground-faint);
@@ -99,16 +105,20 @@
   --color-primary-ink: var(--primary-ink);
   --color-primary-soft: var(--primary-soft);
   --color-on-primary: var(--on-primary);
-  --color-ink: var(--sidebar-bg);
-  --color-ink-active: var(--sidebar-active);
-  --color-ink-fg: var(--sidebar-foreground);
-  --color-ink-soft: var(--sidebar-foreground-soft);
+  --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
+  --color-ink-soft: var(--ink-soft);
   --color-positive: var(--positive);
   --color-warning: var(--warning);
   --color-negative: var(--negative);
-  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, 'SF Mono', Menlo, monospace;
+  --color-bolha: var(--bolha);
+  --font-sans: 'Funnel Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Funnel Display', 'Funnel Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --shadow-sombra: var(--sombra);
   --shadow-float: var(--shadow-float);
+  --radius-folha: 26px;
+  --ease-suave: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -125,7 +135,6 @@ body {
   font-size: 14px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "ss01", "cv11";
 }
 
 /* números de dinheiro, contagens e horários sempre alinhados */
@@ -147,9 +156,9 @@ body {
 
 /* pill de status: ponto + texto na cor do status, fundo tint 12% */
 .pill {
-  display: inline-flex; align-items: center; gap: 0.35rem;
-  padding: 0.12rem 0.55rem 0.12rem 0.45rem; border-radius: 999px;
-  font-size: 0.75rem; font-weight: 600; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 0.375rem;
+  height: 24px; padding: 0 0.625rem; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
   color: var(--st); background: color-mix(in srgb, var(--st) 12%, transparent);
 }
 .pill::before { content: ""; width: 6px; height: 6px; border-radius: 99px; background: currentColor; }
@@ -168,3 +177,4 @@ body {
 
 /* área segura do iPhone na barra inferior */
 .pb-safe { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }

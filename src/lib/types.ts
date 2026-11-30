@@ -1,6 +1,6 @@
 // Tipos das tabelas (espelham supabase/migrations/0001_estrutura.sql).
 
-export type Papel = 'atendente' | 'gestor' | 'admin'
+export type Papel = 'master' | 'atendente' | 'financeiro' | 'visualizador'
 export type Canal = 'whatsapp' | 'ligacao'
 export type Turno = 'comercial' | 'noite' | 'fim_de_semana'
 export type StatusChamado =

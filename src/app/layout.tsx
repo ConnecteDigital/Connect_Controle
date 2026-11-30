@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from 'next'
-import { GeistSans } from 'geist/font/sans'
-import { GeistMono } from 'geist/font/mono'
+import '@fontsource/funnel-sans/400.css'
+import '@fontsource/funnel-sans/500.css'
+import '@fontsource/funnel-sans/600.css'
+import '@fontsource/funnel-display/600.css'
+import '@fontsource/funnel-display/700.css'
+import '@fontsource-variable/jetbrains-mono'
 import { ToastProvider } from '@/components/Toast'
 import './globals.css'
 
@@ -23,7 +27,7 @@ const scriptTema = `(function(){try{var t=localStorage.getItem('cc-tema');if(t!=
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: scriptTema }} />
       </head>

@@ -1,0 +1,394 @@
+'use client'
+
+import { useState, useTransition, type CSSProperties } from 'react'
+import { useRouter } from 'next/navigation'
+import { Ban, CalendarClock, Check, Copy, FileText, MapPin, MessageCircle, Phone, RotateCcw, Send, Share2, Trash2 } from 'lucide-react'
+import { editarChamado, excluirChamado, mudarStatus, registrarRomaneio } from '@/app/actions/chamados'
+import { PROXIMOS, STATUS_LABEL } from '@/lib/domain/status'
+import { parseDinheiro, formataDinheiro } from '@/lib/domain/dinheiro'
+import { formataTelefone, linkWhatsappCliente } from '@/lib/domain/telefone'
+import { dataBR, enderecoCompleto, linkMapa } from '@/lib/domain/romaneio'
+import { diaIso, TURNO_LABEL } from '@/lib/domain/turno'
+import { haQuanto } from '@/lib/domain/formato'
+import { useToast } from '@/components/Toast'
+import { Campo, StatusPill, btn, inputCls } from '@/components/ui'
+import {
+  Bolha, Etapas, Info, InfoGrade, LinhaTempo, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
+} from '@/components/peek'
+import { OsEditor } from './[id]/OsEditor'
+import { EditarChamado } from './[id]/EditarChamado'
+import type { RomaneioPronto } from '@/lib/romaneio-chamado'
+import type { Cadastros } from '@/lib/db/cadastros'
+import type { ChamadoCompleto } from '@/lib/db/chamados'
+import type { Chamado, HistoricoChamado, StatusChamado } from '@/lib/types'
+
+const ETAPAS: StatusChamado[] = ['chamado', 'agendado', 'no_local', 'executado']
+const DIA = ['', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']
+const CAMPO_LABEL: Record<string, string> = {
+  nome_contato: 'nome', telefone: 'telefone', cep: 'CEP', logradouro: 'rua', numero_endereco: 'número',
+  complemento: 'complemento', bairro: 'bairro', cidade: 'cidade', uf: 'UF', referencia: 'referência',
+  problema: 'problema', agendado_data: 'data agendada', agendado_hora: 'hora agendada', tecnico_id: 'técnico',
+  valor_orcamento: 'valor do orçamento', motivo_id: 'motivo', motivo_obs: 'obs. do motivo', parceiro: 'parceiro',
+  valor_terceirizado: 'valor terceirizado', percentual_terceirizado: '% terceirizado', receita_terceirizado: 'receita terceirizado',
+  observacoes: 'observações', canal: 'canal', data_contato: 'data do contato', hora_contato: 'hora do contato',
+  turno_manual: 'turno', romaneio_enviado_em: 'romaneio enviado', cliente_id: 'cliente', pos_venda: 'pós-venda',
+  regiao_manual: 'região', praca_id: 'praça', marca_id: 'marca',
+}
+const ICONE: Partial<Record<StatusChamado, React.ReactNode>> = {
+  agendado: <CalendarClock size={15} />, no_local: <MapPin size={15} />, orcamento: <FileText size={15} />,
+  terceirizado: <Share2 size={15} />, cancelado: <Ban size={15} />, chamado: <RotateCcw size={15} />,
+}
+
+type Alvo = Exclude<StatusChamado, 'executado'>
+
+export interface DadosPeek extends ChamadoCompleto {
+  romaneio: RomaneioPronto | null
+  podeExcluir: boolean
+}
+
+export interface PeekProps {
+  /** linha da lista — aparece na hora, antes do resto chegar */
+  base: Chamado
+  /** detalhes completos (histórico, OS, romaneio); null enquanto carrega */
+  dados: DadosPeek | null
+  cad: Pick<Cadastros, 'pracas' | 'marcas' | 'regioes' | 'tecnicos' | 'motivos' | 'servicos'>
+  hoje: string
+  destaqueRomaneio?: boolean
+  podeOperar: boolean
+  aoFechar: () => void
+}
+
+function quando(data: string, hora: string | null, hoje: string) {
+  const [y, m, d] = hoje.split('-').map(Number)
+  const amanha = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
+  const dia = data === hoje ? 'hoje' : data === amanha ? 'amanhã' : `${DIA[diaIso(data)]} ${dataBR(data).slice(0, 5)}`
+  return hora ? `${dia} às ${hora.slice(0, 5)}` : dia
+}
+
+export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, podeOperar, aoFechar }: PeekProps) {
+  // enquanto os detalhes não chegam, mostra o que a lista já tem
+  const c = dados?.chamado.id === base.id ? dados.chamado : base
+  const completo = dados?.chamado.id === base.id ? dados : null
+  const praca = cad.pracas.find((x) => x.id === c.praca_id)
+  const marca = cad.marcas.find((x) => x.id === c.marca_id)
+  const regiao = cad.regioes.find((x) => x.id === c.regiao_id)
+  const motivo = cad.motivos.find((x) => x.id === c.motivo_id)
+  const tecnicosPraca = cad.tecnicos.filter((t) => !t.praca_id || t.praca_id === c.praca_id).map((t) => ({ id: t.id, nome: t.nome }))
+  const wa = c.telefone ? linkWhatsappCliente(c.telefone) : null
+  const mapa = linkMapa(c)
+  const endereco = enderecoCompleto(c)
+  const idx = ETAPAS.indexOf(c.status)
+  const fora = idx === -1
+
+  return (
+    <>
+      <PeekCabecalho
+        titulo={c.nome_contato || 'Sem nome'}
+        sub={
+          <span className="num">
+            {c.numero} · {praca?.nome} · <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full" style={{ background: marca?.cor ?? undefined }} />{marca?.nome_curto}</span>
+            {regiao ? ` · ${regiao.nome}` : ''} · por {c.atendente_nome ?? '—'}, {haQuanto(c.created_at)}
+          </span>
+        }
+        acoes={podeOperar ? <EditarChamado key={c.updated_at} chamado={c} /> : undefined}
+        aoFechar={aoFechar}
+      />
+      <PeekCorpo>
+        <Etapas etapas={ETAPAS.map((e) => STATUS_LABEL[e])} atual={fora ? 0 : idx} cor={`var(--st-${fora ? c.status : c.status})`} />
+        {fora && (
+          <div className="-mt-1.5 mb-3.5 flex flex-wrap items-center gap-2 px-[22px] text-[12.5px] text-soft">
+            <StatusPill status={c.status} />
+            {(motivo || c.motivo_obs) && <span className="min-w-0">{[motivo?.nome, c.motivo_obs].filter(Boolean).join(' — ')}</span>}
+            {c.status === 'orcamento' && c.valor_orcamento != null && <span className="num">passado <b className="text-fg">{formataDinheiro(c.valor_orcamento)}</b></span>}
+            {c.status === 'terceirizado' && (
+              <span className="num">{c.parceiro || 'parceiro não informado'}{c.valor_terceirizado != null && <> · nossa parte ({c.percentual_terceirizado}%) <b className="text-fg">{formataDinheiro(c.receita_terceirizado)}</b></>}</span>
+            )}
+          </div>
+        )}
+
+        {podeOperar ? (
+          <Funil key={`${c.id}-${c.status}-${c.updated_at}`} c={c} tecnicos={tecnicosPraca} hoje={hoje}
+            motivos={cad.motivos.map((m) => ({ id: m.id, nome: m.nome, status: m.status }))}
+            romaneio={completo?.romaneio ?? null} destaque={!!destaqueRomaneio} podeExcluir={!!completo?.podeExcluir} aoExcluir={aoFechar} />
+        ) : c.agendado_data ? (
+          <Proximo titulo={`Agendado · ${quando(c.agendado_data, c.agendado_hora, hoje)}`}><p className="mt-1 text-[13px]">{tecnicosPraca.find((t) => t.id === c.tecnico_id)?.nome ?? 'Técnico a definir'}</p></Proximo>
+        ) : null}
+
+        <InfoGrade>
+          <Info rotulo="Telefone">
+            <span className="num">{formataTelefone(c.telefone) || '—'}</span>
+            <span className="mt-1 flex gap-1.5">
+              {wa && <a href={wa} target="_blank" rel="noopener" className="inline-flex h-7 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--positive)_12%,transparent)] px-2.5 text-[11.5px] font-semibold text-positive"><MessageCircle size={12} /> WhatsApp</a>}
+              {c.telefone && <a href={`tel:${c.telefone.replace(/\D/g, '')}`} className="inline-flex h-7 items-center gap-1 rounded-full bg-chip px-2.5 text-[11.5px] font-medium text-soft hover:text-fg"><Phone size={12} /> Ligar</a>}
+            </span>
+          </Info>
+          <Info rotulo="O que entupiu">{c.problema || <span className="text-faint">não informado</span>}</Info>
+          <Info rotulo="Endereço" largo>
+            {endereco || <span className="text-faint">sem endereço</span>}
+            {mapa && <a href={mapa} target="_blank" rel="noopener" className="ml-1.5 inline-flex items-center gap-0.5 text-[12px] font-semibold text-primary-ink hover:underline"><MapPin size={12} />mapa</a>}
+          </Info>
+          <Info rotulo="Contato chegou"><span className="num">{dataBR(c.data_contato).slice(0, 5)} {c.hora_contato.slice(0, 5)}</span> · {c.canal === 'whatsapp' ? 'WhatsApp' : 'Ligação'}</Info>
+          <Info rotulo="Turno">{TURNO_LABEL[c.turno]}</Info>
+          {c.cliente_id && <Info rotulo="Cliente" largo><a href={`/clientes?id=${c.cliente_id}`} className="text-primary-ink hover:underline">ver histórico do cliente →</a></Info>}
+          {c.observacoes && <Info rotulo="Observações" largo><span className="whitespace-pre-wrap font-normal">{c.observacoes}</span></Info>}
+        </InfoGrade>
+
+        {completo && (c.status === 'executado' || completo.os || ['agendado', 'no_local'].includes(c.status)) && podeOperar && (
+          <OsEditor key={completo.os ? `${completo.os.id}-${completo.os.total}-${completo.os.valor_pago}-${completo.os.itens.length}` : 'nova'} chamadoId={c.id} os={completo.os} servicos={cad.servicos} tecnicos={tecnicosPraca} tecnicoPadrao={c.tecnico_id}
+            problema={c.problema} dataPadrao={c.agendado_data ?? hoje} abrir={false} />
+        )}
+
+        <PeekSecao titulo="Histórico">
+          {completo ? <LinhaTempo itens={completo.historico.slice().reverse().map((h) => ({ id: h.id, cor: corHist(h), texto: textoHist(h) }))} />
+            : <div className="flex flex-col gap-2.5 px-[22px]">{[0, 1, 2].map((i) => <span key={i} className="h-3.5 animate-pulse rounded-full bg-chip" style={{ width: `${70 - i * 12}%` }} />)}</div>}
+        </PeekSecao>
+      </PeekCorpo>
+    </>
+  )
+}
+
+function corHist(h: HistoricoChamado) {
+  const st = h.acao === 'status' || h.acao === 'criado' ? h.para : null
+  return st ? `var(--st-${st})` : h.acao === 'excluido' ? 'var(--negative)' : 'var(--foreground-faint)'
+}
+function textoHist(h: HistoricoChamado) {
+  const L = STATUS_LABEL as Record<string, string>
+  const hora = new Date(h.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  return (
+    <>
+      {h.acao === 'criado' && <>Criou como <b className="text-fg">{L[h.para ?? ''] ?? h.para}</b></>}
+      {h.acao === 'status' && <>{L[h.de ?? '']} → <b className="text-fg">{L[h.para ?? '']}</b></>}
+      {h.acao === 'editado' && <>Alterou {(h.campos ?? []).map((k) => CAMPO_LABEL[k] ?? k).join(', ')}</>}
+      {h.acao === 'os' && <>Lançou a OS <b className="num text-fg">{h.para}</b></>}
+      {h.acao === 'excluido' && <b className="text-negative">Excluiu o chamado</b>}
+      {h.acao === 'restaurado' && <b className="text-fg">Restaurou o chamado</b>}
+      <span className="num text-faint"> · {h.usuario_nome || 'sistema'} · {hora}</span>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ funil */
+
+/**
+ * "Próximo passo" + ações do funil. Um botão laranja só por etapa:
+ * chamado/orçamento → agendar; agendado → enviar romaneio; no local → OS.
+ */
+function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, aoExcluir }: {
+  c: Chamado
+  tecnicos: { id: string; nome: string }[]
+  motivos: { id: string; nome: string; status: string }[]
+  hoje: string
+  romaneio: RomaneioPronto | null
+  destaque: boolean
+  podeExcluir: boolean
+  aoExcluir: () => void
+}) {
+  const router = useRouter()
+  const toast = useToast()
+  const [pendente, start] = useTransition()
+  const [erro, setErro] = useState<string | null>(null)
+  const [alvo, setAlvo] = useState<Alvo | 'motivo' | null>(null)
+  const [confirmaExcluir, setConfirmaExcluir] = useState(false)
+  const [enviado, setEnviado] = useState(c.romaneio_enviado_em)
+
+  const [agData, setAgData] = useState(c.agendado_data ?? hoje)
+  const [agHora, setAgHora] = useState(c.agendado_hora?.slice(0, 5) ?? '')
+  const [tecnicoId, setTecnicoId] = useState(c.tecnico_id ?? '')
+  const [motivoId, setMotivoId] = useState('')
+  const [motivoObs, setMotivoObs] = useState('')
+  const [valor, setValor] = useState('')
+  const [parceiro, setParceiro] = useState(c.parceiro ?? '')
+  const [pct, setPct] = useState(String(c.percentual_terceirizado ?? 50))
+
+  const tecnico = tecnicos.find((t) => t.id === c.tecnico_id)?.nome
+  const motivosDe = (s: string) => motivos.filter((m) => m.status === s)
+
+  function aplicar(s: Alvo, dados: Parameters<typeof mudarStatus>[2] = {}) {
+    setErro(null)
+    const anterior = c.status
+    start(async () => {
+      const r = await mudarStatus(c.id, s, dados)
+      if (!r.ok) return setErro(r.erro)
+      setAlvo(null)
+      router.refresh()
+      if (anterior !== 'executado' && anterior !== s) {
+        toast(`${c.numero} · ${STATUS_LABEL[s]}`, {
+          acao: { label: 'Desfazer', fazer: () => start(async () => { await editarChamado(c.id, { status: anterior }); router.refresh() }) },
+        })
+      }
+    })
+  }
+  const iniciar = (s: Alvo) => (s === 'no_local' || s === 'chamado' ? aplicar(s) : setAlvo(s))
+
+  function confirmar() {
+    if (!alvo) return
+    if (alvo === 'motivo') {
+      start(async () => {
+        const r = await editarChamado(c.id, { motivo_id: motivoId || null, motivo_obs: motivoObs || null })
+        if (!r.ok) return setErro(r.erro)
+        setAlvo(null); router.refresh(); toast('Motivo salvo')
+      })
+      return
+    }
+    const dados: Parameters<typeof mudarStatus>[2] = {}
+    if (alvo === 'agendado') Object.assign(dados, { agendado_data: agData, agendado_hora: agHora || null, tecnico_id: tecnicoId || null })
+    if (motivoId || motivoObs) Object.assign(dados, { motivo_id: motivoId || null, motivo_obs: motivoObs || null })
+    if (alvo === 'orcamento' && valor) dados.valor_orcamento = parseDinheiro(valor)
+    if (alvo === 'terceirizado') Object.assign(dados, { parceiro: parceiro || null, valor_terceirizado: parseDinheiro(valor), percentual_terceirizado: Number(pct) || 50 })
+    aplicar(alvo, dados)
+  }
+
+  function marcarEnviado() {
+    setEnviado(new Date().toISOString())
+    void registrarRomaneio(c.id)
+  }
+  async function copiarRomaneio() {
+    if (!romaneio) return
+    try {
+      await navigator.clipboard.writeText(romaneio.texto)
+      marcarEnviado()
+      toast(romaneio.grupo ? 'Copiado — abrindo o grupo do técnico' : 'Romaneio copiado')
+      if (romaneio.grupo) window.open(romaneio.grupo, '_blank')
+    } catch { toast('Não deu para copiar', { tipo: 'erro' }) }
+  }
+
+  const abrirOs = () => document.querySelector<HTMLButtonElement>('[data-testid="abrir-os"]')?.click()
+
+  // ações secundárias (pílulas fantasmas)
+  const prim: Alvo | null = c.status === 'chamado' || c.status === 'orcamento' ? 'agendado' : c.status === 'cancelado' || c.status === 'terceirizado' ? 'chamado' : null
+  const secundarios = PROXIMOS[c.status].filter((s): s is Alvo => s !== 'executado' && s !== prim && !(c.status === 'agendado' && s === 'no_local'))
+
+  return (
+    <>
+      {/* próximo passo */}
+      {c.status === 'agendado' && c.agendado_data ? (
+        <Proximo titulo={`Próximo passo · ${quando(c.agendado_data, c.agendado_hora, hoje)}${tecnico ? ` com ${tecnico}` : ''}`}
+          className={destaque && !enviado ? 'ring-2 ring-primary' : ''}>
+          {romaneio ? <Bolha><span data-testid="texto-romaneio">{romaneio.texto}</span></Bolha>
+            : <div className="mt-2.5 h-28 animate-pulse rounded-[4px_16px_16px_16px] bg-bolha" />}
+          <div className="mt-3 flex gap-2">
+            <a href={romaneio?.link ?? '#'} target="_blank" rel="noopener" onClick={marcarEnviado} data-testid="link-whatsapp"
+              className={`${btn.primario} flex-1 ${romaneio ? '' : 'pointer-events-none opacity-50'}`}>
+              <Send size={15} /> {enviado ? 'Reenviar romaneio' : 'Enviar romaneio'}
+            </a>
+            <button type="button" disabled={pendente} onClick={() => iniciar('no_local')} className={`${btn.secundario} flex-1`} data-testid="acao-no_local">
+              <MapPin size={15} /> Técnico no local
+            </button>
+          </div>
+          <div className="mt-2 flex items-center justify-between text-[11.5px] text-faint">
+            <span>{enviado ? `Enviado ${new Date(enviado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : 'Ainda não enviado ao técnico'}</span>
+            <button type="button" onClick={copiarRomaneio} className="inline-flex items-center gap-1 font-medium text-soft hover:text-fg"><Copy size={12} /> {romaneio?.grupo ? 'Copiar e abrir grupo' : 'Copiar'}</button>
+          </div>
+        </Proximo>
+      ) : c.status === 'no_local' ? (
+        <Proximo titulo={`Técnico no local${tecnico ? ` · ${tecnico}` : ''}`}>
+          <p className="mt-1.5 text-[13px] text-soft">Terminou o serviço? Lance a OS com os valores — o chamado vira <b className="text-fg">Executado</b>.</p>
+          <button type="button" onClick={abrirOs} className={`${btn.primario} mt-3 w-full`} data-testid="acao-executado"><Check size={15} strokeWidth={2.5} /> Executado · preencher OS</button>
+        </Proximo>
+      ) : prim ? (
+        <Proximo titulo={prim === 'agendado' ? 'Próximo passo · agendar a visita' : 'Chamado encerrado'}>
+          {alvo !== 'agendado' && (
+            <button type="button" disabled={pendente} onClick={() => iniciar(prim)} className={`${btn.primario} mt-3 w-full`} data-testid={`acao-${prim}`}>
+              {ICONE[prim]} {prim === 'agendado' ? 'Agendar visita' : 'Reabrir chamado'}
+            </button>
+          )}
+          {alvo === 'agendado' && formAgenda()}
+        </Proximo>
+      ) : null}
+
+      {/* agenda inline quando reagendando a partir de "agendado" */}
+      {alvo === 'agendado' && c.status === 'agendado' && <div className="mx-3.5 mt-2.5 rounded-[20px] bg-surface-2 p-3.5 shadow-[inset_0_0_0_1px_var(--border)]"><p className="font-display text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Reagendar</p>{formAgenda()}</div>}
+
+      {/* outras ações */}
+      <div className="flex flex-wrap items-center gap-1 px-3.5 pt-2.5">
+        {secundarios.map((s) => (
+          <button key={s} type="button" disabled={pendente} data-testid={`acao-${s}`} onClick={() => iniciar(s)}
+            className={`${btn.fantasma} ${btn.pequeno} ${alvo === s ? 'bg-chip text-fg' : ''} ${s === 'cancelado' ? 'hover:!text-negative' : ''}`}>
+            {ICONE[s]} {s === 'chamado' ? 'Reabrir' : STATUS_LABEL[s]}
+          </button>
+        ))}
+        {c.status === 'agendado' && <button type="button" className={`${btn.fantasma} ${btn.pequeno}`} onClick={() => setAlvo('agendado')}>{ICONE.agendado} Reagendar</button>}
+        {c.status === 'chamado' && <button type="button" className={`${btn.fantasma} ${btn.pequeno}`} onClick={() => setAlvo('motivo')}>Por que parou?</button>}
+        {podeExcluir && (
+          confirmaExcluir ? (
+            <span className="ml-auto flex items-center gap-1">
+              <button type="button" className={`${btn.fantasma} ${btn.pequeno}`} onClick={() => setConfirmaExcluir(false)}>Manter</button>
+              <button type="button" disabled={pendente} className={`${btn.perigo} ${btn.pequeno}`}
+                onClick={() => start(async () => {
+                  const r = await excluirChamado(c.id)
+                  if (!r.ok) return setErro(r.erro)
+                  toast(`${c.numero} excluído`)
+                  aoExcluir()
+                  router.refresh()
+                })}>Excluir</button>
+            </span>
+          ) : (
+            <button type="button" className="ml-auto grid size-8 place-items-center rounded-full text-faint transition-colors hover:bg-chip hover:text-negative" onClick={() => setConfirmaExcluir(true)} aria-label="Excluir chamado" title="Excluir">
+              <Trash2 size={15} />
+            </button>
+          )
+        )}
+      </div>
+
+      {alvo && alvo !== 'agendado' && (
+        <div className="anim-baixo mx-3.5 mt-2 rounded-[20px] bg-surface-2 p-3.5 shadow-[inset_0_0_0_1px_var(--border)]">
+          <p className="mb-3 text-[13px] font-semibold">{alvo === 'motivo' ? 'Por que o chamado parou?' : `Marcar como ${STATUS_LABEL[alvo]}`}</p>
+          <div className="grid grid-cols-2 gap-2.5">
+            {alvo === 'orcamento' && (
+              <Campo label="Valor passado" className="col-span-2"><input value={valor} onChange={(e) => setValor(e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} num bg-surface`} /></Campo>
+            )}
+            {alvo === 'terceirizado' && (
+              <>
+                <Campo label="Parceiro" className="col-span-2"><input value={parceiro} onChange={(e) => setParceiro(e.target.value)} className={`${inputCls} bg-surface`} /></Campo>
+                <Campo label="Valor do serviço" dica="Pode preencher depois"><input value={valor} onChange={(e) => setValor(e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} num bg-surface`} /></Campo>
+                <Campo label="Nossa parte (%)"><input value={pct} onChange={(e) => setPct(e.target.value)} inputMode="numeric" className={`${inputCls} num bg-surface`} /></Campo>
+              </>
+            )}
+            {(['cancelado', 'orcamento', 'terceirizado', 'motivo'] as string[]).includes(alvo) && (
+              <>
+                <Campo label="Motivo" className="col-span-2">
+                  <select value={motivoId} onChange={(e) => setMotivoId(e.target.value)} className={`${inputCls} bg-surface`}>
+                    <option value="">{alvo === 'cancelado' ? 'Escolha…' : '—'}</option>
+                    {motivosDe(alvo === 'motivo' ? 'chamado' : alvo).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                  </select>
+                </Campo>
+                <Campo label="Detalhe (opcional)" className="col-span-2"><input value={motivoObs} onChange={(e) => setMotivoObs(e.target.value)} className={`${inputCls} bg-surface`} /></Campo>
+              </>
+            )}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button type="button" disabled={pendente} onClick={confirmar} className={`${btn.tinta} ${btn.pequeno}`} data-testid="confirmar-acao">{pendente ? 'Salvando…' : 'Confirmar'}</button>
+            <button type="button" onClick={() => setAlvo(null)} className={`${btn.fantasma} ${btn.pequeno}`}>Voltar</button>
+          </div>
+        </div>
+      )}
+      {erro && <p className="mx-3.5 mt-2 rounded-2xl bg-[color-mix(in_srgb,var(--negative)_10%,transparent)] px-3.5 py-2.5 text-[13px] text-negative" role="alert">{erro}</p>}
+    </>
+  )
+
+  function formAgenda() {
+    return (
+      <div className="anim-aparece mt-3">
+        <div className="grid grid-cols-2 gap-2.5">
+          <Campo label="Data"><input type="date" value={agData} onChange={(e) => setAgData(e.target.value)} className={`${inputCls} bg-surface`} /></Campo>
+          <Campo label="Hora"><input type="time" value={agHora} onChange={(e) => setAgHora(e.target.value)} className={`${inputCls} bg-surface`} /></Campo>
+        </div>
+        <p className="mb-1.5 mt-3 text-[12px] font-medium text-soft">Técnico</p>
+        <div className="flex flex-wrap gap-1.5">
+          {[{ id: '', nome: 'A definir' }, ...tecnicos].map((t) => (
+            <button key={t.id || 'nenhum'} type="button" onClick={() => setTecnicoId(t.id)}
+              className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${tecnicoId === t.id ? 'bg-ink font-semibold text-on-ink' : 'bg-surface text-soft shadow-[0_0_0_1px_var(--border)] hover:text-fg'}`}>
+              {t.nome}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3.5 flex gap-2">
+          <button type="button" disabled={pendente} onClick={confirmar} className={`${btn.primario} flex-1`} data-testid="confirmar-acao">{pendente ? 'Salvando…' : c.status === 'agendado' ? 'Salvar nova data' : 'Agendar'}</button>
+          <button type="button" onClick={() => setAlvo(null)} className={btn.fantasma}>Voltar</button>
+        </div>
+      </div>
+    )
+  }
+}
+
+export const corStatus = (s: StatusChamado) => ({ '--st': `var(--st-${s})` }) as CSSProperties

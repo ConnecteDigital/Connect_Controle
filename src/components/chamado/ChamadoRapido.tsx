@@ -209,7 +209,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
             <ul className="mt-1.5 flex flex-col gap-1">
               {recentes.slice(0, 4).map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <Link href={`/chamados/${c.id}`} target="_blank" className="font-mono text-[12px] underline underline-offset-2">{c.numero}</Link>
+                  <Link href={`/chamados?p=tudo&id=${c.id}`} target="_blank" className="num text-[12px] font-semibold underline underline-offset-2">{c.numero}</Link>
                   <span>{c.praca} · <b>{c.marca}</b></span>
                   <StatusPill status={c.status} />
                   <span className="text-soft">{haQuanto(c.created_at)}{c.atendente_nome ? ` · ${c.atendente_nome}` : ''}</span>

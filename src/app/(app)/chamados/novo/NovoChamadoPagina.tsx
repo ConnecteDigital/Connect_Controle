@@ -12,10 +12,10 @@ export function NovoChamadoPagina({ dados }: { dados: DadosChamadoRapido }) {
   return (
     <div className="mx-auto max-w-[760px]">
       <Cabecalho titulo="Novo chamado" sub={`${dados.pracaNome} · ${dados.marcaNome}`} voltar={<Link href="/chamados" className="hover:text-fg">← Chamados</Link>} />
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="overflow-hidden rounded-[26px] bg-surface shadow-sombra">
         <ChamadoRapido dados={dados} aoMudarSalvando={setSalvando}
-          aoSalvar={(c, status) => router.push(`/chamados/${c.id}${status === 'agendado' ? '?romaneio=1' : ''}`)} />
-        <div className="sticky bottom-0 border-t border-line bg-surface px-5 py-3"><BotaoSalvarChamado salvando={salvando} /></div>
+          aoSalvar={(c, status) => router.push(`/chamados?id=${c.id}${status === "agendado" ? "&romaneio=1" : ""}`)} />
+        <div className="sticky bottom-0 border-t border-line bg-surface px-6 py-3.5"><BotaoSalvarChamado salvando={salvando} /></div>
       </div>
     </div>
   )

@@ -34,7 +34,7 @@ export const getSessao = cache(async (): Promise<Sessao | null> => {
     email: (claims.email as string | undefined) ?? null,
     profile,
     empresa,
-    gestor: profile.papel === 'gestor' || profile.papel === 'admin',
+    gestor: profile.papel === 'master',
   }
 })
 

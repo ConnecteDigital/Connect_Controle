@@ -1,18 +1,21 @@
 'use client'
 
-import { createContext, useCallback, useContext, useMemo, useOptimistic, useState, useTransition } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { CalendarDays, ChevronsUpDown, LayoutGrid, ListChecks, LogOut, Plus, Search } from 'lucide-react'
+import { motion, AnimatePresence } from 'motion/react'
+import {
+  BarChart3, CalendarDays, Check, ChevronDown, FileText, Home, LayoutGrid, ListChecks, LogOut, MapPin, Moon, Plus, Receipt,
+  Search, Settings, Sun, Users, Wallet, Wrench, HandCoins, UserCog,
+} from 'lucide-react'
 import { trocarContexto } from '@/app/actions/chamados'
 import { sair } from '@/app/actions/auth'
 import { useToast, useAtalho } from '@/components/Toast'
-import { AlternarTema } from '@/components/AlternarTema'
 import { Gaveta } from '@/components/Gaveta'
-import { Kbd } from '@/components/ui'
 import { ChamadoRapido, BotaoSalvarChamado, type DadosChamadoRapido } from '@/components/chamado/ChamadoRapido'
 import { PaletaComandos } from './PaletaComandos'
-import type { Contexto, HorarioComercial } from '@/lib/types'
+import { modulosDe, podeOperar, PAPEL_LABEL, type Modulo } from '@/lib/permissoes'
+import type { Contexto, HorarioComercial, Papel } from '@/lib/types'
 
 export interface Linha {
   praca_id: string
@@ -28,21 +31,34 @@ interface AppCtx {
   abrirNovo: () => void
   abrirPaleta: () => void
   trocarLinha: (c: Contexto) => void
+  papel: Papel
 }
-const Ctx = createContext<AppCtx>({ abrirNovo: () => {}, abrirPaleta: () => {}, trocarLinha: () => {} })
+const Ctx = createContext<AppCtx>({ abrirNovo: () => {}, abrirPaleta: () => {}, trocarLinha: () => {}, papel: 'atendente' })
 export const useApp = () => useContext(Ctx)
 
-const NAV = [
-  { href: '/chamados', label: 'Chamados', icone: ListChecks, tecla: 'C' },
-  { href: '/agenda', label: 'Agenda', icone: CalendarDays, tecla: 'A' },
-  { href: '/painel', label: 'Painel', icone: LayoutGrid, tecla: 'P' },
-]
+export const MODULOS: Record<Modulo, { href: string; label: string; curto?: string; icone: typeof Home }> = {
+  inicio: { href: '/inicio', label: 'Início', icone: Home },
+  chamados: { href: '/chamados', label: 'Chamados', icone: ListChecks },
+  agenda: { href: '/agenda', label: 'Agenda', icone: CalendarDays },
+  orcamentos: { href: '/orcamentos', label: 'Orçamentos', icone: FileText },
+  os: { href: '/os', label: 'Ordens de serviço', curto: 'OS', icone: Wrench },
+  financeiro: { href: '/financeiro', label: 'Financeiro', icone: Wallet },
+  comissoes: { href: '/comissoes', label: 'Comissões', icone: HandCoins },
+  notas: { href: '/notas', label: 'Notas fiscais', icone: Receipt },
+  relatorios: { href: '/relatorios', label: 'Relatórios', icone: BarChart3 },
+  painel: { href: '/painel', label: 'Painel', icone: LayoutGrid },
+  clientes: { href: '/clientes', label: 'Clientes', icone: Users },
+  tecnicos: { href: '/tecnicos', label: 'Técnicos', icone: UserCog },
+  configuracoes: { href: '/configuracoes', label: 'Configurações', icone: Settings },
+}
+/** Até 7 módulos ficam na pílula; o resto vai para "Mais". */
+const NA_PILULA = 7
 
 export function AppShell({ children, linhas, contexto, usuario, cadastros, horario, novoAbertoInicial = false }: {
   children: React.ReactNode
   linhas: Linha[]
   contexto: Contexto
-  usuario: { nome: string; papel: string }
+  usuario: { nome: string; papel: Papel }
   cadastros: Pick<DadosChamadoRapido, 'problemas' | 'tecnicos' | 'motivosCancelamento'>
   horario: HorarioComercial
   novoAbertoInicial?: boolean
@@ -55,8 +71,13 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
   const [novoAberto, setNovoAberto] = useState(novoAbertoInicial)
   const [paletaAberta, setPaletaAberta] = useState(false)
   const [salvando, setSalvando] = useState(false)
+  const [maisCelular, setMaisCelular] = useState(false)
 
   const linha = linhas.find((l) => l.praca_id === ctx.praca_id && l.marca_id === ctx.marca_id) ?? linhas[0]
+  const opera = podeOperar(usuario.papel)
+  const modulos = modulosDe(usuario.papel)
+  const naPilula = modulos.slice(0, NA_PILULA)
+  const noMais = modulos.slice(NA_PILULA)
 
   const trocarLinha = useCallback((c: Contexto) => {
     start(async () => {
@@ -67,109 +88,105 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
     })
   }, [router, setCtxOtimista, toast])
 
-  const valor = useMemo<AppCtx>(() => ({
-    abrirNovo: () => setNovoAberto(true),
-    abrirPaleta: () => setPaletaAberta(true),
-    trocarLinha,
-  }), [trocarLinha])
+  const abrirNovo = useCallback(() => { if (opera) setNovoAberto(true) }, [opera])
+  const valor = useMemo<AppCtx>(() => ({ abrirNovo, abrirPaleta: () => setPaletaAberta(true), trocarLinha, papel: usuario.papel }), [abrirNovo, trocarLinha, usuario.papel])
 
   useAtalho('k', () => setPaletaAberta((v) => !v), { comMeta: true })
-  useAtalho('n', () => setNovoAberto(true))
+  useAtalho('n', abrirNovo)
   useAtalho('/', () => setPaletaAberta(true))
-
-  const dadosNovo: DadosChamadoRapido = {
-    contexto: ctx,
-    pracaNome: linha?.praca ?? '',
-    marcaNome: linha?.marca ?? '',
-    uf: linha?.uf ?? null,
-    horario,
-    ...cadastros,
-  }
 
   const ativo = (href: string) => pathname === href || pathname.startsWith(href + '/')
 
+  const dadosNovo: DadosChamadoRapido = {
+    contexto: ctx, pracaNome: linha?.praca ?? '', marcaNome: linha?.marca ?? '', uf: linha?.uf ?? null, horario, ...cadastros,
+  }
+
   return (
     <Ctx.Provider value={valor}>
-      <div className="min-h-dvh md:grid md:grid-cols-[248px_minmax(0,1fr)]">
-        {/* ------------------------------ sidebar (desktop) */}
-        <aside className="sticky top-0 hidden h-dvh flex-col gap-5 bg-ink px-3 py-4 text-ink-fg md:flex">
-          <Link href="/chamados" className="flex items-center gap-2 px-2 text-[14.5px] font-bold tracking-[-0.01em]">
-            <span className="size-[18px] rounded-[5px] bg-primary" /> Connect Controle
-          </Link>
+      <div className="min-h-dvh">
+        {/* ---------------------------------------------------------------- topo */}
+        <header className="sticky top-0 z-30 bg-bg/85 backdrop-blur-md">
+          <div className="mx-auto flex h-[66px] max-w-[1600px] items-center gap-3 px-3 sm:px-5 lg:px-[22px]">
+            <Link href={modulos.includes('inicio') ? '/inicio' : MODULOS[modulos[0]].href} className="flex shrink-0 items-center gap-2.5 font-display text-[16px] font-bold tracking-[-0.01em]">
+              <span className="grid size-[26px] place-items-center rounded-[9px] bg-[#141210] shadow-[inset_0_0_0_1px_rgba(255,255,255,.08)]"><span className="size-[9px] rounded-full bg-primary" /></span>
+              <span className="hidden xl:inline">Connect</span>
+            </Link>
 
-          <LinhaAtiva linha={linha} onClick={() => setPaletaAberta(true)} />
+            {/* pílula de navegação (desktop) */}
+            <nav className="mx-auto hidden items-center gap-0.5 rounded-full bg-surface p-1 shadow-sombra lg:flex" aria-label="Principal">
+              {naPilula.map((m) => {
+                const { href, label, curto } = MODULOS[m]
+                const on = ativo(href)
+                return (
+                  <Link key={m} href={href} className={`relative flex h-[34px] items-center rounded-full px-3.5 text-[13.5px] transition-colors ${on ? 'font-semibold text-on-ink' : 'text-soft hover:text-fg'}`}>
+                    {on && <motion.span layoutId="pilula-ativa" className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+                    <span className="relative">{curto && naPilula.length > 6 ? <><span className="2xl:hidden">{curto}</span><span className="hidden 2xl:inline">{label}</span></> : label}</span>
+                  </Link>
+                )
+              })}
+              {noMais.length > 0 && <MenuMais itens={noMais} ativo={ativo} />}
+            </nav>
 
-          <button type="button" onClick={() => setNovoAberto(true)} data-testid="novo-chamado"
-            className="flex h-10 items-center justify-between rounded-lg bg-primary px-3 text-[13.5px] font-semibold text-on-primary transition-colors hover:bg-primary-dark hover:text-white">
-            <span className="flex items-center gap-2"><Plus size={16} strokeWidth={2.4} /> Novo chamado</span>
-            <Kbd>N</Kbd>
-          </button>
-
-          <nav className="flex flex-1 flex-col gap-0.5">
-            {NAV.map(({ href, label, icone: Icone }) => (
-              <Link key={href} href={href} data-active={ativo(href) || undefined}
-                className="group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-ink-soft transition-colors hover:bg-ink-active hover:text-ink-fg data-[active]:bg-ink-active data-[active]:font-semibold data-[active]:text-ink-fg">
-                <Icone size={17} strokeWidth={1.9} className="group-data-[active]:text-primary" />
-                {label}
-              </Link>
-            ))}
-            <button type="button" onClick={() => setPaletaAberta(true)}
-              className="mt-1 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-ink-soft transition-colors hover:bg-ink-active hover:text-ink-fg">
-              <Search size={17} strokeWidth={1.9} /> Buscar
-              <span className="ml-auto"><Kbd>Ctrl K</Kbd></span>
-            </button>
-          </nav>
-
-          <div className="flex items-center gap-2 border-t border-[var(--sidebar-border)] px-1.5 pt-3">
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink-active text-[11px] font-bold text-ink-fg">
-              {usuario.nome.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()}
-            </span>
-            <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-[12.5px] font-semibold">{usuario.nome}</p>
-              <p className="text-[11px] capitalize text-ink-soft">{usuario.papel}</p>
+            <div className="ml-auto flex items-center gap-2 lg:ml-0">
+              <button type="button" onClick={() => setPaletaAberta(true)} title="Buscar (Ctrl K)" aria-label="Buscar"
+                className="hidden size-[38px] place-items-center rounded-full bg-surface text-soft shadow-sombra transition-colors hover:text-fg sm:grid">
+                <Search size={16} />
+              </button>
+              <SeletorPraca linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
+              <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
+              {opera && (
+                <button type="button" onClick={abrirNovo} data-testid="novo-chamado"
+                  className="hidden h-[38px] items-center gap-1.5 rounded-full bg-primary pl-3 pr-4 text-[13.5px] font-semibold text-on-primary shadow-[0_8px_18px_-8px_rgba(249,115,22,.7)] transition-[background,transform] hover:bg-primary-dark active:scale-[0.97] md:flex">
+                  <Plus size={16} strokeWidth={2.4} /> Novo
+                </button>
+              )}
+              <div className="max-sm:hidden"><MenuUsuario nome={usuario.nome} papel={usuario.papel} /></div>
             </div>
-            <AlternarTema className="grid size-7 place-items-center rounded-md text-ink-soft hover:bg-ink-active hover:text-ink-fg" />
-            <form action={sair}>
-              <button className="grid size-7 place-items-center rounded-md text-ink-soft hover:bg-ink-active hover:text-ink-fg" aria-label="Sair" title="Sair"><LogOut size={15} /></button>
-            </form>
           </div>
-        </aside>
-
-        {/* ------------------------------ topo (celular) */}
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-ink px-3 text-ink-fg md:hidden">
-          <span className="size-[18px] shrink-0 rounded-[5px] bg-primary" />
-          <LinhaAtiva linha={linha} onClick={() => setPaletaAberta(true)} compacta />
-          <AlternarTema className="ml-auto grid size-9 place-items-center rounded-lg text-ink-soft" />
         </header>
 
-        <main className="min-w-0 px-4 pb-28 pt-5 sm:px-6 md:px-8 md:pb-10 md:pt-7 xl:px-10">
-          <div className="mx-auto max-w-[1320px]">{children}</div>
-        </main>
+        <main className="mx-auto max-w-[1600px] px-3 pb-28 pt-1 sm:px-5 lg:px-[22px] lg:pb-8">{children}</main>
 
-        {/* ------------------------------ barra inferior (celular) */}
-        <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-end border-t border-line bg-surface/95 px-2 pt-1.5 backdrop-blur md:hidden">
-          {NAV.slice(0, 2).map(({ href, label, icone: Icone }) => (
-            <Link key={href} href={href} className={`flex flex-col items-center gap-0.5 py-1 text-[11px] ${ativo(href) ? 'font-semibold text-fg' : 'text-soft'}`}>
-              <Icone size={20} strokeWidth={ativo(href) ? 2.2 : 1.8} className={ativo(href) ? 'text-primary' : ''} />{label}
-            </Link>
-          ))}
-          <button type="button" onClick={() => setNovoAberto(true)} aria-label="Novo chamado"
-            className="mx-auto -mt-5 grid size-14 place-items-center rounded-2xl bg-primary text-on-primary shadow-float">
-            <Plus size={26} strokeWidth={2.4} />
+        {/* ---------------------------------------------------- barra flutuante (celular/tablet) */}
+        <nav className="pb-safe fixed inset-x-3 bottom-3 z-30 flex h-16 items-center justify-around rounded-[22px] bg-[#141210] text-white shadow-float lg:hidden" aria-label="Principal">
+          {modulos.slice(0, 2).map((m) => <ItemBarra key={m} m={m} on={ativo(MODULOS[m].href)} />)}
+          {opera ? (
+            <button type="button" onClick={abrirNovo} aria-label="Novo chamado" className="grid size-12 place-items-center rounded-2xl bg-primary text-[#141210] active:scale-95">
+              <Plus size={24} strokeWidth={2.4} />
+            </button>
+          ) : modulos[2] ? <ItemBarra m={modulos[2]} on={ativo(MODULOS[modulos[2]].href)} /> : null}
+          {modulos.slice(opera ? 2 : 3, opera ? 3 : 4).map((m) => <ItemBarra key={m} m={m} on={ativo(MODULOS[m].href)} />)}
+          <button type="button" onClick={() => setMaisCelular(true)} className="flex flex-col items-center gap-0.5 text-[10.5px] opacity-60">
+            <LayoutGrid size={20} strokeWidth={1.8} />Mais
           </button>
-          {NAV.slice(2).map(({ href, label, icone: Icone }) => (
-            <Link key={href} href={href} className={`flex flex-col items-center gap-0.5 py-1 text-[11px] ${ativo(href) ? 'font-semibold text-fg' : 'text-soft'}`}>
-              <Icone size={20} strokeWidth={ativo(href) ? 2.2 : 1.8} className={ativo(href) ? 'text-primary' : ''} />{label}
-            </Link>
-          ))}
-          <form action={sair} className="flex">
-            <button className="flex w-full flex-col items-center gap-0.5 py-1 text-[11px] text-soft"><LogOut size={20} strokeWidth={1.8} />Sair</button>
-          </form>
         </nav>
       </div>
 
+      {/* menu "Mais" do celular */}
+      <Gaveta aberta={maisCelular} aoFechar={() => setMaisCelular(false)} titulo="Menu" largura="max-w-[420px]">
+        <div className="grid grid-cols-3 gap-2 p-4">
+          {modulos.map((m) => {
+            const { href, label, icone: Icone } = MODULOS[m]
+            return (
+              <Link key={m} href={href} onClick={() => setMaisCelular(false)}
+                className={`flex flex-col items-center gap-1.5 rounded-2xl p-3 text-center text-[12px] ${ativo(href) ? 'bg-ink text-on-ink' : 'bg-chip text-fg'}`}>
+                <Icone size={20} strokeWidth={1.8} />{label}
+              </Link>
+            )
+          })}
+        </div>
+        <div className="flex gap-2 px-4 pb-4">
+          <button type="button" onClick={trocarTema} className="flex flex-1 items-center justify-center gap-2 rounded-full bg-chip py-3 text-[13px] text-soft">
+            <Moon size={15} className="dark:hidden" /><Sun size={15} className="hidden dark:block" /><span className="dark:hidden">Tema escuro</span><span className="hidden dark:inline">Tema claro</span>
+          </button>
+          <form action={sair} className="flex-1"><button className="flex w-full items-center justify-center gap-2 rounded-full bg-chip py-3 text-[13px] text-soft"><LogOut size={15} /> Sair</button></form>
+        </div>
+        <p className="px-4 pb-5 text-center text-[12px] text-faint">{usuario.nome} · {PAPEL_LABEL[usuario.papel]}</p>
+      </Gaveta>
+
       <PaletaComandos key={paletaAberta ? 'aberta' : 'fechada'} aberta={paletaAberta} aoFechar={() => setPaletaAberta(false)} linhas={linhas} atual={ctx}
-        aoTrocarLinha={trocarLinha} aoNovo={() => setNovoAberto(true)} />
+        aoTrocarLinha={trocarLinha} aoNovo={opera ? abrirNovo : null}
+        telas={modulos.map((m) => { const { href, label, icone: Icone } = MODULOS[m]; return { href, label, icone: <Icone size={16} /> } })} />
 
       <Gaveta aberta={novoAberto} aoFechar={() => setNovoAberto(false)} titulo="Novo chamado"
         sub={<span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: linha?.cor ?? undefined }} />{linha?.praca} · {linha?.marca}<span className="num text-faint">{linha?.telefone ? `· ${linha.telefone}` : ''}</span></span>}
@@ -177,10 +194,9 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
         <ChamadoRapido key={`${ctx.praca_id}-${ctx.marca_id}-${novoAberto}`} dados={dadosNovo} idForm="form-chamado-gaveta" aoMudarSalvando={setSalvando}
           aoSalvar={(c, status) => {
             setNovoAberto(false)
-            if (status === 'agendado') {
-              router.push(`/chamados/${c.id}?romaneio=1`)
-            } else {
-              toast(`${c.numero} criado`, { acao: { label: 'Abrir', fazer: () => router.push(`/chamados/${c.id}`) } })
+            if (status === 'agendado') router.push(`/chamados?id=${c.id}&romaneio=1`)
+            else {
+              toast(`${c.numero} criado`, { acao: { label: 'Abrir', fazer: () => router.push(`/chamados?id=${c.id}`) } })
               router.refresh()
             }
           }} />
@@ -189,23 +205,154 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
   )
 }
 
-/** Assinatura do app: a linha de atendimento em que a atendente está (praça · marca · telefone). */
-function LinhaAtiva({ linha, onClick, compacta }: { linha?: Linha; onClick: () => void; compacta?: boolean }) {
-  if (!linha) return null
+function ItemBarra({ m, on }: { m: Modulo; on: boolean }) {
+  const { href, label, curto, icone: Icone } = MODULOS[m]
   return (
-    <button type="button" onClick={onClick} data-testid="contexto" title="Trocar praça/site (Ctrl+K)"
-      className={`group flex min-w-0 items-center gap-2.5 rounded-xl text-left transition-colors ${compacta ? 'h-10 flex-1 px-2.5 hover:bg-ink-active' : 'border border-[var(--sidebar-border)] bg-ink-active/60 px-3 py-2.5 hover:border-white/15 hover:bg-ink-active'}`}>
-      <span className="relative grid size-8 shrink-0 place-items-center rounded-lg" style={{ background: `color-mix(in srgb, ${linha.cor ?? '#f97316'} 22%, transparent)` }}>
-        <span className="size-2.5 rounded-full" style={{ background: linha.cor ?? '#f97316', boxShadow: `0 0 0 3px color-mix(in srgb, ${linha.cor ?? '#f97316'} 30%, transparent)` }} />
-      </span>
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate text-[13.5px] font-semibold">{linha.praca}</span>
-        <span className="flex items-center gap-1.5 truncate text-[11.5px] text-ink-soft">
-          <span className="font-semibold" style={{ color: linha.cor ?? undefined }}>{linha.marca}</span>
-          <span className="num">{linha.telefone ?? 'sem telefone'}</span>
-        </span>
-      </span>
-      <ChevronsUpDown size={15} className="shrink-0 text-ink-soft group-hover:text-ink-fg" />
-    </button>
+    <Link href={href} className={`flex flex-col items-center gap-0.5 text-[10.5px] transition-opacity ${on ? 'opacity-100' : 'opacity-60'}`}>
+      <Icone size={20} strokeWidth={on ? 2.2 : 1.8} className={on ? 'text-primary' : ''} />{curto ?? label}
+    </Link>
+  )
+}
+
+/* ------------------------------------------------------------------ popover genérico */
+function usePopover() {
+  const [aberto, setAberto] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!aberto) return
+    const fora = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setAberto(false) }
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAberto(false)
+    document.addEventListener('mousedown', fora)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc) }
+  }, [aberto])
+  return { aberto, setAberto, ref }
+}
+
+function Popover({ aberto, children, alinhar = 'direita', largura = 'w-64' }: { aberto: boolean; children: React.ReactNode; alinhar?: 'direita' | 'esquerda'; largura?: string }) {
+  return (
+    <AnimatePresence>
+      {aberto && (
+        <motion.div initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }}
+          transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+          className={`absolute top-[calc(100%+8px)] z-40 ${alinhar === 'direita' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'} ${largura} overflow-hidden rounded-2xl bg-surface p-1.5 shadow-float`}>
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+const itemMenu = 'flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13.5px] transition-colors hover:bg-chip'
+
+function MenuMais({ itens, ativo }: { itens: Modulo[]; ativo: (href: string) => boolean }) {
+  const { aberto, setAberto, ref } = usePopover()
+  const algumAtivo = itens.some((m) => ativo(MODULOS[m].href))
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setAberto(!aberto)}
+        className={`relative flex h-[34px] items-center gap-1 rounded-full px-3.5 text-[13.5px] transition-colors ${algumAtivo ? 'font-semibold text-on-ink' : 'text-soft hover:text-fg'}`}>
+        {algumAtivo && <motion.span layoutId="pilula-ativa" className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+        <span className="relative">Mais</span><ChevronDown size={13} className="relative" />
+      </button>
+      <Popover aberto={aberto} largura="w-56">
+        {itens.map((m) => {
+          const { href, label, icone: Icone } = MODULOS[m]
+          return (
+            <Link key={m} href={href} onClick={() => setAberto(false)} className={`${itemMenu} ${ativo(href) ? 'font-semibold' : ''}`}>
+              <Icone size={16} className="text-soft" />{label}
+            </Link>
+          )
+        })}
+      </Popover>
+    </div>
+  )
+}
+
+/** Pílula 1: praça (base) em que a atendente está. */
+function SeletorPraca({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Contexto; aoTrocar: (c: Contexto) => void }) {
+  const { aberto, setAberto, ref } = usePopover()
+  const pracas = linhas.filter((l, i, a) => a.findIndex((x) => x.praca_id === l.praca_id) === i)
+  const atualP = pracas.find((p) => p.praca_id === atual.praca_id)
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setAberto(!aberto)} data-testid="seletor-praca" title="Trocar de praça"
+        className="flex h-[38px] items-center gap-2 rounded-full bg-surface pl-3 pr-2.5 text-[13px] font-semibold shadow-sombra transition-colors hover:bg-hover">
+        <MapPin size={14} className="text-primary" />
+        <span className="max-w-[120px] truncate sm:max-w-none">{atualP?.praca ?? 'Praça'}</span>
+        <ChevronDown size={14} className={`text-soft transition-transform ${aberto ? 'rotate-180' : ''}`} />
+      </button>
+      <Popover aberto={aberto} largura="w-60">
+        <p className="px-3 pb-1 pt-2 font-display text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Praça</p>
+        {pracas.map((p) => {
+          const on = p.praca_id === atual.praca_id
+          return (
+            <button key={p.praca_id} type="button" className={`${itemMenu} ${on ? 'font-semibold' : ''}`}
+              onClick={() => {
+                setAberto(false)
+                if (on) return
+                const mesmaMarca = linhas.find((l) => l.praca_id === p.praca_id && l.marca_id === atual.marca_id)
+                const primeira = linhas.find((l) => l.praca_id === p.praca_id)!
+                aoTrocar({ praca_id: p.praca_id, marca_id: (mesmaMarca ?? primeira).marca_id })
+              }}>
+              <span className="flex-1">{p.praca}</span>
+              <span className="text-[11.5px] text-faint">{p.uf}</span>
+              {on && <Check size={15} className="text-primary" />}
+            </button>
+          )
+        })}
+      </Popover>
+    </div>
+  )
+}
+
+/** Pílula 2: site (marca) da praça — alterna SOS / Rápido com a cor de cada uma. */
+function SeletorSite({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Contexto; aoTrocar: (c: Contexto) => void }) {
+  const sites = linhas.filter((l) => l.praca_id === atual.praca_id)
+  return (
+    <div className="flex h-[38px] items-center rounded-full bg-surface p-[3px] shadow-sombra" role="radiogroup" aria-label="Site" data-testid="seletor-site">
+      {sites.map((s) => {
+        const on = s.marca_id === atual.marca_id
+        return (
+          <button key={s.marca_id} type="button" role="radio" aria-checked={on} title={s.telefone ? `${s.marca} · ${s.telefone}` : s.marca}
+            onClick={() => !on && aoTrocar({ praca_id: s.praca_id, marca_id: s.marca_id })}
+            className={`relative flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] transition-colors ${on ? 'font-semibold' : 'text-soft hover:text-fg'}`}>
+            {on && <motion.span layoutId="site-ativo" className="absolute inset-0 rounded-full bg-chip" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+            <span className="relative size-2 rounded-full" style={{ background: s.cor ?? undefined, boxShadow: on ? `0 0 0 3px color-mix(in srgb, ${s.cor} 25%, transparent)` : undefined }} />
+            <span className={`relative ${on ? '' : 'max-[400px]:hidden'}`}>{s.marca}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function trocarTema() {
+  const novo = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+  document.documentElement.dataset.theme = novo
+  try { localStorage.setItem('cc-tema', novo) } catch {}
+}
+
+function MenuUsuario({ nome, papel }: { nome: string; papel: Papel }) {
+  const { aberto, setAberto, ref } = usePopover()
+  const iniciais = nome.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setAberto(!aberto)} aria-label="Menu da conta"
+        className="grid size-[38px] place-items-center rounded-full bg-[#141210] font-display text-[12px] font-semibold text-white ring-2 ring-transparent transition hover:ring-primary/40 dark:bg-[#2a282f]">
+        {iniciais}
+      </button>
+      <Popover aberto={aberto} largura="w-60">
+        <div className="px-3 pb-2 pt-2">
+          <p className="truncate text-[13.5px] font-semibold">{nome}</p>
+          <p className="text-[12px] text-faint">{PAPEL_LABEL[papel]}</p>
+        </div>
+        <button type="button" onClick={trocarTema} className={itemMenu}>
+          <Moon size={16} className="text-soft dark:hidden" /><Sun size={16} className="hidden text-soft dark:block" />
+          <span className="dark:hidden">Tema escuro</span><span className="hidden dark:inline">Tema claro</span>
+        </button>
+        <form action={sair}><button className={itemMenu}><LogOut size={16} className="text-soft" />Sair</button></form>
+      </Popover>
+    </div>
   )
 }

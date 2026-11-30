@@ -16,7 +16,7 @@ function Marca({ grande }: { grande?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
       <span className={`shrink-0 bg-primary ${grande ? 'size-7 rounded-[7px]' : 'size-6 rounded-[6px]'}`} aria-hidden />
-      <span className={`font-bold tracking-[-0.01em] text-ink-fg ${grande ? 'text-[16px]' : 'text-[15px]'}`}>Connect Controle</span>
+      <span className={`font-bold tracking-[-0.01em] text-white ${grande ? 'text-[16px]' : 'text-[15px]'}`}>Connect Controle</span>
     </div>
   )
 }
@@ -27,7 +27,7 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-dvh flex-col bg-bg lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       {/* ------------------------------------------------ marca (celular: faixa compacta) */}
-      <section className="bg-ink px-5 pb-7 pt-6 text-ink-fg lg:hidden">
+      <section className="bg-[#141210] px-5 pb-7 pt-6 text-white lg:hidden">
         <Marca />
         <p className="mt-3 max-w-sm text-[13px] leading-snug text-ink-soft">
           Chamados, romaneio, OS e painel por praça para a rede de desentupidoras.
@@ -35,7 +35,7 @@ export default function LoginPage() {
       </section>
 
       {/* ------------------------------------------------ marca (desktop: painel) */}
-      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-[var(--sidebar-border)] bg-ink px-12 py-10 text-ink-fg lg:flex xl:px-16">
+      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-white/10 bg-[#141210] px-12 py-10 text-white lg:flex xl:px-16">
         <Marca grande />
 
         <div className="max-w-[440px]">
@@ -49,7 +49,7 @@ export default function LoginPage() {
 
           <ol className="mt-9 grid gap-x-8 gap-y-5 sm:grid-cols-2">
             {ETAPAS.map((e) => (
-              <li key={e.n} className="border-t border-[var(--sidebar-border)] pt-3">
+              <li key={e.n} className="border-t border-white/10 pt-3">
                 <p className="flex items-baseline gap-2 text-[13px] font-semibold">
                   <span className="num font-mono text-[11px] font-medium text-primary">{e.n}</span>{e.t}
                 </p>
