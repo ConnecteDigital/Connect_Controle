@@ -215,6 +215,9 @@ FILIAL_PRACA = [
     (r'RECIFE', 'Recife'),
     (r'LONDRINA', 'Londrina'),
     (r'SALVADOR', 'Salvador'),
+    (r'CUIAB', 'Cuiabá'),
+    (r'PETR[OÓ]POLIS', 'Petrópolis'),
+    (r'JUIZ DE FORA', 'Juiz de Fora'),
     (r'VILA VELHA|VIT[OÓ]RIA|SERRA|CARIACICA', 'Vila Velha'),
 ]
 # só as bases que aparecem neste sistema; outros DDDs ficam na praça padrão
@@ -418,7 +421,7 @@ def main():
         if norm(p0) in ('tres', 'dois', 'tenico', 'tecnico', 'tecnicos', 'ajudante'):
             return None
         t = ' '.join([canonico.get(p0, p0)] + t.split()[1:])
-        t = re.sub(r'^Gerente\s+', '', t.replace('Raymundo', 'Raimundo').replace('Edmar', 'Edimar').replace('Maick', 'Mayck'))
+        t = re.sub(r'^Gerente\s+', '', t.replace('Raymundo', 'Raimundo').replace('Edmar', 'Edimar').replace('Maick', 'Mayck').replace('Epdo', 'Edpo'))
         t = {'Marllo': 'Marllos', 'Mallos': 'Marllos', 'Marlos': 'Marllos', 'Vagne': 'Vagner', 'Fabio': 'Fábio'}.get(t.split()[0], t.split()[0]) + (' ' + ' '.join(t.split()[1:]) if len(t.split()) > 1 else '') if t else t
         p = t.split()
         if a.tecnico_primeiro_nome:
