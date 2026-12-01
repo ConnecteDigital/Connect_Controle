@@ -114,8 +114,8 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
             <Link href={modulos.includes('inicio') ? '/inicio' : MODULOS[modulos[0]].href} className="flex shrink-0 items-center gap-2.5 font-display text-[16px] font-bold tracking-[-0.01em]">
               {/* eslint-disable-next-line @next/next/no-img-element -- logo da Connect (arquivo público, 256px) */}
               <img src="/logos/connect.png" alt="" width={30} height={30} className="size-[30px] shrink-0" />
-              <span className="hidden whitespace-nowrap min-[1360px]:inline">Connect <span className="font-semibold text-soft">Controle</span></span>
-              <span className="hidden flex-col text-[13px] leading-[1.05] xl:max-[1359px]:flex">Connect<span className="font-semibold text-soft">Controle</span></span>
+              <span className="hidden whitespace-nowrap min-[1440px]:inline">Connect <span className="font-semibold text-soft">Controle</span></span>
+              <span className="hidden flex-col text-[13px] leading-[1.05] xl:max-[1439px]:flex">Connect<span className="font-semibold text-soft">Controle</span></span>
             </Link>
 
             {/* pílula de navegação (desktop) */}
@@ -124,7 +124,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
                 const { href, label, curto } = MODULOS[m]
                 const on = ativo(href)
                 return (
-                  <Link key={m} href={href} title={label} className={`relative flex h-[34px] shrink-0 items-center rounded-full px-3.5 text-[13.5px] transition-colors lg:max-xl:px-2.5 ${on ? 'font-semibold text-on-ink' : 'text-soft hover:text-fg'}`}>
+                  <Link key={m} href={href} title={label} className={`relative flex h-[34px] shrink-0 items-center rounded-full px-3.5 text-[13.5px] transition-colors lg:max-xl:px-2 xl:max-[1439px]:px-3 ${on ? 'font-semibold text-on-ink' : 'text-soft hover:text-fg'}`}>
                     {on && <motion.span layoutId="pilula-ativa" className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
                     <span className="relative whitespace-nowrap">{curto ?? label}</span>
                   </Link>
@@ -141,21 +141,19 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
               {opera && <BotaoTarefas linhas={linhas} />}
               <SeletorPraca linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
               <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
+              {opera && !TELAS_COM_BOTAO_PROPRIO.some((t) => pathname.startsWith(t)) && (
+                <button type="button" onClick={abrirNovo} data-testid="novo-chamado" title="Novo chamado (N)" aria-label="Novo chamado"
+                  className="hidden h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-primary px-2.5 text-[13.5px] font-semibold text-on-primary shadow-[0_8px_18px_-8px_rgba(249,115,22,.7)] transition-[background,transform] hover:bg-primary-dark active:scale-[0.97] md:flex min-[1440px]:pl-3 min-[1440px]:pr-4">
+                  <Plus size={17} strokeWidth={2.4} /> <span className="hidden min-[1440px]:inline">Novo</span>
+                </button>
+              )}
               <div className="max-sm:hidden"><MenuUsuario nome={usuario.nome} papel={usuario.papel} /></div>
             </div>
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1600px] px-3 pb-28 pt-1 sm:px-5 lg:px-[22px] lg:pb-24">{children}</main>
+        <main className="mx-auto max-w-[1600px] px-3 pb-28 pt-1 sm:px-5 lg:px-[22px] lg:pb-8">{children}</main>
 
-        {/* ---------------------------------------------------- "Novo chamado" flutuante (computador) */}
-        {opera && !TELAS_COM_BOTAO_PROPRIO.some((t) => pathname.startsWith(t)) && (
-          <button type="button" onClick={abrirNovo} data-testid="novo-chamado" title="Novo chamado (N)"
-            className="fixed bottom-6 left-1/2 z-30 hidden h-[52px] -translate-x-1/2 items-center gap-2 rounded-full bg-primary pl-5 pr-4 text-[15px] font-semibold text-on-primary shadow-[0_14px_30px_-10px_rgba(249,115,22,.75),0_0_0_4px_var(--bg)] transition-[background,transform] hover:bg-primary-dark active:scale-[0.97] lg:flex">
-            <Plus size={19} strokeWidth={2.5} /> Novo chamado
-            <kbd className="ml-1 grid size-6 place-items-center rounded-md bg-white/20 font-sans text-[11.5px] font-semibold">N</kbd>
-          </button>
-        )}
 
         {/* ---------------------------------------------------- barra flutuante (celular/tablet) */}
         <nav className="pb-safe fixed inset-x-3 bottom-3 z-30 flex h-16 items-center justify-around rounded-[22px] bg-[#141210] text-white shadow-float lg:hidden" aria-label="Principal">
