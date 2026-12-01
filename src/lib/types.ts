@@ -62,6 +62,8 @@ export interface Praca {
   nome: string
   uf: string | null
   cidades: string[]
+  /** cobre várias cidades (ES): o chamado pede a cidade e a lista mostra/filtra por ela */
+  por_cidade?: boolean
   ordem: number
   ativo: boolean
 }

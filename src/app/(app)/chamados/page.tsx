@@ -32,6 +32,10 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
   // zonas (Rio): na praça mostrada — a do topo (atendente) ou a escolhida aqui (gestor)
   const zonas = zonasDaPraca(cad.regioes, rede ? pracaSel ?? null : contexto.praca_id)
   const zonaSel = zonas.some((z) => z.id === sp.zona) ? sp.zona! : null
+  // praça de várias cidades (ES): filtro e etiqueta por cidade
+  const pracaMostrada = rede ? pracaSel ?? null : contexto.praca_id
+  const porCidade = !!cad.pracas.find((x) => x.id === pracaMostrada)?.por_cidade
+  const cidadeSel = porCidade && sp.cidade?.trim() ? sp.cidade.trim().slice(0, 80) : null
 
   // período inteiro (para as contagens dos filtros); o status filtra só a lista
   const [todos, completo] = await Promise.all([
@@ -57,7 +61,7 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
     <ListaChamados todos={todos} per={escolhido.chave} de={intervalo?.inicio} ate={intervalo?.fim} periodoLabel={intervalo?.label ?? null} status={status} q={sp.q}
       pracaNome={rede ? (pracaSel ? cad.pracas.find((x) => x.id === pracaSel)?.nome : 'Todas as bases') : praca?.nome}
       marcaNome={rede ? (marcaSel ? cad.marcas.find((x) => x.id === marcaSel)?.nome : 'todas as marcas') : marca?.nome}
-      zonas={zonas} zonaSel={zonaSel}
+      zonas={zonas} zonaSel={zonaSel} porCidade={porCidade} cidadeSel={cidadeSel}
       rede={rede ? { pracaSel: pracaSel ?? null, marcaSel: marcaSel ?? null, bases: basesComCor(cad.pracas), marcas: cad.marcas.map((m) => ({ id: m.id, nome: m.nome_curto, cor: m.cor })) } : null} cad={cad} detalhe={detalhe} selecionado={detalhe ? id : null}
       destaqueRomaneio={sp.romaneio === '1'} abrirOs={sp.os === '1'} podeOperar={podeOperar(papel)} hoje={hojeSP()} />
   )

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { MessageCircle, Phone, Search, X } from 'lucide-react'
+import { MapPin, MessageCircle, Phone, Search, X } from 'lucide-react'
 import { diaIso } from '@/lib/domain/turno'
 import { dataBR } from '@/lib/domain/romaneio'
 import { SITUACOES_CHAMADO, motivoRecusa, situacaoDe, type SituacaoChamado } from '@/lib/domain/situacao'
@@ -55,9 +55,13 @@ export interface ListaProps {
   zonas?: ZonaCurta[]
   /** zona escolhida (?zona=) */
   zonaSel?: string | null
+  /** a base mostrada cobre várias cidades (ES): filtro por cidade */
+  porCidade?: boolean
+  /** cidade escolhida (?cidade=) */
+  cidadeSel?: string | null
 }
 
-export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede, zonas = [], zonaSel = null }: ListaProps) {
+export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede, zonas = [], zonaSel = null, porCidade = false, cidadeSel = null }: ListaProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [, start] = useTransition()
@@ -68,7 +72,20 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
   const [busca, setBusca] = useState(q ?? '')
 
   // zona (Rio) filtra tudo, inclusive as contagens; a situação filtra só a lista
-  const daZona = useMemo(() => (zonaSel ? todos.filter((c) => c.regiao_id === zonaSel) : todos), [todos, zonaSel])
+  const mesmaCidade = (a: string | null, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase()
+  const daZona = useMemo(() => {
+    if (zonaSel) return todos.filter((c) => c.regiao_id === zonaSel)
+    if (cidadeSel) return todos.filter((c) => mesmaCidade(c.cidade, cidadeSel))
+    return todos
+  }, [todos, zonaSel, cidadeSel])
+  // cidades que aparecem no período (as com mais chamados primeiro)
+  const cidades = useMemo(() => {
+    if (!porCidade) return []
+    const m = new Map<string, number>()
+    for (const c of todos) { const k = c.cidade?.trim(); if (k) m.set(k, (m.get(k) ?? 0) + 1) }
+    return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  }, [todos, porCidade])
+  const pracaPorCidade = (id: string) => cad.pracas.find((x) => x.id === id)?.por_cidade
   const chamados = useMemo(() => (status ? daZona.filter((c) => situacaoDe(c) === status) : daZona), [daZona, status])
   const conta = (s: SituacaoChamado) => daZona.filter((c) => situacaoDe(c) === s).length
   const corSit = (s: SituacaoChamado) => SITUACOES_CHAMADO.find((x) => x.v === s)?.cor
@@ -81,10 +98,10 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
 
   const url = useCallback((mudar: Record<string, string | null>) => {
     const p = new URLSearchParams()
-    for (const [k, v] of Object.entries({ p: per, de: per === 'custom' ? de ?? null : null, ate: per === 'custom' ? ate ?? null : null, s: status, q: q ?? null, praca: rede ? rede.pracaSel ?? 'todas' : null, marca: rede?.marcaSel ?? null, zona: zonaSel, id: sel, ...mudar })) if (v) p.set(k, v)
+    for (const [k, v] of Object.entries({ p: per, de: per === 'custom' ? de ?? null : null, ate: per === 'custom' ? ate ?? null : null, s: status, q: q ?? null, praca: rede ? rede.pracaSel ?? 'todas' : null, marca: rede?.marcaSel ?? null, zona: zonaSel, cidade: cidadeSel, id: sel, ...mudar })) if (v) p.set(k, v)
     const qs = p.toString()
     return qs ? `${pathname}?${qs}` : pathname
-  }, [per, de, ate, status, q, sel, pathname, rede, zonaSel])
+  }, [per, de, ate, status, q, sel, pathname, rede, zonaSel, cidadeSel])
 
   const selecionar = useCallback((id: string | null) => {
     setSel(id)
@@ -166,6 +183,18 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
             </Segmentado>
           </div>
         )}
+        {cidades.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="filtro-cidade">
+            <span className="mr-0.5 text-[12px] font-medium text-faint">Cidade</span>
+            <Link href={url({ cidade: null, id: null })} replace scroll={false} className={chipFiltro(!cidadeSel)}>Todas</Link>
+            {cidades.map(([nome, n]) => (
+              <Link key={nome} href={url({ cidade: cidadeSel && mesmaCidade(nome, cidadeSel) ? null : nome, id: null })} replace scroll={false}
+                className={chipFiltro(!!cidadeSel && mesmaCidade(nome, cidadeSel))}>
+                {nome} <em className="num not-italic opacity-60">{n}</em>
+              </Link>
+            ))}
+          </div>
+        )}
         {zonas.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5" data-testid="filtro-zona">
             <span className="mr-0.5 text-[12px] font-medium text-faint">Zona</span>
@@ -216,6 +245,11 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                         )}
                         {rede && rede.marcaSel === null && <span className="size-1.5 shrink-0 rounded-full" style={{ background: corMarca(c.marca_id) }} title={cad.marcas.find((m) => m.id === c.marca_id)?.nome_curto} />}
                         <span className="truncate">{c.nome_contato || 'Sem nome'}</span>
+                        {pracaPorCidade(c.praca_id) && c.cidade && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-chip px-1.5 py-px text-[10.5px] font-semibold text-soft" title={`Cidade: ${c.cidade}`}>
+                            <MapPin size={10} />{c.cidade}
+                          </span>
+                        )}
                         {z && (
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-chip px-1.5 py-px text-[10.5px] font-semibold text-soft" title={`Zona: ${z.nome}`}>
                             <span className="size-1.5 rounded-full" style={{ background: z.cor }} />{z.nome}

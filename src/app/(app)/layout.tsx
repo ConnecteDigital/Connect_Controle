@@ -28,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         motivosRecusa: cad.motivos.filter((m) => m.status !== 'terceirizado')
           .map((m) => ({ id: m.id, nome: m.nome, status: m.status as 'chamado' | 'orcamento' | 'no_local' | 'cancelado' })),
         regioes: cad.regioes.map((r) => ({ id: r.id, nome: r.nome, praca_id: r.praca_id })),
+        pracasPorCidade: cad.pracas.filter((p) => p.por_cidade).map((p) => ({ id: p.id, cidades: p.cidades ?? [] })),
       }}
     >
       {children}

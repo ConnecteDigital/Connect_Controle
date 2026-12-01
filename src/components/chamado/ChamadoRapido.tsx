@@ -27,6 +27,8 @@ export interface DadosChamadoRapido {
   motivosRecusa: { id: string; nome: string; status: 'chamado' | 'orcamento' | 'no_local' | 'cancelado' }[]
   /** zonas da praça (Rio: Sul, Norte, Oeste, Baixada) — vazio nas outras */
   regioes: { id: string; nome: string; praca_id: string }[]
+  /** praças que cobrem várias cidades (ES): o chamado pede a cidade */
+  pracasPorCidade: { id: string; cidades: string[] }[]
   horario: HorarioComercial
 }
 
@@ -115,6 +117,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const [cpf, setCpf] = useState('')
   const [regiaoId, setRegiaoId] = useState('')
   const zonas = dados.regioes.filter((r) => r.praca_id === dados.contexto.praca_id)
+  const cidadesPraca = dados.pracasPorCidade.find((p) => p.id === dados.contexto.praca_id)?.cidades ?? null
 
   const sujo = [telefone, nome, cep, logradouro, numero, complemento, bairro, cidade, referencia, problema, obs, cpf, motivoObs].some((v) => v.trim() !== '')
   useEffect(() => { aoMudarSujo?.(sujo) }, [sujo, aoMudarSujo])
@@ -174,6 +177,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     if (situacao === 'agendado' && !agData) return setErro('Informe a data do agendamento.')
     if (situacao === 'recusado' && !motivoId) return setErro('Escolha o motivo da recusa.')
     if (cpf.trim() && !documentoValido(cpf)) return setErro('CPF/CNPJ inválido — confira os números.')
+    if (cidadesPraca && !cidade.trim()) return setErro('Escolha a cidade do chamado.')
     const motivo = dados.motivosRecusa.find((m) => m.id === motivoId)
     // aprovado nasce como chamado e a OS abre em seguida (ao salvar a OS ele vira executado)
     const status: StatusChamado = situacao === 'agendado' ? 'agendado' : situacao === 'orcamento' ? 'orcamento' : situacao === 'recusado' ? (motivo?.status ?? 'cancelado') : 'chamado'
@@ -267,6 +271,19 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
             <input data-testid="cpf" value={cpf} onChange={(e) => setCpf(mascaraCpfCnpj(e.target.value))} inputMode="numeric"
               placeholder="CPF ou CNPJ" className={`${inputCls} num`} />
           </Campo>
+          {cidadesPraca && (
+            <div className="min-w-0">
+              <span className="text-[12px] font-medium text-soft">Cidade</span>
+              <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="cidade-rapida">
+                {cidadesPraca.slice(0, 6).map((c) => (
+                  <button key={c} type="button" onClick={() => setCidade(cidade === c ? '' : c)} className={chip(cidade === c)}>{c}</button>
+                ))}
+              </div>
+              <input data-testid="cidade" value={cidade} onChange={(e) => setCidade(e.target.value)} list={`${idForm}-cidades`}
+                placeholder="ou digite a cidade…" className={`${inputCls} mt-2`} />
+              <datalist id={`${idForm}-cidades`}>{cidadesPraca.map((c) => <option key={c} value={c} />)}</datalist>
+            </div>
+          )}
           {zonas.length > 0 && (
             <div className="min-w-0">
               <span className="text-[12px] font-medium text-soft">Zona</span>
