@@ -114,8 +114,8 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
             <Link href={modulos.includes('inicio') ? '/inicio' : MODULOS[modulos[0]].href} className="flex shrink-0 items-center gap-2.5 font-display text-[16px] font-bold tracking-[-0.01em]">
               {/* eslint-disable-next-line @next/next/no-img-element -- logo da Connect (arquivo público, 256px) */}
               <img src="/logos/connect.png" alt="" width={30} height={30} className="size-[30px] shrink-0" />
-              <span className="hidden whitespace-nowrap 2xl:inline">Connect <span className="font-semibold text-soft">Controle</span></span>
-              <span className="hidden flex-col text-[13px] leading-[1.05] min-[1360px]:flex 2xl:hidden">Connect<span className="font-semibold text-soft">Controle</span></span>
+              <span className="hidden whitespace-nowrap min-[1360px]:inline">Connect <span className="font-semibold text-soft">Controle</span></span>
+              <span className="hidden flex-col text-[13px] leading-[1.05] xl:max-[1359px]:flex">Connect<span className="font-semibold text-soft">Controle</span></span>
             </Link>
 
             {/* pílula de navegação (desktop) */}
@@ -124,9 +124,9 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
                 const { href, label, curto } = MODULOS[m]
                 const on = ativo(href)
                 return (
-                  <Link key={m} href={href} className={`relative flex h-[34px] items-center rounded-full px-3.5 text-[13.5px] transition-colors ${on ? 'font-semibold text-on-ink' : 'text-soft hover:text-fg'}`}>
+                  <Link key={m} href={href} title={label} className={`relative flex h-[34px] shrink-0 items-center rounded-full px-3.5 text-[13.5px] transition-colors lg:max-xl:px-2.5 ${on ? 'font-semibold text-on-ink' : 'text-soft hover:text-fg'}`}>
                     {on && <motion.span layoutId="pilula-ativa" className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
-                    <span className="relative">{curto && naPilula.length > 6 ? <><span className="2xl:hidden">{curto}</span><span className="hidden 2xl:inline">{label}</span></> : label}</span>
+                    <span className="relative whitespace-nowrap">{curto ?? label}</span>
                   </Link>
                 )
               })}
@@ -135,24 +135,27 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
 
             <div className="ml-auto flex items-center gap-2 lg:ml-0">
               <button type="button" onClick={() => setPaletaAberta(true)} title="Buscar (Ctrl K)" aria-label="Buscar"
-                className="hidden size-[38px] place-items-center rounded-full bg-surface text-soft shadow-sombra transition-colors hover:text-fg sm:grid min-[1280px]:max-2xl:hidden">
+                className="hidden size-[38px] place-items-center rounded-full bg-surface text-soft shadow-sombra transition-colors hover:text-fg sm:grid lg:max-xl:hidden">
                 <Search size={16} />
               </button>
               {opera && <BotaoTarefas linhas={linhas} />}
               <SeletorPraca linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
               <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
-              {opera && !TELAS_COM_BOTAO_PROPRIO.some((t) => pathname.startsWith(t)) && (
-                <button type="button" onClick={abrirNovo} data-testid="novo-chamado"
-                  className="hidden h-[38px] items-center gap-1.5 rounded-full bg-primary pl-3 pr-4 text-[13.5px] font-semibold text-on-primary shadow-[0_8px_18px_-8px_rgba(249,115,22,.7)] transition-[background,transform] hover:bg-primary-dark active:scale-[0.97] md:flex">
-                  <Plus size={16} strokeWidth={2.4} /> Novo
-                </button>
-              )}
               <div className="max-sm:hidden"><MenuUsuario nome={usuario.nome} papel={usuario.papel} /></div>
             </div>
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1600px] px-3 pb-28 pt-1 sm:px-5 lg:px-[22px] lg:pb-8">{children}</main>
+        <main className="mx-auto max-w-[1600px] px-3 pb-28 pt-1 sm:px-5 lg:px-[22px] lg:pb-24">{children}</main>
+
+        {/* ---------------------------------------------------- "Novo chamado" flutuante (computador) */}
+        {opera && !TELAS_COM_BOTAO_PROPRIO.some((t) => pathname.startsWith(t)) && (
+          <button type="button" onClick={abrirNovo} data-testid="novo-chamado" title="Novo chamado (N)"
+            className="fixed bottom-6 left-1/2 z-30 hidden h-[52px] -translate-x-1/2 items-center gap-2 rounded-full bg-primary pl-5 pr-4 text-[15px] font-semibold text-on-primary shadow-[0_14px_30px_-10px_rgba(249,115,22,.75),0_0_0_4px_var(--bg)] transition-[background,transform] hover:bg-primary-dark active:scale-[0.97] lg:flex">
+            <Plus size={19} strokeWidth={2.5} /> Novo chamado
+            <kbd className="ml-1 grid size-6 place-items-center rounded-md bg-white/20 font-sans text-[11.5px] font-semibold">N</kbd>
+          </button>
+        )}
 
         {/* ---------------------------------------------------- barra flutuante (celular/tablet) */}
         <nav className="pb-safe fixed inset-x-3 bottom-3 z-30 flex h-16 items-center justify-around rounded-[22px] bg-[#141210] text-white shadow-float lg:hidden" aria-label="Principal">
@@ -289,7 +292,7 @@ function SeletorPraca({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Con
       <button type="button" onClick={() => setAberto(!aberto)} data-testid="seletor-praca" title="Trocar de praça"
         className="flex h-[38px] items-center gap-2 rounded-full bg-surface pl-3 pr-2.5 text-[13px] font-semibold shadow-sombra transition-colors hover:bg-hover">
         <MapPin size={14} className="text-primary" />
-        <span className="max-w-[120px] truncate sm:max-w-none">{atualP?.praca ?? 'Praça'}</span>
+        <span className="max-w-[120px] truncate sm:max-w-none lg:max-xl:max-w-[84px]">{atualP?.praca ?? 'Praça'}</span>
         <ChevronDown size={14} className={`text-soft transition-transform ${aberto ? 'rotate-180' : ''}`} />
       </button>
       <Popover aberto={aberto} largura="w-60">
@@ -318,21 +321,32 @@ function SeletorPraca({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Con
 
 /** Pílula 2: site (marca) da praça — alterna SOS / Rápido com a cor de cada uma. */
 function SeletorSite({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Contexto; aoTrocar: (c: Contexto) => void }) {
+  const { aberto, setAberto, ref } = usePopover()
   const sites = linhas.filter((l) => l.praca_id === atual.praca_id)
+  const atualS = sites.find((s) => s.marca_id === atual.marca_id)
   return (
-    <div className="flex h-[38px] items-center rounded-full bg-surface p-[3px] shadow-sombra" role="radiogroup" aria-label="Site" data-testid="seletor-site">
-      {sites.map((s) => {
-        const on = s.marca_id === atual.marca_id
-        return (
-          <button key={s.marca_id} type="button" role="radio" aria-checked={on} title={s.telefone ? `${s.marca} · ${s.telefone}` : s.marca}
-            onClick={() => !on && aoTrocar({ praca_id: s.praca_id, marca_id: s.marca_id })}
-            className={`relative flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] transition-colors ${on ? 'font-semibold' : 'text-soft hover:text-fg'}`}>
-            {on && <motion.span layoutId="site-ativo" className="absolute inset-0 rounded-full bg-chip" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
-            <span className="relative size-2 rounded-full" style={{ background: s.cor ?? undefined, boxShadow: on ? `0 0 0 3px color-mix(in srgb, ${s.cor} 25%, transparent)` : undefined }} />
-            <span className={`relative ${on ? '' : 'max-[400px]:hidden'}`}>{s.marca}</span>
-          </button>
-        )
-      })}
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setAberto(!aberto)} data-testid="seletor-site" title={atualS?.telefone ? `${atualS.marca} · ${atualS.telefone}` : 'Trocar de site'}
+        className="flex h-[38px] items-center gap-2 rounded-full bg-surface pl-3 pr-2.5 text-[13px] font-semibold shadow-sombra transition-colors hover:bg-hover">
+        <span className="size-2 rounded-full" style={{ background: atualS?.cor ?? undefined, boxShadow: `0 0 0 3px color-mix(in srgb, ${atualS?.cor ?? 'transparent'} 25%, transparent)` }} />
+        <span>{atualS?.marca ?? 'Site'}</span>
+        <ChevronDown size={14} className={`text-soft transition-transform ${aberto ? 'rotate-180' : ''}`} />
+      </button>
+      <Popover aberto={aberto} largura="w-56">
+        <p className="px-3 pb-1 pt-2 font-display text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Site</p>
+        {sites.map((s) => {
+          const on = s.marca_id === atual.marca_id
+          return (
+            <button key={s.marca_id} type="button" className={`${itemMenu} ${on ? 'font-semibold' : ''}`}
+              onClick={() => { setAberto(false); if (!on) aoTrocar({ praca_id: s.praca_id, marca_id: s.marca_id }) }}>
+              <span className="size-2 rounded-full" style={{ background: s.cor ?? undefined }} />
+              <span className="flex-1">{s.marca}</span>
+              {s.telefone && <span className="num text-[11.5px] text-faint">{s.telefone}</span>}
+              {on && <Check size={15} className="text-primary" />}
+            </button>
+          )
+        })}
+      </Popover>
     </div>
   )
 }

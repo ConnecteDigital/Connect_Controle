@@ -93,9 +93,9 @@ export function BotaoTarefas({ linhas }: { linhas: Linha[] }) {
     <>
       <button type="button" onClick={() => { setAberto(true); void carregar() }} aria-label={`Agendados: ${pendentes.length} romaneios para enviar`}
         title="Romaneios para enviar no grupo do técnico" data-testid="botao-tarefas"
-        className={`relative flex h-[42px] shrink-0 items-center gap-2 rounded-full bg-surface px-2.5 min-[1360px]:pl-3 min-[1360px]:pr-3.5 text-[13px] font-semibold shadow-sombra transition-colors ${pendentes.length ? 'text-negative' : 'text-soft hover:text-fg'}`}>
+        className={`relative flex h-[42px] shrink-0 items-center gap-2 rounded-full bg-surface px-2.5 xl:pl-3 xl:pr-3.5 text-[13px] font-semibold shadow-sombra transition-colors ${pendentes.length ? 'text-negative' : 'text-soft hover:text-fg'}`}>
         <CalendarClock size={21} strokeWidth={pendentes.length ? 2.3 : 2} />
-        <span className="hidden min-[1360px]:inline">Agendados</span>
+        <span className="hidden xl:inline">Agendados</span>
         {pendentes.length > 0 && (
           <span className="num grid min-w-[22px] place-items-center rounded-full bg-negative px-1.5 text-[11.5px] font-bold leading-[22px] text-white">
             {pendentes.length > 99 ? '99+' : pendentes.length}
