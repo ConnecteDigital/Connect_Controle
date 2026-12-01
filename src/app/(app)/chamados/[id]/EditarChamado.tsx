@@ -19,7 +19,7 @@ const LABEL: Record<CampoEdit, string> = {
 }
 
 /** Edição rápida dos dados do chamado (qualquer atendente pode). */
-export function EditarChamado({ chamado }: { chamado: Chamado }) {
+export function EditarChamado({ chamado, tecnicos = [] }: { chamado: Chamado; tecnicos?: { id: string; nome: string }[] }) {
   const router = useRouter()
   const [aberto, setAberto] = useState(false)
   const [pendente, start] = useTransition()
@@ -28,6 +28,7 @@ export function EditarChamado({ chamado }: { chamado: Chamado }) {
     Object.fromEntries(CAMPOS.map((c) => [c, (chamado[c] as string | null) ?? ''])) as Record<CampoEdit, string>,
   )
   const set = (c: CampoEdit, valor: string) => setV((x) => ({ ...x, [c]: valor }))
+  const [tecnicoId, setTecnicoId] = useState(chamado.tecnico_id ?? '')
 
   async function aoCep(valor: string) {
     set('cep', mascaraCep(valor))
@@ -38,7 +39,8 @@ export function EditarChamado({ chamado }: { chamado: Chamado }) {
 
   function salvar() {
     start(async () => {
-      const campos = Object.fromEntries(CAMPOS.filter((c) => v[c] !== ((chamado[c] as string | null) ?? '')).map((c) => [c, v[c] || null]))
+      const campos: Record<string, string | null> = Object.fromEntries(CAMPOS.filter((c) => v[c] !== ((chamado[c] as string | null) ?? '')).map((c) => [c, v[c] || null]))
+      if (tecnicoId !== (chamado.tecnico_id ?? '')) campos.tecnico_id = tecnicoId || null
       if (!Object.keys(campos).length) return setAberto(false)
       const r = await editarChamado(chamado.id, campos)
       if (!r.ok) setErro(r.erro)
@@ -59,6 +61,12 @@ export function EditarChamado({ chamado }: { chamado: Chamado }) {
           </div>
         }>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-6 sm:grid-cols-3">
+          <Campo label="Técnico" className="sm:col-span-3" dica="Pode deixar a definir e escolher depois (ou na hora de fazer a OS).">
+            <select value={tecnicoId} onChange={(e) => setTecnicoId(e.target.value)} className={inputCls} data-testid="editar-tecnico">
+              <option value="">A definir</option>
+              {tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+            </select>
+          </Campo>
           {CAMPOS.map((c) => (
             <Campo key={c} label={LABEL[c]} className={c === 'observacoes' || c === 'logradouro' || c === 'referencia' || c === 'nome_contato' || c === 'problema' ? 'sm:col-span-3' : ''}>
               {c === 'observacoes'

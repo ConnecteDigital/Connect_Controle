@@ -14,7 +14,7 @@ import type { ChavePeriodo } from '@/lib/domain/periodo'
 import { FiltroPeriodo } from '@/components/FiltroPeriodo'
 import { useAtalho } from '@/components/Toast'
 import { Segmentado, StatusPill, Vazio, chipFiltro, segItem } from '@/components/ui'
-import { AreaPeek, FolhaLista, GrupoDia, IniciaisStatus, linhaLista } from '@/components/peek'
+import { AreaPeek, FolhaLista, GrupoDia, linhaLista } from '@/components/peek'
 import { PeekChamado, type DadosPeek } from './PeekChamado'
 import type { Cadastros } from '@/lib/db/cadastros'
 import type { Chamado } from '@/lib/types'
@@ -226,7 +226,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                 return (
                   <div key={c.id} data-id={c.id} role="option" aria-selected={on} tabIndex={0}
                     onClick={() => selecionar(on ? null : c.id)} onKeyDown={(e) => e.key === 'Enter' && selecionar(c.id)}
-                    className={`${linhaLista(on)} grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[48px_36px_minmax(0,1fr)_auto] ${aberto ? 'xl:grid-cols-[48px_36px_minmax(0,1.3fr)_minmax(0,1fr)_108px]' : 'lg:grid-cols-[48px_36px_minmax(0,1.3fr)_minmax(0,1.1fr)_120px_108px]'} lg:gap-x-3.5`}>
+                    className={`${linhaLista(on)} grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[48px_58px_minmax(0,1fr)_auto] ${aberto ? 'xl:grid-cols-[48px_58px_minmax(0,1.3fr)_minmax(0,1fr)_108px]' : 'lg:grid-cols-[48px_58px_minmax(0,1.3fr)_minmax(0,1.1fr)_120px_108px]'} lg:gap-x-3.5`}>
                     <span className="num text-[12.5px] text-soft">
                       {c.hora_contato.slice(0, 5)}
                       <span className="mt-0.5 flex items-center gap-1 text-faint" title={c.canal === 'whatsapp' ? 'WhatsApp' : 'Ligação'}>
@@ -234,7 +234,12 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                         {c.turno !== 'comercial' && <span className={`size-1.5 rounded-full ${c.turno === 'noite' ? 'bg-[var(--st-no_local)]' : 'bg-[var(--st-orcamento)]'}`} title={c.turno === 'noite' ? 'Noite' : 'Fim de semana'} />}
                       </span>
                     </span>
-                    <IniciaisStatus nome={c.nome_contato} cor={corSit(sit) ?? `var(--st-${c.status})`} className="max-sm:hidden" />
+                    {/* nº do chamado (o que vai no romaneio como "ficha"), na cor da situação */}
+                    <span className="num grid h-9 w-[58px] shrink-0 place-items-center rounded-xl text-[12px] font-bold tracking-[-0.01em] max-sm:hidden"
+                      style={{ color: corSit(sit) ?? `var(--st-${c.status})`, background: `color-mix(in srgb, ${corSit(sit) ?? `var(--st-${c.status})`} 12%, transparent)` }}
+                      title={`Chamado ${c.numero}`}>
+                      {c.numero.replace(/^CH-/, '')}
+                    </span>
                     <span className="min-w-0">
                       <b className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold">
                         {todasBases && baseDe(c.praca_id) && (

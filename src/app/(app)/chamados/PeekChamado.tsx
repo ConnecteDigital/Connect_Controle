@@ -95,7 +95,7 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
             {regiao ? ` · ${regiao.nome}` : ''} · por {c.atendente_nome ?? '—'}, {haQuanto(c.created_at)}
           </span>
         }
-        acoes={podeOperar ? <EditarChamado key={c.updated_at} chamado={c} /> : undefined}
+        acoes={podeOperar ? <EditarChamado key={c.updated_at} chamado={c} tecnicos={tecnicosPraca} /> : undefined}
         aoFechar={aoFechar}
       />
       <PeekCorpo>
@@ -329,6 +329,24 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
             <button type="button" onClick={copiarRomaneio} disabled={!romaneio} className={btn.secundario} data-testid="copiar-romaneio">
               <Copy size={15} /> {romaneio?.grupo ? 'Copiar e abrir grupo' : 'Copiar'}
             </button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5" data-testid="tecnico-rapido">
+            <span className="mr-0.5 text-[12px] font-medium text-soft">Técnico</span>
+            {[{ id: '', nome: 'A definir' }, ...tecnicos].map((t) => (
+              <button key={t.id || 'nenhum'} type="button" disabled={pendente}
+                onClick={() => {
+                  if ((c.tecnico_id ?? '') === t.id) return
+                  start(async () => {
+                    const r = await editarChamado(c.id, { tecnico_id: t.id || null })
+                    if (!r.ok) return setErro(r.erro)
+                    toast(t.id ? `Técnico: ${t.nome}` : 'Técnico a definir')
+                    router.refresh()
+                  })
+                }}
+                className={`h-7 rounded-full px-2.5 text-[12px] transition-colors ${(c.tecnico_id ?? '') === t.id ? 'bg-ink font-semibold text-on-ink' : 'bg-surface text-soft shadow-[0_0_0_1px_var(--border)] hover:text-fg'}`}>
+                {t.nome}
+              </button>
+            ))}
           </div>
           <p className="mt-2 text-[11.5px] text-faint">{enviado ? `Enviado ${new Date(enviado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : 'Ainda não enviado ao técnico'}</p>
         </Proximo>
