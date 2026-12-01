@@ -2,6 +2,9 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { exigeSessao } from '@/lib/sessao'
+import { carregarCadastros } from '@/lib/db/cadastros'
+import { romaneioDoChamado, type RomaneioPronto } from '@/lib/romaneio-chamado'
+import type { Chamado } from '@/lib/types'
 import { hojeSP } from '@/lib/domain/periodo'
 import { executa, type Resultado } from './resultado'
 
@@ -24,6 +27,8 @@ export interface Tarefa {
   agendado_hora: string | null
   atendente_nome: string | null
   romaneio_enviado_em: string | null
+  /** romaneio pronto (só nas pendentes): enviar/copiar direto da lista */
+  romaneio?: RomaneioPronto | null
 }
 
 export interface Tarefas {
@@ -36,12 +41,12 @@ const CAMPOS = 'id, numero, nome_contato, bairro, cidade, praca_id, marca_id, ag
 
 export async function listarTarefas(): Promise<Resultado<Tarefas>> {
   return executa(async () => {
-    await exigeSessao()
+    const sessao = await exigeSessao()
     const sb = await createClient()
     const hoje = hojeSP()
     const inicioHoje = new Date(`${hoje}T00:00:00-03:00`).toISOString()
     const [p, f] = await Promise.all([
-      sb.from('chamados').select(CAMPOS)
+      sb.from('chamados').select('*')
         .eq('status', 'agendado').is('excluido_em', null).is('romaneio_enviado_em', null)
         .gte('agendado_data', hoje)
         .order('agendado_data').order('agendado_hora', { nullsFirst: false }).limit(200),
@@ -51,6 +56,14 @@ export async function listarTarefas(): Promise<Resultado<Tarefas>> {
     ])
     if (p.error) throw new Error(p.error.message)
     if (f.error) throw new Error(f.error.message)
-    return { pendentes: (p.data ?? []) as Tarefa[], feitas: (f.data ?? []) as Tarefa[] }
+    const pendentesCompletos = (p.data ?? []) as Chamado[]
+    const cad = pendentesCompletos.length ? await carregarCadastros(sb) : null
+    const pendentes: Tarefa[] = pendentesCompletos.map((c) => ({
+      id: c.id, numero: c.numero, nome_contato: c.nome_contato, bairro: c.bairro, cidade: c.cidade,
+      praca_id: c.praca_id, marca_id: c.marca_id, agendado_data: c.agendado_data!, agendado_hora: c.agendado_hora,
+      atendente_nome: c.atendente_nome, romaneio_enviado_em: c.romaneio_enviado_em,
+      romaneio: cad ? romaneioDoChamado(c, cad, sessao.empresa, sessao.profile.nome) : null,
+    }))
+    return { pendentes, feitas: (f.data ?? []) as Tarefa[] }
   })
 }

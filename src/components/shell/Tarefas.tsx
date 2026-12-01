@@ -2,9 +2,11 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, ChevronRight, Circle, ClipboardCheck, Send } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Circle, ClipboardCheck, Copy, Send } from 'lucide-react'
 import { Gaveta } from '@/components/Gaveta'
 import { listarTarefas, type Tarefa, type Tarefas } from '@/app/actions/tarefas'
+import { registrarRomaneio } from '@/app/actions/chamados'
+import { useToast } from '@/components/Toast'
 import { basesComCor } from '@/lib/domain/bases'
 import { hojeSP, horaSP } from '@/lib/domain/periodo'
 import type { Linha } from './AppShell'
@@ -61,8 +63,29 @@ export function BotaoTarefas({ linhas }: { linhas: Linha[] }) {
     return () => { vivo = false; clearInterval(t); window.removeEventListener(EVENTO_TAREFAS, vai); window.removeEventListener('focus', vai) }
   }, [])
 
+  const toast = useToast()
   const pendentes = dados?.pendentes ?? []
-  const urgentes = pendentes.filter((t) => { const m = minutosAte(t, relogio.hoje, relogio.agora); return m !== null && m <= 30 }).length
+  // hora de enviar: 30 min antes da visita (ou já passou)
+  const atrasadas = pendentes.filter((t) => { const m = minutosAte(t, relogio.hoje, relogio.agora); return m !== null && m <= 30 })
+  const urgentes = atrasadas.length
+
+  // enviar ou copiar já conclui a tarefa (some das pendentes na hora)
+  function concluir(t: Tarefa) {
+    setDados((d) => d && ({ pendentes: d.pendentes.filter((x) => x.id !== t.id), feitas: [{ ...t, romaneio_enviado_em: new Date().toISOString() }, ...d.feitas] }))
+    void registrarRomaneio(t.id).then((r) => {
+      if (!r.ok) toast(r.erro, { tipo: 'erro' })
+      avisarTarefas()
+    })
+  }
+  async function copiar(t: Tarefa) {
+    if (!t.romaneio) return
+    try {
+      await navigator.clipboard.writeText(t.romaneio.texto)
+      concluir(t)
+      toast(t.romaneio.grupo ? 'Romaneio copiado — abrindo o grupo do técnico' : 'Romaneio copiado')
+      if (t.romaneio.grupo) window.open(t.romaneio.grupo, '_blank')
+    } catch { toast('Não deu para copiar', { tipo: 'erro' }) }
+  }
   const pracas = [...new Map(linhas.map((l) => [l.praca_id, { id: l.praca_id, nome: l.praca }])).values()]
   const bases = basesComCor(pracas)
   const base = (id: string) => bases.find((b) => b.id === id)
@@ -81,6 +104,30 @@ export function BotaoTarefas({ linhas }: { linhas: Linha[] }) {
         )}
       </button>
 
+      {urgentes > 0 && !aberto && (
+        <div role="alert" aria-live="assertive" data-testid="alerta-romaneio"
+          className="alerta-romaneio fixed right-3 top-[74px] z-[45] w-[min(360px,calc(100vw-24px))] rounded-[20px] p-3.5 text-white shadow-[0_18px_40px_-12px_rgba(220,38,38,.65)]">
+          <style>{`@keyframes alerta-pisca{0%,100%{background:#dc2626;box-shadow:0 0 0 0 rgba(220,38,38,.55)}50%{background:#991b1b;box-shadow:0 0 0 10px rgba(220,38,38,0)}}
+            .alerta-romaneio{animation:alerta-pisca 1s ease-in-out infinite}
+            @media (prefers-reduced-motion: reduce){.alerta-romaneio{animation-duration:2.4s}}`}</style>
+          <p className="flex items-center gap-2 font-display text-[14px] font-bold uppercase tracking-[0.02em]">
+            <AlertTriangle size={18} strokeWidth={2.6} /> Alerta · romaneio a enviar
+          </p>
+          <ul className="mt-1.5 space-y-0.5 text-[12.5px]">
+            {atrasadas.slice(0, 3).map((t) => (
+              <li key={t.id} className="truncate">
+                <b className="uppercase">{t.bairro || t.cidade || 'Sem bairro'}</b> · {quando(t, relogio.hoje)} · ficha {t.numero.replace(/^CH-0*/, '')} · {t.nome_contato || 'Sem nome'}
+              </li>
+            ))}
+            {atrasadas.length > 3 && <li className="opacity-90">e mais {atrasadas.length - 3}…</li>}
+          </ul>
+          <button type="button" onClick={() => { setAberto(true); void carregar() }}
+            className="mt-2.5 h-9 w-full rounded-full bg-white text-[13px] font-bold text-[#b91c1c] transition-transform active:scale-[0.98]">
+            Enviar agora
+          </button>
+        </div>
+      )}
+
       <Gaveta aberta={aberto} aoFechar={() => setAberto(false)} titulo="Tarefas" largura="max-w-[460px]"
         sub={pendentes.length ? `${pendentes.length} romaneio${pendentes.length > 1 ? 's' : ''} para enviar no grupo do técnico` : 'Nenhum romaneio pendente'}>
         <div className="px-4 py-3">
@@ -96,7 +143,8 @@ export function BotaoTarefas({ linhas }: { linhas: Linha[] }) {
               const b = base(t.praca_id)
               return (
                 <li key={t.id} className={`rounded-2xl p-3.5 shadow-[inset_0_0_0_1px_var(--border)] ${atrasada ? 'bg-[color-mix(in_srgb,var(--negative)_7%,transparent)] shadow-[inset_0_0_0_1.5px_var(--negative)]' : agora ? 'bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] shadow-[inset_0_0_0_1.5px_var(--warning)]' : 'bg-surface'}`}>
-                  <div className="flex items-start gap-2.5">
+                  <Link href={`/chamados?id=${t.id}&romaneio=1&praca=${t.praca_id}`} onClick={() => setAberto(false)} title="Abrir o chamado"
+                    className="-m-1.5 flex items-start gap-2.5 rounded-xl p-1.5 transition-colors hover:bg-chip">
                     <Circle size={18} className="mt-0.5 shrink-0 text-faint" />
                     <div className="min-w-0 flex-1">
                       <p className="text-[13.5px] font-semibold uppercase leading-snug">
@@ -113,11 +161,24 @@ export function BotaoTarefas({ linhas }: { linhas: Linha[] }) {
                         {t.atendente_nome && <span className="text-faint">· {t.atendente_nome}</span>}
                       </div>
                     </div>
-                  </div>
-                  <Link href={`/chamados?id=${t.id}&romaneio=1&praca=${t.praca_id}`} onClick={() => setAberto(false)}
-                    className="mt-2.5 flex h-9 items-center justify-center gap-1.5 rounded-full bg-primary text-[13px] font-semibold text-on-primary transition-colors hover:bg-primary-dark">
-                    <Send size={14} /> Abrir e enviar romaneio <ChevronRight size={14} />
                   </Link>
+                  {t.romaneio ? (
+                    <div className="mt-2.5 flex gap-2">
+                      <a href={t.romaneio.link} target="_blank" rel="noopener" onClick={() => concluir(t)} data-testid="tarefa-enviar"
+                        className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary text-[13px] font-semibold text-on-primary transition-colors hover:bg-primary-dark">
+                        <Send size={14} /> Enviar romaneio
+                      </a>
+                      <button type="button" onClick={() => void copiar(t)} data-testid="tarefa-copiar"
+                        className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-surface px-4 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--border-strong)] transition-colors hover:bg-chip">
+                        <Copy size={14} /> {t.romaneio.grupo ? 'Copiar e abrir grupo' : 'Copiar'}
+                      </button>
+                    </div>
+                  ) : (
+                    <Link href={`/chamados?id=${t.id}&romaneio=1&praca=${t.praca_id}`} onClick={() => setAberto(false)}
+                      className="mt-2.5 flex h-9 items-center justify-center gap-1.5 rounded-full bg-primary text-[13px] font-semibold text-on-primary">
+                      <Send size={14} /> Abrir e enviar romaneio
+                    </Link>
+                  )}
                 </li>
               )
             })}
