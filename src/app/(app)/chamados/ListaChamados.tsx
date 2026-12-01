@@ -60,6 +60,9 @@ function agrupar(chamados: Chamado[], porVisita: boolean, hoje: string): { dia: 
   }))
 }
 
+/** A organização por visita começou em 01/12/2026 (antes disso fica só no histórico). */
+const INICIO_AGENDA = '2026-12-01'
+
 export interface ListaProps {
   todos: Chamado[]
   per: ChavePeriodo
@@ -120,7 +123,10 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
   // "Agendado" = agenda: visitas de hoje em diante + agendados do período (sem repetir)
   const agenda = useMemo(() => {
     const m = new Map<string, Chamado>()
-    for (const c of [...agendadosProximos, ...todos.filter((x) => situacaoDe(x) === 'agendado')]) m.set(c.id, c)
+    for (const c of [...agendadosProximos, ...todos.filter((x) => situacaoDe(x) === 'agendado')]) {
+      // a agenda nova começa em 01/12: visitas de antes disso não entram
+      if ((c.agendado_data ?? '') >= INICIO_AGENDA) m.set(c.id, c)
+    }
     return doLocal([...m.values()])
   }, [agendadosProximos, todos, doLocal])
   // cidades que aparecem no período (as com mais chamados primeiro)
