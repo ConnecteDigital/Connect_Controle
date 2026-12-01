@@ -4,6 +4,7 @@ import { useState, useTransition, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import { Ban, CalendarClock, Check, Copy, FileText, MapPin, MessageCircle, Phone, RotateCcw, Send, Share2, Trash2 } from 'lucide-react'
 import { editarChamado, excluirChamado, mudarStatus, registrarRomaneio } from '@/app/actions/chamados'
+import { concluirRetorno } from '@/app/actions/retorno'
 import { STATUS_LABEL } from '@/lib/domain/status'
 import { foiRecusado, motivoRecusa } from '@/lib/domain/situacao'
 import { parseDinheiro, formataDinheiro } from '@/lib/domain/dinheiro'
@@ -57,6 +58,8 @@ export interface PeekProps {
   abrirOs?: boolean
   podeOperar: boolean
   aoFechar: () => void
+  /** abre o "Lançar retorno" já com este serviço */
+  aoLancarRetorno?: (id: string) => void
 }
 
 function quando(data: string, hora: string | null, hoje: string) {
@@ -66,7 +69,7 @@ function quando(data: string, hora: string | null, hoje: string) {
   return hora ? `${dia} às ${hora.slice(0, 5)}` : dia
 }
 
-export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs, podeOperar, aoFechar }: PeekProps) {
+export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs, podeOperar, aoFechar, aoLancarRetorno }: PeekProps) {
   // enquanto os detalhes não chegam, mostra o que a lista já tem
   const c = dados?.chamado.id === base.id ? dados.chamado : base
   const completo = dados?.chamado.id === base.id ? dados : null
@@ -92,6 +95,7 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
           <span className="num">
             {c.numero} · {praca?.nome} · <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full" style={{ background: marca?.cor ?? undefined }} />{marca?.nome_curto}</span>
             {regiao ? ` · ${regiao.nome}` : ''} · por {c.atendente_nome ?? '—'}, {haQuanto(c.created_at)}
+            {c.retorno && <> · <b className="font-semibold text-[var(--st-no_local)]">Retorno</b>{c.retorno_de && <> de <a href={`/chamados?id=${c.retorno_de}&praca=${c.praca_id}`} className="font-semibold text-primary-ink hover:underline">serviço original</a></>}</>}
           </span>
         }
         acoes={podeOperar ? <EditarChamado key={c.updated_at} chamado={c} tecnicos={tecnicosPraca} /> : undefined}
@@ -141,7 +145,7 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
           <Funil key={`${c.id}-${c.status}-${c.updated_at}`} c={c} tecnicos={tecnicosPraca} hoje={hoje}
             motivos={cad.motivos.map((m) => ({ id: m.id, nome: m.nome, status: m.status }))}
             romaneio={completo?.romaneio ?? null} destaque={!!destaqueRomaneio} podeExcluir={!!completo?.podeExcluir} aoExcluir={aoFechar}
-            temOs={!!completo?.os} aoAprovar={() => setOsAberta(true)} />
+            temOs={!!completo?.os} aoAprovar={() => setOsAberta(true)} aoLancarRetorno={aoLancarRetorno} />
         ) : c.agendado_data ? (
           <Proximo titulo={`Agendado · ${quando(c.agendado_data, c.agendado_hora, hoje)}`}><p className="mt-1 text-[13px]">{tecnicosPraca.find((t) => t.id === c.tecnico_id)?.nome ?? 'Técnico a definir'}</p></Proximo>
         ) : null}
@@ -218,7 +222,7 @@ function textoHist(h: HistoricoChamado) {
  * "Próximo passo" + ações do funil. Um botão laranja só por etapa:
  * chamado/orçamento → agendar; agendado → enviar romaneio; no local → OS.
  */
-function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, aoExcluir, temOs, aoAprovar }: {
+function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, aoExcluir, temOs, aoAprovar, aoLancarRetorno }: {
   c: Chamado
   tecnicos: { id: string; nome: string }[]
   motivos: { id: string; nome: string; status: string }[]
@@ -229,6 +233,7 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
   aoExcluir: () => void
   temOs: boolean
   aoAprovar: () => void
+  aoLancarRetorno?: (id: string) => void
 }) {
   const router = useRouter()
   const toast = useToast()
@@ -369,8 +374,29 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
         </div>
       )}
 
+      {/* retorno: só o retorno (sem cobrança) ou teve serviço a mais (OS nova) */}
+      {c.retorno && decide && alvo !== 'recusado' && alvo !== 'agendado' && (
+        <div className="mx-3.5 mt-3 grid grid-cols-2 gap-2">
+          <button type="button" disabled={pendente} data-testid="retorno-feito"
+            onClick={() => start(async () => {
+              const r = await concluirRetorno(c.id)
+              if (!r.ok) return setErro(r.erro)
+              toast(`${c.numero} · retorno feito`)
+              router.refresh()
+            })}
+            className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-positive text-[13.5px] font-semibold text-white shadow-[0_8px_18px_-10px_var(--positive)] transition active:scale-[0.98]">
+            <Check size={17} strokeWidth={2.6} /> Retorno feito
+          </button>
+          <button type="button" onClick={aoAprovar} data-testid="retorno-com-servico"
+            className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-surface text-[13.5px] font-semibold shadow-[inset_0_0_0_1.5px_var(--border-strong)] transition active:scale-[0.98]">
+            <FileText size={16} /> Teve serviço a mais
+          </button>
+          <p className="col-span-2 text-center text-[11.5px] text-faint">Retorno feito = sem cobrança. Serviço a mais abre uma OS nova normal.</p>
+        </div>
+      )}
+
       {/* decisão: aprovado (vai para a OS) ou recusado (motivo) */}
-      {decide && alvo !== 'recusado' && alvo !== 'agendado' && (
+      {!c.retorno && decide && alvo !== 'recusado' && alvo !== 'agendado' && (
         <div className="mx-3.5 mt-3 grid grid-cols-2 gap-2">
           <button type="button" onClick={aoAprovar} data-testid="acao-aprovado"
             className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-positive text-[14px] font-semibold text-white shadow-[0_8px_18px_-10px_var(--positive)] transition active:scale-[0.98]">
@@ -419,6 +445,9 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
           <a href={`/orcamentos?novo=1&chamado=${c.id}`} className={acaoBaixa}><FileText size={15} /> Gerar orçamento</a>
         )}
         {c.status === 'agendado' && <button type="button" className={acaoBaixa} onClick={() => setAlvo('agendado')}><CalendarClock size={15} /> Reagendar</button>}
+        {(c.status === 'executado' || temOs) && aoLancarRetorno && (
+          <button type="button" className={acaoBaixa} onClick={() => aoLancarRetorno(c.retorno_de ?? c.id)} data-testid="acao-lancar-retorno"><RotateCcw size={15} /> Lançar retorno</button>
+        )}
         {c.status === 'chamado' && !recusado && <button type="button" className={acaoBaixa} onClick={() => setAlvo('terceirizado')}><Share2 size={15} /> Terceirizar</button>}
         {!encerrado && c.status !== 'executado' && (
           <button type="button" className={`${acaoBaixa} hover:!text-negative`} onClick={() => setAlvo('cancelado')} data-testid="acao-cancelado"><Ban size={15} /> Cancelar</button>

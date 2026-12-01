@@ -126,7 +126,7 @@ export type EdicaoChamado = Partial<Pick<Chamado,
   | 'regiao_id' | 'regiao_manual' | 'problema' | 'status' | 'motivo_id' | 'motivo_obs' | 'agendado_data'
   | 'agendado_hora' | 'tecnico_id' | 'valor_orcamento' | 'parceiro' | 'valor_terceirizado' | 'percentual_terceirizado'
   | 'observacoes' | 'pos_venda'
-  | 'cliente_id' | 'praca_id' | 'marca_id' | 'marca_a_confirmar'>>
+  | 'cliente_id' | 'praca_id' | 'marca_id' | 'marca_a_confirmar' | 'retorno' | 'retorno_de'>>
 
 export async function atualizarChamado(sb: SupabaseClient, id: string, campos: EdicaoChamado): Promise<Chamado> {
   const { data, error } = await sb.from('chamados').update(campos).eq('id', id).select('*').single()

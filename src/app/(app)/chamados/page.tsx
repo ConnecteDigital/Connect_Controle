@@ -62,6 +62,7 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
       pracaNome={rede ? (pracaSel ? cad.pracas.find((x) => x.id === pracaSel)?.nome : 'Todas as bases') : praca?.nome}
       marcaNome={rede ? (marcaSel ? cad.marcas.find((x) => x.id === marcaSel)?.nome : 'todas as marcas') : marca?.nome}
       zonas={zonas} zonaSel={zonaSel} porCidade={porCidade} cidadeSel={cidadeSel}
+      contexto={contexto} retornoInicial={sp.retorno && /^[0-9a-f-]{36}$/i.test(sp.retorno) ? sp.retorno : null}
       rede={rede ? { pracaSel: pracaSel ?? null, marcaSel: marcaSel ?? null, bases: basesComCor(cad.pracas), marcas: cad.marcas.map((m) => ({ id: m.id, nome: m.nome_curto, cor: m.cor })) } : null} cad={cad} detalhe={detalhe} selecionado={detalhe ? id : null}
       destaqueRomaneio={sp.romaneio === '1'} abrirOs={sp.os === '1'} podeOperar={podeOperar(papel)} hoje={hojeSP()} />
   )

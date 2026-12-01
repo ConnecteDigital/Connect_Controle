@@ -146,6 +146,7 @@ export async function chamadosDoPeriodo(sb: SupabaseClient, f: FiltroRelatorio):
       .from('chamados')
       .select('id,praca_id,marca_id,status,canal,turno,problema,agendado_data,parceiro,valor_terceirizado,receita_terceirizado,motivo:motivos(nome),os:ordens_servico(total)')
       .is('excluido_em', null)
+      .eq('retorno', false)
       .gte('data_contato', f.inicio)
       .lte('data_contato', f.fim)
     if (f.praca_id) q = q.eq('praca_id', f.praca_id)

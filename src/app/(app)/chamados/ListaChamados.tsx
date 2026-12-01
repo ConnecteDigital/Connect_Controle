@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { Check, MapPin, MessageCircle, Phone, Search, Send, X } from 'lucide-react'
+import { Check, MapPin, MessageCircle, Phone, RotateCcw, Search, Send, X } from 'lucide-react'
 import { diaIso } from '@/lib/domain/turno'
 import { dataBR } from '@/lib/domain/romaneio'
 import { SITUACOES_CHAMADO, foiRecusado, motivoRecusa, situacaoDe, type SituacaoChamado } from '@/lib/domain/situacao'
@@ -17,7 +17,8 @@ import { Segmentado, StatusPill, Vazio, chipFiltro, segItem } from '@/components
 import { AreaPeek, FolhaLista, GrupoDia, linhaLista } from '@/components/peek'
 import { PeekChamado, type DadosPeek } from './PeekChamado'
 import type { Cadastros } from '@/lib/db/cadastros'
-import type { Chamado } from '@/lib/types'
+import type { Chamado, Contexto } from '@/lib/types'
+import { LancarRetorno } from '@/components/chamado/LancarRetorno'
 import { alternarRomaneio } from '@/app/actions/chamados'
 
 const DIA = ['', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
@@ -60,9 +61,13 @@ export interface ListaProps {
   porCidade?: boolean
   /** cidade escolhida (?cidade=) */
   cidadeSel?: string | null
+  /** praça × marca do topo (retorno de cliente que não está no sistema) */
+  contexto?: Contexto | null
+  /** ?retorno=<id>: abre o "Lançar retorno" com esse serviço */
+  retornoInicial?: string | null
 }
 
-export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede, zonas = [], zonaSel = null, porCidade = false, cidadeSel = null }: ListaProps) {
+export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede, zonas = [], zonaSel = null, porCidade = false, cidadeSel = null, contexto = null, retornoInicial = null }: ListaProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [, start] = useTransition()
@@ -71,6 +76,8 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
   const [selServidor, setSelServidor] = useState(selecionado)
   if (selServidor !== selecionado) { setSelServidor(selecionado); setSel(selecionado) }
   const [busca, setBusca] = useState(q ?? '')
+  const [retornoAberto, setRetornoAberto] = useState(!!retornoInicial)
+  const [retornoDe, setRetornoDe] = useState<string | null>(retornoInicial ?? null)
 
   // zona (Rio) filtra tudo, inclusive as contagens; a situação filtra só a lista
   const mesmaCidade = (a: string | null, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase()
@@ -157,6 +164,12 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
       sub={<>{pracaNome} · {marcaNome} <span className="text-faint">· <span className="num">{todos.length}</span> {periodoLabel ? periodoLabel.toLowerCase() : 'no total'}</span></>}
       direita={
         <>
+          {podeOperar && contexto && (
+            <button type="button" onClick={() => { setRetornoDe(null); setRetornoAberto(true) }} data-testid="lancar-retorno"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3.5 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--border-strong)] transition-colors hover:bg-chip">
+              <RotateCcw size={14} /> Lançar retorno
+            </button>
+          )}
           <label className="relative block">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
             <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, telefone, nº, bairro"
@@ -261,6 +274,11 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                         )}
                         {rede && rede.marcaSel === null && <span className="size-1.5 shrink-0 rounded-full" style={{ background: corMarca(c.marca_id) }} title={cad.marcas.find((m) => m.id === c.marca_id)?.nome_curto} />}
                         <span className="truncate">{c.nome_contato || 'Sem nome'}</span>
+                        {c.retorno && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--st-no_local)_14%,transparent)] px-1.5 py-px text-[10.5px] font-bold text-[var(--st-no_local)]">
+                            <RotateCcw size={10} strokeWidth={2.6} />Retorno
+                          </span>
+                        )}
                         {pracaPorCidade(c.praca_id) && c.cidade && (
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-chip px-1.5 py-px text-[10.5px] font-semibold text-soft" title={`Cidade: ${c.cidade}`}>
                             <MapPin size={10} />{c.cidade}
@@ -301,7 +319,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                           <span className="max-w-[120px] truncate text-[11px] text-soft" title={c.motivo_obs ?? undefined}>{motivoRecusa(c, cad.motivos)}</span>
                         </>
                       ) : sit === 'aprovado' ? (
-                        <span className="pill" style={{ '--st': 'var(--st-executado)' } as CSSProperties}>Executado</span>
+                        <span className="pill" style={{ '--st': 'var(--st-executado)' } as CSSProperties}>{c.retorno ? 'Retorno feito' : 'Executado'}</span>
                       ) : <StatusPill status={c.status} />}
                     </span>
                     </span>
@@ -317,12 +335,19 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
   )
 
   return (
+    <>
+    {contexto && retornoAberto && (
+      <LancarRetorno aberto={retornoAberto} aoFechar={() => setRetornoAberto(false)} contexto={contexto} origemId={retornoDe}
+        cad={{ pracas: cad.pracas, marcas: cad.marcas, tecnicos: cad.tecnicos }} />
+    )}
     <AreaPeek lista={folha} aberto={aberto} aoFechar={() => selecionar(null)}
       peek={base ? (
         <PeekChamado key={base.id} base={base} dados={detalhe} cad={cad} hoje={hoje} podeOperar={podeOperar}
           destaqueRomaneio={destaqueRomaneio && detalhe?.chamado.id === base.id}
-          abrirOs={abrirOs && detalhe?.chamado.id === base.id} aoFechar={() => selecionar(null)} />
+          abrirOs={abrirOs && detalhe?.chamado.id === base.id} aoFechar={() => selecionar(null)}
+          aoLancarRetorno={podeOperar ? (id) => { setRetornoDe(id); setRetornoAberto(true) } : undefined} />
       ) : null} />
+    </>
   )
 }
 
