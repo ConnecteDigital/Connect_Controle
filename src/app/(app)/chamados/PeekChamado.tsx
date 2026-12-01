@@ -13,6 +13,7 @@ import { diaIso, TURNO_LABEL } from '@/lib/domain/turno'
 import { haQuanto } from '@/lib/domain/formato'
 import { horaSP } from '@/lib/domain/periodo'
 import { useToast } from '@/components/Toast'
+import { avisarTarefas } from '@/components/shell/Tarefas'
 import { Campo, StatusPill, btn, inputCls } from '@/components/ui'
 import {
   Bolha, Etapas, Info, InfoGrade, LinhaTempo, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
@@ -294,7 +295,7 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
 
   function marcarEnviado() {
     setEnviado(new Date().toISOString())
-    void registrarRomaneio(c.id)
+    void registrarRomaneio(c.id).then(() => avisarTarefas())
   }
   async function copiarRomaneio() {
     if (!romaneio) return
