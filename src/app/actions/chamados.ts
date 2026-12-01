@@ -102,6 +102,18 @@ export async function excluirChamado(id: string): Promise<Resultado> {
   })
 }
 
+/** Check do romaneio na lista: marca ou desmarca "enviado no grupo". */
+export async function alternarRomaneio(id: string, enviado: boolean): Promise<Resultado> {
+  return executa(async () => {
+    await exigeSessao()
+    const sb = await createClient()
+    if (enviado) await db.marcarRomaneioEnviado(sb, id)
+    else await db.desmarcarRomaneio(sb, id)
+    revalidatePath(CAMINHO)
+    return undefined
+  })
+}
+
 /** Registra que o romaneio foi enviado (o texto já vem montado na tela). */
 export async function registrarRomaneio(id: string): Promise<Resultado> {
   return executa(async () => {

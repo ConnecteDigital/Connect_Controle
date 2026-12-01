@@ -3,10 +3,10 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { MapPin, MessageCircle, Phone, Search, X } from 'lucide-react'
+import { Check, MapPin, MessageCircle, Phone, Search, Send, X } from 'lucide-react'
 import { diaIso } from '@/lib/domain/turno'
 import { dataBR } from '@/lib/domain/romaneio'
-import { SITUACOES_CHAMADO, motivoRecusa, situacaoDe, type SituacaoChamado } from '@/lib/domain/situacao'
+import { SITUACOES_CHAMADO, foiRecusado, motivoRecusa, situacaoDe, type SituacaoChamado } from '@/lib/domain/situacao'
 import { formataTelefone } from '@/lib/domain/telefone'
 import { zonaDe, type ZonaCurta } from '@/lib/domain/zonas'
 import type { BaseCurta } from '@/lib/domain/bases'
@@ -18,6 +18,7 @@ import { AreaPeek, FolhaLista, GrupoDia, linhaLista } from '@/components/peek'
 import { PeekChamado, type DadosPeek } from './PeekChamado'
 import type { Cadastros } from '@/lib/db/cadastros'
 import type { Chamado } from '@/lib/types'
+import { alternarRomaneio } from '@/app/actions/chamados'
 
 const DIA = ['', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 
@@ -90,6 +91,16 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
   const conta = (s: SituacaoChamado) => daZona.filter((c) => situacaoDe(c) === s).length
   const corSit = (s: SituacaoChamado) => SITUACOES_CHAMADO.find((x) => x.v === s)?.cor
   const zona = (id: string | null) => zonaDe(cad.regioes, id)
+  // check do romaneio (só agendados): troca na hora e grava em segundo plano
+  const [romaneios, setRomaneios] = useState<Record<string, boolean>>({})
+  const romaneioEnviado = (c: Chamado) => romaneios[c.id] ?? !!c.romaneio_enviado_em
+  const trocarRomaneio = (id: string, enviado: boolean) => {
+    setRomaneios((r) => ({ ...r, [id]: enviado }))
+    void alternarRomaneio(id, enviado).then((r) => {
+      if (!r.ok) setRomaneios((x) => ({ ...x, [id]: !enviado }))
+      else start(() => router.refresh())
+    })
+  }
   // "Todas as bases": etiqueta colorida da base antes do nome
   const todasBases = !!rede && rede.pracaSel === null
   const baseDe = (id: string) => rede?.bases.find((b) => b.id === id)
@@ -279,8 +290,12 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                         </>
                       ) : <span className="text-faint">sem agenda</span>}
                     </span>
-                    <span className="flex flex-col items-end gap-0.5 justify-self-end">
-                      {sit === 'recusado' ? (
+                    <span className="flex items-center gap-2 justify-self-end">
+                    {c.status === 'agendado' && (
+                      <BotaoRomaneio enviado={romaneioEnviado(c)} aoTrocar={(v) => trocarRomaneio(c.id, v)} />
+                    )}
+                    <span className="flex flex-col items-end gap-0.5">
+                      {foiRecusado(c) ? (
                         <>
                           <span className="pill" style={{ '--st': 'var(--st-cancelado)' } as CSSProperties}>Recusado</span>
                           <span className="max-w-[120px] truncate text-[11px] text-soft" title={c.motivo_obs ?? undefined}>{motivoRecusa(c, cad.motivos)}</span>
@@ -288,6 +303,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                       ) : sit === 'aprovado' ? (
                         <span className="pill" style={{ '--st': 'var(--st-executado)' } as CSSProperties}>Executado</span>
                       ) : <StatusPill status={c.status} />}
+                    </span>
                     </span>
                   </div>
                 )
@@ -307,5 +323,20 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
           destaqueRomaneio={destaqueRomaneio && detalhe?.chamado.id === base.id}
           abrirOs={abrirOs && detalhe?.chamado.id === base.id} aoFechar={() => selecionar(null)} />
       ) : null} />
+  )
+}
+
+/** Check do romaneio na lista: vermelho = falta enviar no grupo; verde = enviado. */
+function BotaoRomaneio({ enviado, aoTrocar }: { enviado: boolean; aoTrocar: (v: boolean) => void }) {
+  return (
+    <button type="button" data-testid="check-romaneio"
+      onClick={(e) => { e.stopPropagation(); aoTrocar(!enviado) }} onKeyDown={(e) => e.stopPropagation()}
+      title={enviado ? 'Romaneio enviado no grupo (clique para desmarcar)' : 'Romaneio ainda não enviado (clique quando enviar)'}
+      aria-label={enviado ? 'Romaneio enviado' : 'Romaneio não enviado'} aria-pressed={enviado}
+      className={`grid size-7 shrink-0 place-items-center rounded-full transition-colors ${enviado
+        ? 'bg-positive text-white'
+        : 'bg-[color-mix(in_srgb,var(--negative)_12%,transparent)] text-negative shadow-[inset_0_0_0_1.5px_var(--negative)] hover:bg-[color-mix(in_srgb,var(--negative)_20%,transparent)]'}`}>
+      {enviado ? <Check size={15} strokeWidth={3} /> : <Send size={13} strokeWidth={2.4} />}
+    </button>
   )
 }

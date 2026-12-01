@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Ban, CalendarClock, Check, Copy, FileText, MapPin, MessageCircle, Phone, RotateCcw, Send, Share2, Trash2 } from 'lucide-react'
 import { editarChamado, excluirChamado, mudarStatus, registrarRomaneio } from '@/app/actions/chamados'
 import { STATUS_LABEL } from '@/lib/domain/status'
-import { motivoRecusa, situacaoDe } from '@/lib/domain/situacao'
+import { foiRecusado, motivoRecusa } from '@/lib/domain/situacao'
 import { parseDinheiro, formataDinheiro } from '@/lib/domain/dinheiro'
 import { formataTelefone, linkWhatsappCliente } from '@/lib/domain/telefone'
 import { dataBR, enderecoCompleto, linkMapa } from '@/lib/domain/romaneio'
@@ -13,7 +13,6 @@ import { diaIso, TURNO_LABEL } from '@/lib/domain/turno'
 import { haQuanto } from '@/lib/domain/formato'
 import { horaSP } from '@/lib/domain/periodo'
 import { useToast } from '@/components/Toast'
-import { avisarTarefas } from '@/components/shell/Tarefas'
 import { Campo, StatusPill, btn, inputCls } from '@/components/ui'
 import {
   Bolha, Etapas, Info, InfoGrade, LinhaTempo, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
@@ -79,7 +78,7 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
   const wa = c.telefone ? linkWhatsappCliente(c.telefone) : null
   const mapa = linkMapa(c)
   const endereco = enderecoCompleto(c)
-  const recusado = situacaoDe(c) === 'recusado'
+  const recusado = foiRecusado(c)
   const idx = recusado ? -1 : ETAPAS.indexOf(c.status)
   const fora = idx === -1
   // gaveta da OS: abre pelo "Aprovado" (ou pelo ?os=1 do novo chamado)
@@ -295,7 +294,7 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
 
   function marcarEnviado() {
     setEnviado(new Date().toISOString())
-    void registrarRomaneio(c.id).then(() => avisarTarefas())
+    void registrarRomaneio(c.id).then(() => router.refresh())
   }
   async function copiarRomaneio() {
     if (!romaneio) return
@@ -307,7 +306,7 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
     } catch { toast('Não deu para copiar', { tipo: 'erro' }) }
   }
 
-  const recusado = situacaoDe(c) === 'recusado'
+  const recusado = foiRecusado(c)
   const decide = ['chamado', 'orcamento', 'agendado', 'no_local'].includes(c.status) && !temOs && !recusado
   const encerrado = c.status === 'cancelado' || c.status === 'terceirizado' || recusado
   const opcoesRecusa = motivos.filter((m) => m.status !== 'terceirizado')

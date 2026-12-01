@@ -86,8 +86,8 @@ export function agregaRelatorio(linhas: ChamadoRel[]): DadosRelatorio {
     totais.contatos++
     if (exec) totais.executados++
     if (c.faturado > 0) { totais.faturado += c.faturado; totais.os++ }
-    // recusado: cancelado, ou parou em chamado/orçamento/no local com motivo de recusa
-    const recusado = c.status === 'cancelado' || (!!c.motivo && (c.status === 'chamado' || c.status === 'orcamento' || c.status === 'no_local'))
+    // recusado: cancelado, ou foi ao local e não fechou (chamado/orçamento contam no próprio grupo)
+    const recusado = c.status === 'cancelado' || (!!c.motivo && c.status === 'no_local')
     if (recusado) totais.cancelados++
 
     // no local sem motivo = técnico ainda lá (não é perda)

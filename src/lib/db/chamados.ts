@@ -139,6 +139,11 @@ export async function excluirChamado(sb: SupabaseClient, id: string): Promise<vo
   if (error) throw new Error(traduzErro(error.message))
 }
 
+export async function desmarcarRomaneio(sb: SupabaseClient, id: string): Promise<void> {
+  const { error } = await sb.from('chamados').update({ romaneio_enviado_em: null }).eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
 export async function marcarRomaneioEnviado(sb: SupabaseClient, id: string): Promise<void> {
   const { error } = await sb.from('chamados').update({ romaneio_enviado_em: new Date().toISOString() }).eq('id', id)
   if (error) throw new Error(error.message)

@@ -12,7 +12,6 @@ import { trocarContexto } from '@/app/actions/chamados'
 import { sair } from '@/app/actions/auth'
 import { useToast, useAtalho } from '@/components/Toast'
 import { Gaveta } from '@/components/Gaveta'
-import { BotaoTarefas, avisarTarefas } from './Tarefas'
 import { ChamadoRapido, BotaoSalvarChamado, type DadosChamadoRapido } from '@/components/chamado/ChamadoRapido'
 import { PaletaComandos } from './PaletaComandos'
 import { modulosDe, podeOperar, PAPEL_LABEL, type Modulo } from '@/lib/permissoes'
@@ -138,7 +137,6 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
                 className="hidden size-[38px] place-items-center rounded-full bg-surface text-soft shadow-sombra transition-colors hover:text-fg sm:grid lg:max-xl:hidden">
                 <Search size={16} />
               </button>
-              {opera && <BotaoTarefas linhas={linhas} />}
               <SeletorPraca linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
               <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
               {opera && !TELAS_COM_BOTAO_PROPRIO.some((t) => pathname.startsWith(t)) && (
@@ -203,7 +201,6 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
         <ChamadoRapido key={`novo-${novoAberto}`} dados={dadosNovo} idForm="form-chamado-gaveta" aoMudarSalvando={setSalvando} aoMudarSujo={setNovoSujo}
           aoSalvar={(c, status) => {
             setNovoAberto(false)
-            avisarTarefas()
             if (status === 'agendado') router.push(`/chamados?id=${c.id}&romaneio=1`)
             else if (status === 'aprovado') router.push(`/chamados?id=${c.id}&os=1`)
             else {
