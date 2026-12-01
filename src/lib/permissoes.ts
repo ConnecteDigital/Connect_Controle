@@ -36,7 +36,7 @@ export function modulosDe(papel: Papel): Modulo[] {
 }
 
 /** Pode criar/editar chamados, clientes, OS e orçamentos. */
-export const podeOperar = (p: Papel) => p === 'master' || p === 'atendente'
+export const podeOperar = (p: Papel) => p === 'master' || p === 'atendente' || p === 'coordenador'
 /** Pode mexer no financeiro, pagamento de OS e comissões. */
 export const podeFinanceiro = (p: Papel) => p === 'master' || p === 'financeiro'
 /** Vê a rede toda (atendente vê só a linha em que está). */
