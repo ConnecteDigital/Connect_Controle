@@ -66,8 +66,13 @@ export function BotaoTarefas({ linhas }: { linhas: Linha[] }) {
   const toast = useToast()
   const pendentes = dados?.pendentes ?? []
   // hora de enviar: 30 min antes da visita (ou já passou)
-  const atrasadas = pendentes.filter((t) => { const m = minutosAte(t, relogio.hoje, relogio.agora); return m !== null && m <= 30 })
+  // faltando 30 min para a visita: o ícone fica vermelho piscando;
+  // 15 min: aparece o alerta na tela; 10 min: o ícone também cresce
+  const faltando = (lim: number) => pendentes.filter((t) => { const m = minutosAte(t, relogio.hoje, relogio.agora); return m !== null && m <= lim })
+  const perto = faltando(30).length
+  const atrasadas = faltando(15)
   const urgentes = atrasadas.length
+  const critico = faltando(10).length > 0
 
   // enviar ou copiar já conclui a tarefa (some das pendentes na hora)
   function concluir(t: Tarefa) {
@@ -93,12 +98,15 @@ export function BotaoTarefas({ linhas }: { linhas: Linha[] }) {
 
   return (
     <>
+      <style>{`@keyframes tarefa-pisca{0%,100%{background:#dc2626;color:#fff}50%{background:#fee2e2;color:#b91c1c}}
+        .tarefa-pisca{animation:tarefa-pisca 1s ease-in-out infinite}`}</style>
       <button type="button" onClick={() => { setAberto(true); void carregar() }} aria-label={`Tarefas: ${pendentes.length} pendentes`} title="Tarefas"
         data-testid="botao-tarefas"
-        className="relative grid size-[38px] place-items-center rounded-full bg-surface text-soft shadow-sombra transition-colors hover:text-fg">
-        <ClipboardCheck size={17} />
+        className={`relative grid shrink-0 place-items-center rounded-full shadow-sombra transition-all ${
+          critico ? 'tarefa-pisca size-[50px]' : perto ? 'tarefa-pisca size-[44px]' : 'size-[42px] bg-surface text-soft hover:text-fg'}`}>
+        <ClipboardCheck size={critico ? 24 : 20} strokeWidth={perto ? 2.4 : 2} />
         {pendentes.length > 0 && (
-          <span className={`num absolute -right-1 -top-1 grid min-w-[19px] place-items-center rounded-full px-1 text-[10.5px] font-bold leading-[19px] text-white ${urgentes ? 'bg-negative' : 'bg-primary'}`}>
+          <span className={`num absolute -right-1 -top-1 grid min-w-[19px] place-items-center rounded-full px-1 text-[10.5px] font-bold leading-[19px] text-white ring-2 ring-bg ${perto ? 'bg-negative' : 'bg-primary'}`}>
             {pendentes.length > 99 ? '99+' : pendentes.length}
           </span>
         )}
