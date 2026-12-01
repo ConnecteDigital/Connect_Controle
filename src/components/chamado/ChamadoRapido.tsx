@@ -11,7 +11,6 @@ import { consultarCep } from '@/app/actions/clientes'
 import { mascaraTelefone, telefoneBuscavel, normalizaTelefone } from '@/lib/domain/telefone'
 import { mascaraCep, limpaCep } from '@/lib/domain/cep'
 import { turnoDe, TURNO_LABEL } from '@/lib/domain/turno'
-import { parseDinheiro } from '@/lib/domain/dinheiro'
 import { haQuanto } from '@/lib/domain/formato'
 import { hojeSP, horaSP } from '@/lib/domain/periodo'
 import { Campo, StatusPill, inputCls, textareaCls, btn, Kbd } from '@/components/ui'
@@ -25,7 +24,9 @@ export interface DadosChamadoRapido {
   problemas: string[]
   tecnicos: { id: string; nome: string; praca_id: string | null; pracas_extra?: string[] }[]
   /** motivos de recusa: status = em que situação o chamado fica (chamado parado, orçamento, cancelado) */
-  motivosRecusa: { id: string; nome: string; status: 'chamado' | 'orcamento' | 'cancelado' }[]
+  motivosRecusa: { id: string; nome: string; status: 'chamado' | 'orcamento' | 'no_local' | 'cancelado' }[]
+  /** zonas da praça (Rio: Sul, Norte, Oeste, Baixada) — vazio nas outras */
+  regioes: { id: string; nome: string; praca_id: string }[]
   horario: HorarioComercial
 }
 
@@ -38,9 +39,6 @@ const SITUACOES: { v: Situacao; l: string; dica: string }[] = [
   { v: 'aprovado', l: 'Aprovado', dica: 'serviço fechado: já abre a OS' },
   { v: 'recusado', l: 'Recusado', dica: 'não fechou: escolha o motivo' },
 ]
-const GRUPO_MOTIVO: Record<'chamado' | 'orcamento' | 'cancelado', string> = {
-  chamado: 'Não quis seguir', orcamento: 'Orçamento não aprovado', cancelado: 'Cancelado / erro',
-}
 
 function Secao({ titulo, children, acao }: { titulo: string; children: React.ReactNode; acao?: React.ReactNode }) {
   return (
@@ -103,12 +101,13 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const [agData, setAgData] = useState(() => hojeSP())
   const [agHora, setAgHora] = useState(() => horaSP())
   const [tecnicoId, setTecnicoId] = useState('')
-  const [valorOrc, setValorOrc] = useState('')
   const [motivoId, setMotivoId] = useState('')
+  const [motivoObs, setMotivoObs] = useState('')
   const [cpf, setCpf] = useState('')
-  const pedeCpf = situacao === 'agendado' || situacao === 'aprovado'
+  const [regiaoId, setRegiaoId] = useState('')
+  const zonas = dados.regioes.filter((r) => r.praca_id === dados.contexto.praca_id)
 
-  const sujo = [telefone, nome, cep, logradouro, numero, complemento, bairro, cidade, referencia, problema, obs, cpf].some((v) => v.trim() !== '')
+  const sujo = [telefone, nome, cep, logradouro, numero, complemento, bairro, cidade, referencia, problema, obs, cpf, motivoObs].some((v) => v.trim() !== '')
   useEffect(() => { aoMudarSujo?.(sujo) }, [sujo, aoMudarSujo])
 
   const telRef = useRef<HTMLInputElement>(null)
@@ -165,7 +164,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     if (!normalizaTelefone(telefone) && !nome.trim()) return setErro('Informe o telefone ou o nome do cliente.')
     if (situacao === 'agendado' && !agData) return setErro('Informe a data do agendamento.')
     if (situacao === 'recusado' && !motivoId) return setErro('Escolha o motivo da recusa.')
-    if (pedeCpf && cpf.trim() && !documentoValido(cpf)) return setErro('CPF/CNPJ inválido — confira os números.')
+    if (cpf.trim() && !documentoValido(cpf)) return setErro('CPF/CNPJ inválido — confira os números.')
     const motivo = dados.motivosRecusa.find((m) => m.id === motivoId)
     // aprovado nasce como chamado e a OS abre em seguida (ao salvar a OS ele vira executado)
     const status: StatusChamado = situacao === 'agendado' ? 'agendado' : situacao === 'orcamento' ? 'orcamento' : situacao === 'recusado' ? (motivo?.status ?? 'cancelado') : 'chamado'
@@ -181,10 +180,10 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         agendado_data: status === 'agendado' ? agData : null,
         agendado_hora: status === 'agendado' && agHora ? agHora : null,
         tecnico_id: status === 'agendado' && tecnicoId ? tecnicoId : null,
-        valor_orcamento: status === 'orcamento' ? parseDinheiro(valorOrc) : null,
         motivo_id: situacao === 'recusado' && motivoId ? motivoId : null,
+        motivo_obs: situacao === 'recusado' && motivoObs.trim() ? motivoObs.trim() : null,
         observacoes: obs.trim() || null,
-      }, { cpf_cnpj: pedeCpf && cpf.trim() ? cpf.trim() : null })
+      }, { cpf_cnpj: cpf.trim() || null, regiao_id: zonas.some((z) => z.id === regiaoId) ? regiaoId : null })
       if (!r.ok) return setErro(r.erro)
       aoSalvar(r.data, situacao)
     })
@@ -226,29 +225,18 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
             </Campo>
           </div>
         )}
-        {pedeCpf && (
-          <Campo label="CPF/CNPJ do cliente" className="mt-3">
-            <input data-testid="cpf" value={cpf} onChange={(e) => setCpf(mascaraCpfCnpj(e.target.value))} inputMode="numeric"
-              placeholder="000.000.000-00" className={`${inputCls} num`} />
-          </Campo>
-        )}
         {situacao === 'recusado' && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_160px]">
-            <Campo label="Motivo">
-              <select data-testid="motivo" value={motivoId} onChange={(e) => setMotivoId(e.target.value)} className={inputCls}>
-                <option value="">Escolha…</option>
-                {(['chamado', 'orcamento', 'cancelado'] as const).map((g) => (
-                  <optgroup key={g} label={GRUPO_MOTIVO[g]}>
-                    {dados.motivosRecusa.filter((m) => m.status === g).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+          <div className="mt-3">
+            <span className="text-[12px] font-medium text-soft">Motivo</span>
+            <div className="mt-1.5 flex flex-wrap gap-2" data-testid="motivo">
+              {dados.motivosRecusa.map((m) => (
+                <button key={m.id} type="button" onClick={() => setMotivoId(m.id)} className={chip(motivoId === m.id)}>{m.nome}</button>
+              ))}
+            </div>
+            <Campo label="Descrição (opcional)" className="mt-3">
+              <textarea value={motivoObs} onChange={(e) => setMotivoObs(e.target.value)} rows={2} placeholder="O que aconteceu"
+                className={`${inputCls} h-auto py-2`} data-testid="motivo-obs" />
             </Campo>
-            {dados.motivosRecusa.find((m) => m.id === motivoId)?.status === 'orcamento' && (
-              <Campo label="Valor passado (opcional)">
-                <input value={valorOrc} onChange={(e) => setValorOrc(e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} num`} />
-              </Campo>
-            )}
           </div>
         )}
       </Secao>
@@ -264,6 +252,24 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
           <Campo label="Nome do cliente">
             <input data-testid="nome" value={nome} onChange={(e) => setNome(e.target.value)} className={`${inputCls} h-10`} />
           </Campo>
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-[200px_1fr]">
+          <Campo label="CPF / CNPJ">
+            <input data-testid="cpf" value={cpf} onChange={(e) => setCpf(mascaraCpfCnpj(e.target.value))} inputMode="numeric"
+              placeholder="CPF ou CNPJ" className={`${inputCls} num`} />
+          </Campo>
+          {zonas.length > 0 && (
+            <div className="min-w-0">
+              <span className="text-[12px] font-medium text-soft">Zona</span>
+              <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="zona">
+                {zonas.map((z) => (
+                  <button key={z.id} type="button" onClick={() => setRegiaoId(regiaoId === z.id ? '' : z.id)} className={chip(regiaoId === z.id)}>
+                    {z.nome.replace(/^Zona /, '')}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
         <div className="mt-3 flex gap-2">
           <button type="button" className={chip(canal === 'whatsapp')} onClick={() => setCanal('whatsapp')}><MessageCircle size={14} /> WhatsApp</button>

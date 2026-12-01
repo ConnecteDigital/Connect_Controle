@@ -25,8 +25,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       cadastros={{
         problemas: cad.problemas.map((p) => p.nome),
         tecnicos: cad.tecnicos.map((t) => ({ id: t.id, nome: t.nome, praca_id: t.praca_id, pracas_extra: t.pracas_extra })),
-        motivosRecusa: cad.motivos.filter((m) => m.status === 'chamado' || m.status === 'orcamento' || m.status === 'cancelado')
-          .map((m) => ({ id: m.id, nome: m.nome, status: m.status as 'chamado' | 'orcamento' | 'cancelado' })),
+        motivosRecusa: cad.motivos.filter((m) => m.status !== 'terceirizado')
+          .map((m) => ({ id: m.id, nome: m.nome, status: m.status as 'chamado' | 'orcamento' | 'no_local' | 'cancelado' })),
+        regioes: cad.regioes.map((r) => ({ id: r.id, nome: r.nome, praca_id: r.praca_id })),
       }}
     >
       {children}

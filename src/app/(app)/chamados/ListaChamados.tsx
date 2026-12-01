@@ -1,12 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { MessageCircle, Phone, Search, X } from 'lucide-react'
 import { diaIso } from '@/lib/domain/turno'
 import { dataBR } from '@/lib/domain/romaneio'
-import { STATUS } from '@/lib/domain/status'
+import { SITUACOES_CHAMADO, motivoRecusa, situacaoDe, type SituacaoChamado } from '@/lib/domain/situacao'
 import { formataTelefone } from '@/lib/domain/telefone'
 import type { Atalho } from '@/lib/domain/periodo'
 import { useAtalho } from '@/components/Toast'
@@ -15,7 +15,7 @@ import { AreaPeek, FolhaLista, GrupoDia, IniciaisStatus, linhaLista } from '@/co
 import { PeekChamado, type DadosPeek } from './PeekChamado'
 import { PERIODOS } from './periodos'
 import type { Cadastros } from '@/lib/db/cadastros'
-import type { Chamado, StatusChamado } from '@/lib/types'
+import type { Chamado } from '@/lib/types'
 
 const DIA = ['', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 
@@ -32,7 +32,7 @@ export interface ListaProps {
   todos: Chamado[]
   per: Atalho | 'tudo'
   periodoLabel: string | null
-  status: StatusChamado | null
+  status: SituacaoChamado | null
   q?: string
   pracaNome?: string
   marcaNome?: string
@@ -57,10 +57,18 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
   if (selServidor !== selecionado) { setSelServidor(selecionado); setSel(selecionado) }
   const [busca, setBusca] = useState(q ?? '')
 
-  const chamados = useMemo(() => (status ? todos.filter((c) => c.status === status) : todos), [todos, status])
-  const conta = (s: StatusChamado) => todos.filter((c) => c.status === s).length
+  const chamados = useMemo(() => (status ? todos.filter((c) => situacaoDe(c) === status) : todos), [todos, status])
+  const conta = (s: SituacaoChamado) => todos.filter((c) => situacaoDe(c) === s).length
+  const corSit = (s: SituacaoChamado) => SITUACOES_CHAMADO.find((x) => x.v === s)?.cor
+  // zonas do Rio: cor fixa por zona (Sul, Norte, Oeste, Baixada)
+  const CORES_ZONA = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#db2777']
+  const zona = (id: string | null) => {
+    const r = cad.regioes.find((x) => x.id === id)
+    if (!r) return null
+    const daPraca = cad.regioes.filter((x) => x.praca_id === r.praca_id)
+    return { nome: r.nome.replace(/^Zona /, ''), cor: CORES_ZONA[daPraca.indexOf(r) % CORES_ZONA.length] }
+  }
   const tecnico = (id: string | null) => cad.tecnicos.find((t) => t.id === id)?.nome
-  const regiao = (id: string | null) => cad.regioes.find((r) => r.id === id)?.nome
 
   const url = useCallback((mudar: Record<string, string | null>) => {
     const p = new URLSearchParams()
@@ -135,11 +143,11 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
             ))}
             <span className="mx-1 w-px shrink-0 bg-line" />
           </span>
-          {[{ valor: null as StatusChamado | null, label: 'Todos', n: todos.length }, ...STATUS.map((s) => ({ valor: s.valor as StatusChamado | null, label: s.label, n: conta(s.valor) }))]
-            .filter((t) => t.valor === null || t.n > 0 || t.valor === status)
+          {[{ valor: null as SituacaoChamado | null, label: 'Todos', n: todos.length }, ...SITUACOES_CHAMADO.map((s) => ({ valor: s.v as SituacaoChamado | null, label: s.l, n: conta(s.v) }))]
+            .filter((t) => t.valor !== 'terceirizado' || t.n > 0 || t.valor === status)
             .map((t) => (
-              <Link key={t.label} href={url({ s: t.valor })} replace scroll={false} className={chipFiltro(status === t.valor)}>
-                {t.valor && status !== t.valor && <span className="size-1.5 rounded-full" style={{ background: `var(--st-${t.valor})` }} />}
+              <Link key={t.label} href={url({ s: t.valor, id: null })} replace scroll={false} className={chipFiltro(status === t.valor)} data-testid={`filtro-${t.valor ?? 'todos'}`}>
+                {t.valor && status !== t.valor && <span className="size-1.5 rounded-full" style={{ background: corSit(t.valor) }} />}
                 {t.label} <em className="num not-italic opacity-60">{t.n}</em>
               </Link>
             ))}
@@ -157,6 +165,8 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
               <GrupoDia>{rotuloDia(g.dia, hoje)} · <span className="num">{g.itens.length}</span></GrupoDia>
               {g.itens.map((c) => {
                 const on = c.id === sel
+                const sit = situacaoDe(c)
+                const z = zona(c.regiao_id)
                 return (
                   <div key={c.id} data-id={c.id} role="option" aria-selected={on} tabIndex={0}
                     onClick={() => selecionar(on ? null : c.id)} onKeyDown={(e) => e.key === 'Enter' && selecionar(c.id)}
@@ -168,10 +178,15 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
                         {c.turno !== 'comercial' && <span className={`size-1.5 rounded-full ${c.turno === 'noite' ? 'bg-[var(--st-no_local)]' : 'bg-[var(--st-orcamento)]'}`} title={c.turno === 'noite' ? 'Noite' : 'Fim de semana'} />}
                       </span>
                     </span>
-                    <IniciaisStatus nome={c.nome_contato} cor={`var(--st-${c.status})`} className="max-sm:hidden" />
+                    <IniciaisStatus nome={c.nome_contato} cor={corSit(sit) ?? `var(--st-${c.status})`} className="max-sm:hidden" />
                     <span className="min-w-0">
                       <b className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold">
                         <span className="truncate">{c.nome_contato || 'Sem nome'}</span>
+                        {z && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-chip px-1.5 py-px text-[10.5px] font-semibold text-soft" title={`Zona: ${z.nome}`}>
+                            <span className="size-1.5 rounded-full" style={{ background: z.cor }} />{z.nome}
+                          </span>
+                        )}
                         {c.marca_a_confirmar && <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--warning)_15%,transparent)] px-1.5 py-px text-[10.5px] font-semibold text-warning" title="Importado sem marca: confirme se foi SOS ou Rápido">marca?</span>}
                       </b>
                       <span className="num block truncate text-[12px] text-soft">
@@ -181,7 +196,7 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
                     </span>
                     <span className={`hidden min-w-0 text-[13px] ${aberto ? '' : 'lg:block'}`}>
                       <span className="block truncate">{c.problema || <span className="text-faint">sem problema informado</span>}</span>
-                      <span className="block truncate text-[12px] text-soft">{[c.bairro || c.cidade, regiao(c.regiao_id)].filter(Boolean).join(' · ') || '—'}</span>
+                      <span className="block truncate text-[12px] text-soft">{c.bairro || c.cidade || '—'}</span>
                     </span>
                     <span className={`hidden min-w-0 text-[12.5px] ${aberto ? 'xl:block' : 'lg:block'}`}>
                       {c.agendado_data ? (
@@ -191,7 +206,16 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
                         </>
                       ) : <span className="text-faint">sem agenda</span>}
                     </span>
-                    <span className="justify-self-end"><StatusPill status={c.status} /></span>
+                    <span className="flex flex-col items-end gap-0.5 justify-self-end">
+                      {sit === 'recusado' ? (
+                        <>
+                          <span className="pill" style={{ '--st': 'var(--st-cancelado)' } as CSSProperties}>Recusado</span>
+                          <span className="max-w-[120px] truncate text-[11px] text-soft" title={c.motivo_obs ?? undefined}>{motivoRecusa(c, cad.motivos)}</span>
+                        </>
+                      ) : sit === 'aprovado' ? (
+                        <span className="pill" style={{ '--st': 'var(--st-executado)' } as CSSProperties}>Aprovado</span>
+                      ) : <StatusPill status={c.status} />}
+                    </span>
                   </div>
                 )
               })}

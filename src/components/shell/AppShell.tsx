@@ -61,7 +61,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
   linhas: Linha[]
   contexto: Contexto
   usuario: { nome: string; papel: Papel }
-  cadastros: Pick<DadosChamadoRapido, 'problemas' | 'tecnicos' | 'motivosRecusa'>
+  cadastros: Pick<DadosChamadoRapido, 'problemas' | 'tecnicos' | 'motivosRecusa' | 'regioes'>
   horario: HorarioComercial
   novoAbertoInicial?: boolean
 }) {

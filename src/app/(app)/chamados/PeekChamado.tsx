@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Ban, CalendarClock, Check, Copy, FileText, MapPin, MessageCircle, Phone, RotateCcw, Send, Share2, Trash2 } from 'lucide-react'
 import { editarChamado, excluirChamado, mudarStatus, registrarRomaneio } from '@/app/actions/chamados'
 import { STATUS_LABEL } from '@/lib/domain/status'
+import { motivoRecusa, situacaoDe } from '@/lib/domain/situacao'
 import { parseDinheiro, formataDinheiro } from '@/lib/domain/dinheiro'
 import { formataTelefone, linkWhatsappCliente } from '@/lib/domain/telefone'
 import { dataBR, enderecoCompleto, linkMapa } from '@/lib/domain/romaneio'
@@ -77,7 +78,8 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
   const wa = c.telefone ? linkWhatsappCliente(c.telefone) : null
   const mapa = linkMapa(c)
   const endereco = enderecoCompleto(c)
-  const idx = ETAPAS.indexOf(c.status)
+  const recusado = situacaoDe(c) === 'recusado'
+  const idx = recusado ? -1 : ETAPAS.indexOf(c.status)
   const fora = idx === -1
   // gaveta da OS: abre pelo "Aprovado" (ou pelo ?os=1 do novo chamado)
   const [osAberta, setOsAberta] = useState(!!abrirOs)
@@ -99,8 +101,12 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
         <Etapas etapas={ETAPAS.map((e) => STATUS_LABEL[e])} atual={fora ? 0 : idx} cor={`var(--st-${fora ? c.status : c.status})`} />
         {fora && (
           <div className="-mt-1.5 mb-3.5 flex flex-wrap items-center gap-2 px-[22px] text-[12.5px] text-soft">
-            <StatusPill status={c.status} />
-            {(motivo || c.motivo_obs) && <span className="min-w-0">{[motivo?.nome, c.motivo_obs].filter(Boolean).join(' — ')}</span>}
+            {recusado
+              ? <span className="pill" style={{ '--st': 'var(--st-cancelado)' } as CSSProperties} data-testid="situacao-recusado">Recusado</span>
+              : <StatusPill status={c.status} />}
+            {recusado
+              ? <span className="min-w-0"><b className="font-semibold text-fg">{motivoRecusa(c, cad.motivos)}</b>{c.motivo_obs ? ` — ${c.motivo_obs}` : ''}</span>
+              : (motivo || c.motivo_obs) && <span className="min-w-0">{[motivo?.nome, c.motivo_obs].filter(Boolean).join(' — ')}</span>}
             {c.status === 'orcamento' && c.valor_orcamento != null && <span className="num">passado <b className="text-fg">{formataDinheiro(c.valor_orcamento)}</b></span>}
             {c.status === 'terceirizado' && (
               <span className="num">{c.parceiro || 'parceiro não informado'}{c.valor_terceirizado != null && <> · nossa parte ({c.percentual_terceirizado}%) <b className="text-fg">{formataDinheiro(c.receita_terceirizado)}</b></>}</span>
@@ -259,7 +265,6 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
       }
     })
   }
-  const iniciar = (s: Alvo) => (s === 'no_local' || s === 'chamado' ? aplicar(s) : setAlvo(s))
 
   function confirmar() {
     if (!alvo) return
@@ -276,7 +281,6 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
       if (!m) return setErro('Escolha o motivo da recusa.')
       const para = m.status as Alvo
       const dadosR: Parameters<typeof mudarStatus>[2] = { motivo_id: m.id, motivo_obs: motivoObs || null }
-      if (para === 'orcamento' && valor) dadosR.valor_orcamento = parseDinheiro(valor)
       aplicar(para, dadosR)
       return
     }
@@ -302,12 +306,10 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
     } catch { toast('Não deu para copiar', { tipo: 'erro' }) }
   }
 
-  const decide = ['chamado', 'orcamento', 'agendado', 'no_local'].includes(c.status) && !temOs
-  const encerrado = c.status === 'cancelado' || c.status === 'terceirizado'
-  const GRUPOS: { st: string; l: string }[] = [
-    { st: 'no_local', l: 'Foi ao local e não fechou' }, { st: 'orcamento', l: 'Orçamento não aprovado' },
-    { st: 'chamado', l: 'Não quis seguir' }, { st: 'cancelado', l: 'Cancelado / erro' },
-  ]
+  const recusado = situacaoDe(c) === 'recusado'
+  const decide = ['chamado', 'orcamento', 'agendado', 'no_local'].includes(c.status) && !temOs && !recusado
+  const encerrado = c.status === 'cancelado' || c.status === 'terceirizado' || recusado
+  const opcoesRecusa = motivos.filter((m) => m.status !== 'terceirizado')
   const acaoBaixa = `${btn.fantasma} ${btn.pequeno}`
 
   return (
@@ -333,7 +335,7 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
         <Proximo titulo={`Técnico no local${tecnico ? ` · ${tecnico}` : ''}`}>
           <p className="mt-1.5 text-[13px] text-soft">O cliente aprovou o serviço?</p>
         </Proximo>
-      ) : (c.status === 'chamado' || c.status === 'orcamento') && alvo !== 'agendado' ? (
+      ) : (c.status === 'chamado' || c.status === 'orcamento') && !recusado && alvo !== 'agendado' ? (
         <Proximo titulo="Próximo passo">
           <p className="mt-1.5 text-[13px] text-soft">Marque a visita, ou diga logo se o cliente aprovou ou recusou.</p>
           <button type="button" disabled={pendente} onClick={() => setAlvo('agendado')} className={`${btn.secundario} mt-3 w-full`} data-testid="acao-agendado">
@@ -365,23 +367,19 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
 
       {alvo === 'recusado' && (
         <div className="anim-baixo mx-3.5 mt-3 rounded-[20px] bg-surface-2 p-3.5 shadow-[inset_0_0_0_1.5px_var(--negative)]">
-          <p className="mb-3 text-[13px] font-semibold text-negative">Por que não fechou?</p>
-          <div className="grid gap-2.5">
-            <Campo label="Motivo">
-              <select value={motivoId} onChange={(e) => setMotivoId(e.target.value)} className={`${inputCls} bg-surface`} data-testid="motivo-recusa">
-                <option value="">Escolha…</option>
-                {GRUPOS.map((g) => (
-                  <optgroup key={g.st} label={g.l}>
-                    {motivosDe(g.st).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </Campo>
-            {motivos.find((m) => m.id === motivoId)?.status === 'orcamento' && (
-              <Campo label="Valor passado (opcional)"><input value={valor} onChange={(e) => setValor(e.target.value)} inputMode="decimal" placeholder="R$" className={`${inputCls} num bg-surface`} /></Campo>
-            )}
-            <Campo label="Detalhe (opcional)"><input value={motivoObs} onChange={(e) => setMotivoObs(e.target.value)} className={`${inputCls} bg-surface`} /></Campo>
+          <p className="mb-2.5 text-[13px] font-semibold text-negative">Por que não fechou?</p>
+          <div className="flex flex-wrap gap-2" data-testid="motivo-recusa">
+            {opcoesRecusa.map((m) => (
+              <button key={m.id} type="button" onClick={() => setMotivoId(m.id)}
+                className={`inline-flex h-9 items-center rounded-full border px-3.5 text-[13px] transition-colors ${motivoId === m.id ? 'border-negative bg-[color-mix(in_srgb,var(--negative)_12%,transparent)] font-semibold text-negative' : 'border-line bg-surface text-soft hover:border-line-strong hover:text-fg'}`}>
+                {m.nome}
+              </button>
+            ))}
           </div>
+          <Campo label="Descrição (opcional)" className="mt-3">
+            <textarea value={motivoObs} onChange={(e) => setMotivoObs(e.target.value)} rows={2} placeholder="O que aconteceu"
+              className={`${inputCls} h-auto bg-surface py-2`} data-testid="motivo-obs" />
+          </Campo>
           <div className="mt-3 flex gap-2">
             <button type="button" disabled={pendente} onClick={confirmar} className={`${btn.perigo} ${btn.pequeno}`} data-testid="confirmar-recusa">{pendente ? 'Salvando…' : 'Confirmar recusa'}</button>
             <button type="button" onClick={() => setAlvo(null)} className={acaoBaixa}>Voltar</button>
@@ -391,7 +389,7 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
 
       {encerrado && (
         <div className="mx-3.5 mt-3">
-          <button type="button" disabled={pendente} onClick={() => iniciar('chamado')} className={`${btn.secundario} w-full`} data-testid="acao-chamado">
+          <button type="button" disabled={pendente} onClick={() => aplicar('chamado', { motivo_id: null, motivo_obs: null })} className={`${btn.secundario} w-full`} data-testid="acao-chamado">
             <RotateCcw size={15} /> Reabrir chamado
           </button>
         </div>
@@ -399,11 +397,11 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
 
       {/* ações de baixo */}
       <div className="flex flex-wrap items-center gap-1 px-3.5 pt-2.5">
-        {(c.status === 'chamado' || c.status === 'agendado' || c.status === 'no_local' || c.status === 'orcamento') && (
+        {!recusado && (c.status === 'chamado' || c.status === 'agendado' || c.status === 'no_local' || c.status === 'orcamento') && (
           <a href={`/orcamentos?novo=1&chamado=${c.id}`} className={acaoBaixa}><FileText size={15} /> Gerar orçamento</a>
         )}
         {c.status === 'agendado' && <button type="button" className={acaoBaixa} onClick={() => setAlvo('agendado')}><CalendarClock size={15} /> Reagendar</button>}
-        {c.status === 'chamado' && <button type="button" className={acaoBaixa} onClick={() => setAlvo('terceirizado')}><Share2 size={15} /> Terceirizar</button>}
+        {c.status === 'chamado' && !recusado && <button type="button" className={acaoBaixa} onClick={() => setAlvo('terceirizado')}><Share2 size={15} /> Terceirizar</button>}
         {!encerrado && c.status !== 'executado' && (
           <button type="button" className={`${acaoBaixa} hover:!text-negative`} onClick={() => setAlvo('cancelado')} data-testid="acao-cancelado"><Ban size={15} /> Cancelar</button>
         )}

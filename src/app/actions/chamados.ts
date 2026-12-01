@@ -34,16 +34,20 @@ export async function fichaPorTelefone(telefone: string): Promise<Resultado<Fich
   })
 }
 
-export async function criarChamado(novo: NovoChamado, cliente: { cpf_cnpj?: string | null } = {}): Promise<Resultado<Chamado>> {
+export async function criarChamado(novo: NovoChamado, extra: { cpf_cnpj?: string | null; regiao_id?: string | null } = {}): Promise<Resultado<Chamado>> {
   return executa(async () => {
     await exigeSessao()
     if (novo.status === 'executado') throw new Error('Para marcar como executado, crie o chamado e preencha a OS.')
     const erro = novo.status && novo.status !== 'chamado' ? validaMudanca('chamado', novo.status, novo) : null
     if (erro) throw new Error(erro)
     const sb = await createClient()
-    const ch = await db.criarChamado(sb, novo)
+    let ch = await db.criarChamado(sb, novo)
+    // zona escolhida na mão (Rio): fica fixa, não recalcula pelo bairro
+    if (extra.regiao_id && extra.regiao_id !== ch.regiao_id) {
+      ch = await db.atualizarChamado(sb, ch.id, { regiao_id: extra.regiao_id, regiao_manual: true })
+    }
     // CPF/CNPJ pedido já no agendamento: fica salvo no cadastro do cliente
-    const cpf = cliente.cpf_cnpj?.trim()
+    const cpf = extra.cpf_cnpj?.trim()
     if (cpf && ch.cliente_id) {
       const { error } = await sb.from('clientes').update({ cpf_cnpj: cpf }).eq('id', ch.cliente_id)
       if (error) throw new Error(`Chamado ${ch.numero} criado, mas o CPF/CNPJ não foi salvo: ${error.message}`)

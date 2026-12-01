@@ -2,10 +2,9 @@ import { redirect } from 'next/navigation'
 import { carregarApp } from '@/lib/app-dados'
 import { listarChamados, obterChamado } from '@/lib/db/chamados'
 import { hojeSP, periodo, type Atalho } from '@/lib/domain/periodo'
-import { STATUS } from '@/lib/domain/status'
+import { ehSituacao } from '@/lib/domain/situacao'
 import { romaneioDoChamado } from '@/lib/romaneio-chamado'
 import { podeOperar, podeVer, telaInicial } from '@/lib/permissoes'
-import type { StatusChamado } from '@/lib/types'
 import { ListaChamados } from './ListaChamados'
 import { PERIODOS } from './periodos'
 import type { DadosPeek } from './PeekChamado'
@@ -21,7 +20,7 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
 
   const per = (PERIODOS.some((p) => p.v === sp.p) ? sp.p : 'hoje') as Atalho | 'tudo'
   const intervalo = per === 'tudo' ? null : periodo(per)
-  const status = STATUS.some((s) => s.valor === sp.s) ? (sp.s as StatusChamado) : null
+  const status = ehSituacao(sp.s) ? sp.s : null
   const id = sp.id && /^[0-9a-f-]{36}$/i.test(sp.id) ? sp.id : null
 
   // período inteiro (para as contagens dos filtros); o status filtra só a lista
