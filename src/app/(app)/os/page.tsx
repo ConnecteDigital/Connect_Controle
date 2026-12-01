@@ -12,7 +12,7 @@ export const metadata = { title: 'Ordens de serviço' }
 
 export default async function OsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams
-  const { sessao, sb, cad, contexto } = await carregarApp()
+  const { sessao, sb, cad, contexto, todasMarcas } = await carregarApp()
   const papel = sessao.profile.papel
   if (!podeVer(papel, 'os')) redirect(telaInicial(papel))
   if (!contexto) return null
@@ -23,7 +23,7 @@ export default async function OsPage({ searchParams }: { searchParams: Promise<R
   const pracaId = !rede ? contexto.praca_id
     : sp.praca === 'rede' ? null
     : cad.pracas.some((p) => p.id === sp.praca) ? sp.praca! : contexto.praca_id
-  const marcaId = !rede ? contexto.marca_id : cad.marcas.some((m) => m.id === sp.marca) ? sp.marca! : null
+  const marcaId = !rede ? (todasMarcas ? null : contexto.marca_id) : cad.marcas.some((m) => m.id === sp.marca) ? sp.marca! : null
 
   const ordens = await listarOs(sb, { praca_id: pracaId, marca_id: marcaId, de, ate })
   // link direto para uma OS fora do período/filtro (atendente só abre as da linha atual)

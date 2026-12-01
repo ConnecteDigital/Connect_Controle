@@ -2,7 +2,7 @@ import { cache } from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getSessao } from '@/lib/sessao'
-import { lerContexto } from '@/lib/contexto'
+import { lerContexto, lerTodasMarcas } from '@/lib/contexto'
 import { carregarCadastros, cadastrosDoUsuario, contextoValido } from '@/lib/db/cadastros'
 import type { Contexto } from '@/lib/types'
 
@@ -14,7 +14,7 @@ export const carregarApp = cache(async () => {
   const sessao = await getSessao()
   if (!sessao) redirect('/login')
   const sb = await createClient()
-  const [todos, salvo] = await Promise.all([carregarCadastros(sb), lerContexto()])
+  const [todos, salvo, todasMarcas] = await Promise.all([carregarCadastros(sb), lerContexto(), lerTodasMarcas()])
   // atendente fixa só enxerga (e troca entre) as praças dela
   const cad = cadastrosDoUsuario(todos, sessao.profile.pracas_permitidas)
 
@@ -33,5 +33,5 @@ export const carregarApp = cache(async () => {
 
   const praca = cad.pracas.find((p) => p.id === contexto?.praca_id) ?? null
   const marca = cad.marcas.find((m) => m.id === contexto?.marca_id) ?? null
-  return { sessao, sb, cad, contexto, praca, marca }
+  return { sessao, sb, cad, contexto, praca, marca, todasMarcas }
 })

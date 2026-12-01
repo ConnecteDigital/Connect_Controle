@@ -56,7 +56,7 @@ const TELAS_COM_BOTAO_PROPRIO = ['/financeiro', '/comissoes', '/notas', '/orcame
 /** Até 7 módulos ficam na pílula; o resto vai para "Mais". */
 const NA_PILULA = 7
 
-export function AppShell({ children, linhas, contexto, usuario, cadastros, horario, novoAbertoInicial = false }: {
+export function AppShell({ children, linhas, contexto, usuario, cadastros, horario, novoAbertoInicial = false, todasMarcas = false }: {
   children: React.ReactNode
   linhas: Linha[]
   contexto: Contexto
@@ -64,6 +64,8 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
   cadastros: Pick<DadosChamadoRapido, 'problemas' | 'tecnicos' | 'motivosRecusa' | 'regioes' | 'pracasPorCidade'>
   horario: HorarioComercial
   novoAbertoInicial?: boolean
+  /** "Todas" no seletor de marca: SOS + Rápido juntos nas listas */
+  todasMarcas?: boolean
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -82,10 +84,10 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
   const naPilula = modulos.slice(0, NA_PILULA)
   const noMais = modulos.slice(NA_PILULA)
 
-  const trocarLinha = useCallback((c: Contexto) => {
+  const trocarLinha = useCallback((c: Contexto, todas?: boolean) => {
     start(async () => {
       setCtxOtimista(c)
-      const r = await trocarContexto(c)
+      const r = await trocarContexto(c, todas)
       if (!r.ok) toast(r.erro, { tipo: 'erro' })
       router.refresh()
     })
@@ -138,7 +140,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
                 <Search size={16} />
               </button>
               <SeletorPraca linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
-              <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
+              <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} todas={todasMarcas} />
               {opera && !TELAS_COM_BOTAO_PROPRIO.some((t) => pathname.startsWith(t)) && (
                 <button type="button" onClick={abrirNovo} data-testid="novo-chamado" title="Novo chamado (N)" aria-label="Novo chamado"
                   className="hidden h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-primary px-2.5 text-[13.5px] font-semibold text-on-primary shadow-[0_8px_18px_-8px_rgba(249,115,22,.7)] transition-[background,transform] hover:bg-primary-dark active:scale-[0.97] md:flex min-[1440px]:pl-3 min-[1440px]:pr-4">
@@ -322,25 +324,35 @@ function SeletorPraca({ linhas, atual, aoTrocar, alinhar }: { linhas: Linha[]; a
 }
 
 /** Pílula 2: site (marca) da praça — alterna SOS / Rápido com a cor de cada uma. */
-function SeletorSite({ linhas, atual, aoTrocar, alinhar }: { linhas: Linha[]; atual: Contexto; aoTrocar: (c: Contexto) => void; alinhar?: 'direita' | 'esquerda' }) {
+function SeletorSite({ linhas, atual, aoTrocar, alinhar, todas }: {
+  linhas: Linha[]; atual: Contexto; aoTrocar: (c: Contexto, todas?: boolean) => void; alinhar?: 'direita' | 'esquerda'
+  /** mostra a opção "Todas" (topo); undefined = só uma marca (novo chamado) */
+  todas?: boolean
+}) {
   const { aberto, setAberto, ref } = usePopover()
   const sites = linhas.filter((l) => l.praca_id === atual.praca_id)
   const atualS = sites.find((s) => s.marca_id === atual.marca_id)
+  const comTodas = todas !== undefined && sites.length > 1
+  const emTodas = comTodas && !!todas
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setAberto(!aberto)} data-testid="seletor-site" title={atualS?.telefone ? `${atualS.marca} · ${atualS.telefone}` : 'Trocar de site'}
+      <button type="button" onClick={() => setAberto(!aberto)} data-testid="seletor-site" title={emTodas ? 'Todas as marcas' : atualS?.telefone ? `${atualS.marca} · ${atualS.telefone}` : 'Trocar de site'}
         className="flex h-[38px] items-center gap-2 rounded-full bg-surface pl-3 pr-2.5 text-[13px] font-semibold shadow-sombra transition-colors hover:bg-hover">
-        <span className="size-2 rounded-full" style={{ background: atualS?.cor ?? undefined, boxShadow: `0 0 0 3px color-mix(in srgb, ${atualS?.cor ?? 'transparent'} 25%, transparent)` }} />
-        <span>{atualS?.marca ?? 'Site'}</span>
+        {emTodas ? (
+          <span className="flex -space-x-0.5">{sites.map((s) => <span key={s.marca_id} className="size-2 rounded-full ring-2 ring-surface" style={{ background: s.cor ?? undefined }} />)}</span>
+        ) : (
+          <span className="size-2 rounded-full" style={{ background: atualS?.cor ?? undefined, boxShadow: `0 0 0 3px color-mix(in srgb, ${atualS?.cor ?? 'transparent'} 25%, transparent)` }} />
+        )}
+        <span>{emTodas ? 'Todas' : atualS?.marca ?? 'Site'}</span>
         <ChevronDown size={14} className={`text-soft transition-transform ${aberto ? 'rotate-180' : ''}`} />
       </button>
-      <Popover aberto={aberto} largura="w-56" alinhar={alinhar}>
-        <p className="px-3 pb-1 pt-2 font-display text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Site</p>
+      <Popover aberto={aberto} largura="w-60" alinhar={alinhar}>
+        <p className="px-3 pb-1 pt-2 font-display text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Marca</p>
         {sites.map((s) => {
-          const on = s.marca_id === atual.marca_id
+          const on = !emTodas && s.marca_id === atual.marca_id
           return (
             <button key={s.marca_id} type="button" className={`${itemMenu} ${on ? 'font-semibold' : ''}`}
-              onClick={() => { setAberto(false); if (!on) aoTrocar({ praca_id: s.praca_id, marca_id: s.marca_id }) }}>
+              onClick={() => { setAberto(false); if (!on) aoTrocar({ praca_id: s.praca_id, marca_id: s.marca_id }, comTodas ? false : undefined) }}>
               <span className="size-2 rounded-full" style={{ background: s.cor ?? undefined }} />
               <span className="flex-1">{s.marca}</span>
               {s.telefone && <span className="num text-[11.5px] text-faint">{s.telefone}</span>}
@@ -348,6 +360,14 @@ function SeletorSite({ linhas, atual, aoTrocar, alinhar }: { linhas: Linha[]; at
             </button>
           )
         })}
+        {comTodas && (
+          <button type="button" className={`${itemMenu} ${emTodas ? 'font-semibold' : ''}`} data-testid="site-todas"
+            onClick={() => { setAberto(false); if (!emTodas) aoTrocar(atual, true) }}>
+            <span className="flex -space-x-0.5">{sites.map((s) => <span key={s.marca_id} className="size-2 rounded-full ring-2 ring-surface" style={{ background: s.cor ?? undefined }} />)}</span>
+            <span className="flex-1">Todas ({sites.map((s) => s.marca).join(' + ')})</span>
+            {emTodas && <Check size={15} className="text-primary" />}
+          </button>
+        )}
       </Popover>
     </div>
   )

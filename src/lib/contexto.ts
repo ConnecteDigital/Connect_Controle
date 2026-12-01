@@ -36,3 +36,19 @@ export async function gravarContexto(c: Contexto): Promise<void> {
     maxAge: 60 * 60 * 24 * 365,
   })
 }
+
+/** "Todas as marcas" no seletor do topo (SOS + Rápido juntos nas listas). */
+export const COOKIE_MARCAS = 'cc_marcas'
+
+export async function lerTodasMarcas(): Promise<boolean> {
+  const jar = await cookies()
+  return jar.get(COOKIE_MARCAS)?.value === 'todas'
+}
+
+export async function gravarTodasMarcas(todas: boolean): Promise<void> {
+  const jar = await cookies()
+  if (!todas) { jar.delete(COOKIE_MARCAS); return }
+  jar.set(COOKIE_MARCAS, 'todas', {
+    path: '/', httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 60 * 60 * 24 * 365,
+  })
+}

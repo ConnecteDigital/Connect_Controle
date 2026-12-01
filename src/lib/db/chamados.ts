@@ -13,6 +13,8 @@ export interface FiltroChamados {
   de?: string
   ate?: string
   status?: StatusChamado[]
+  /** visitas a partir deste dia (yyyy-mm-dd), sem olhar a data do contato */
+  agendadoDe?: string
   busca?: string
   limite?: number
 }
@@ -42,6 +44,7 @@ export async function listarChamados(sb: SupabaseClient, f: FiltroChamados): Pro
   if (f.de) q = q.gte('data_contato', f.de)
   if (f.ate) q = q.lte('data_contato', f.ate)
   if (f.status?.length) q = q.in('status', f.status)
+  if (f.agendadoDe) q = q.gte('agendado_data', f.agendadoDe)
   const ors = filtroBusca(f.busca)
   if (ors) q = q.or(ors)
   if (!marca) {

@@ -3,7 +3,7 @@ import { AppShell, type Linha } from '@/components/shell/AppShell'
 import { HORARIO_PADRAO } from '@/lib/domain/turno'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { sessao, cad, contexto } = await carregarApp()
+  const { sessao, cad, contexto, todasMarcas } = await carregarApp()
   if (!contexto) return <main className="p-8">Nenhuma praça cadastrada.</main>
 
   const linhas: Linha[] = cad.pracas.flatMap((p) =>
@@ -20,6 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <AppShell
       linhas={linhas}
       contexto={contexto}
+      todasMarcas={todasMarcas}
       usuario={{ nome: sessao.profile.nome, papel: sessao.profile.papel }}
       horario={sessao.empresa.config.horario_comercial ?? HORARIO_PADRAO}
       cadastros={{

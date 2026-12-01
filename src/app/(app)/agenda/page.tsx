@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: 'Agenda' }
  * ?ver=marca|praca (só master; atendente vê sempre a linha em que está).
  */
 export default async function AgendaPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { sessao, sb, cad, contexto, praca, marca } = await carregarApp()
+  const { sessao, sb, cad, contexto, praca, marca, todasMarcas } = await carregarApp()
   const papel = sessao.profile.papel
   if (!podeVer(papel, 'agenda')) redirect(telaInicial(papel))
   if (!contexto) return <Vazio titulo="Nenhuma praça cadastrada" />
@@ -30,7 +30,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const { de, ate } = intervaloDaVisao(visao, data)
   const visitas = await visitasPeriodo(sb, {
     praca_id: contexto.praca_id,
-    marca_id: escopo === 'marca' ? contexto.marca_id : null,
+    marca_id: escopo === 'marca' && !todasMarcas ? contexto.marca_id : null,
   }, de, ate)
 
   const marcas = cad.marcas.filter((m) => cad.sites.some((s) => s.praca_id === contexto.praca_id && s.marca_id === m.id))

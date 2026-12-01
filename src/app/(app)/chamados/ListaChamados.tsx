@@ -32,6 +32,34 @@ function rotuloDia(d: string, hoje: string): string {
   return `${DIA[diaIso(d)]} ${dataBR(d).slice(0, 5)}`
 }
 
+/**
+ * Grupos da lista: por dia do contato; no filtro "Agendado", pelo dia da
+ * visita — hoje (por horário) → amanhã → dias seguintes → anteriores não concluídos.
+ */
+function agrupar(chamados: Chamado[], porVisita: boolean, hoje: string): { dia: string; itens: Chamado[]; atrasado?: boolean }[] {
+  if (!porVisita) {
+    const out: { dia: string; itens: Chamado[] }[] = []
+    for (const c of chamados) {
+      const g = out[out.length - 1]
+      if (g?.dia === c.data_contato) g.itens.push(c)
+      else out.push({ dia: c.data_contato, itens: [c] })
+    }
+    return out
+  }
+  const porDia = new Map<string, Chamado[]>()
+  for (const c of chamados) {
+    const d = c.agendado_data ?? c.data_contato
+    porDia.set(d, [...(porDia.get(d) ?? []), c])
+  }
+  const dias = [...porDia.keys()]
+  const ordem = [...dias.filter((d) => d >= hoje).sort(), ...dias.filter((d) => d < hoje).sort().reverse()]
+  return ordem.map((d) => ({
+    dia: d,
+    atrasado: d < hoje,
+    itens: [...porDia.get(d)!].sort((a, b) => (a.agendado_hora ?? '99').localeCompare(b.agendado_hora ?? '99')),
+  }))
+}
+
 export interface ListaProps {
   todos: Chamado[]
   per: ChavePeriodo
@@ -65,9 +93,11 @@ export interface ListaProps {
   contexto?: Contexto | null
   /** ?retorno=<id>: abre o "Lançar retorno" com esse serviço */
   retornoInicial?: string | null
+  /** visitas de hoje em diante (filtro "Agendado" mostra a agenda: hoje, amanhã...) */
+  agendadosProximos?: Chamado[]
 }
 
-export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede, zonas = [], zonaSel = null, porCidade = false, cidadeSel = null, contexto = null, retornoInicial = null }: ListaProps) {
+export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede, zonas = [], zonaSel = null, porCidade = false, cidadeSel = null, contexto = null, retornoInicial = null, agendadosProximos = [] }: ListaProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [, start] = useTransition()
@@ -81,11 +111,18 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
 
   // zona (Rio) filtra tudo, inclusive as contagens; a situação filtra só a lista
   const mesmaCidade = (a: string | null, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase()
-  const daZona = useMemo(() => {
-    if (zonaSel) return todos.filter((c) => c.regiao_id === zonaSel)
-    if (cidadeSel) return todos.filter((c) => mesmaCidade(c.cidade, cidadeSel))
-    return todos
-  }, [todos, zonaSel, cidadeSel])
+  const doLocal = useCallback((lista: Chamado[]) => {
+    if (zonaSel) return lista.filter((c) => c.regiao_id === zonaSel)
+    if (cidadeSel) return lista.filter((c) => (c.cidade ?? '').trim().toLowerCase() === cidadeSel.trim().toLowerCase())
+    return lista
+  }, [zonaSel, cidadeSel])
+  const daZona = useMemo(() => doLocal(todos), [todos, doLocal])
+  // "Agendado" = agenda: visitas de hoje em diante + agendados do período (sem repetir)
+  const agenda = useMemo(() => {
+    const m = new Map<string, Chamado>()
+    for (const c of [...agendadosProximos, ...todos.filter((x) => situacaoDe(x) === 'agendado')]) m.set(c.id, c)
+    return doLocal([...m.values()])
+  }, [agendadosProximos, todos, doLocal])
   // cidades que aparecem no período (as com mais chamados primeiro)
   const cidades = useMemo(() => {
     if (!porCidade) return []
@@ -94,8 +131,9 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
     return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   }, [todos, porCidade])
   const pracaPorCidade = (id: string) => cad.pracas.find((x) => x.id === id)?.por_cidade
-  const chamados = useMemo(() => (status ? daZona.filter((c) => situacaoDe(c) === status) : daZona), [daZona, status])
-  const conta = (s: SituacaoChamado) => daZona.filter((c) => situacaoDe(c) === s).length
+  const chamados = useMemo(() => (status === 'agendado' ? agenda : status ? daZona.filter((c) => situacaoDe(c) === status) : daZona), [daZona, status, agenda])
+  const conta = (s: SituacaoChamado) => (s === 'agendado' ? agenda.length : daZona.filter((c) => situacaoDe(c) === s).length)
+  const grupos = useMemo(() => agrupar(chamados, status === 'agendado', hoje), [chamados, status, hoje])
   const corSit = (s: SituacaoChamado) => SITUACOES_CHAMADO.find((x) => x.v === s)?.cor
   const zona = (id: string | null) => zonaDe(cad.regioes, id)
   // check do romaneio (só agendados): troca na hora e grava em segundo plano
@@ -116,7 +154,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
 
   const url = useCallback((mudar: Record<string, string | null>) => {
     const p = new URLSearchParams()
-    for (const [k, v] of Object.entries({ p: per, de: per === 'custom' ? de ?? null : null, ate: per === 'custom' ? ate ?? null : null, s: status, q: q ?? null, praca: rede ? rede.pracaSel ?? 'todas' : null, marca: rede?.marcaSel ?? null, zona: zonaSel, cidade: cidadeSel, id: sel, ...mudar })) if (v) p.set(k, v)
+    for (const [k, v] of Object.entries({ p: per, de: per === 'custom' ? de ?? null : null, ate: per === 'custom' ? ate ?? null : null, s: status, q: q ?? null, praca: rede ? rede.pracaSel ?? 'todas' : null, marca: rede ? rede.marcaSel ?? 'todas' : null, zona: zonaSel, cidade: cidadeSel, id: sel, ...mudar })) if (v) p.set(k, v)
     const qs = p.toString()
     return qs ? `${pathname}?${qs}` : pathname
   }, [per, de, ate, status, q, sel, pathname, rede, zonaSel, cidadeSel])
@@ -130,8 +168,9 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
   const lista = useRef<HTMLDivElement>(null)
   const mover = (d: 1 | -1) => {
     if (!chamados.length) return
-    const i = chamados.findIndex((c) => c.id === sel)
-    const prox = chamados[Math.min(Math.max(i + d, 0), chamados.length - 1)] ?? chamados[0]
+    const ordem = grupos.flatMap((g) => g.itens)
+    const i = ordem.findIndex((c) => c.id === sel)
+    const prox = ordem[Math.min(Math.max(i + d, 0), ordem.length - 1)] ?? ordem[0]
     selecionar(prox.id)
     lista.current?.querySelector(`[data-id="${prox.id}"]`)?.scrollIntoView({ block: 'nearest' })
   }
@@ -149,13 +188,6 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
 
   const base = chamados.find((c) => c.id === sel) ?? todos.find((c) => c.id === sel) ?? (detalhe?.chamado.id === sel ? detalhe.chamado : null)
 
-  // agrupa por dia do contato
-  const grupos: { dia: string; itens: Chamado[] }[] = []
-  for (const c of chamados) {
-    const g = grupos[grupos.length - 1]
-    if (g?.dia === c.data_contato) g.itens.push(c)
-    else grupos.push({ dia: c.data_contato, itens: [c] })
-  }
   const aberto = !!base
 
   const folha = (
@@ -200,7 +232,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
               ))}
             </Segmentado>
             <Segmentado className="shrink-0">
-              <Link href={url({ marca: null, id: null })} replace scroll={false} className={segItem(rede.marcaSel === null)}>Todas as marcas</Link>
+              <Link href={url({ marca: 'todas', id: null })} replace scroll={false} className={segItem(rede.marcaSel === null)}>Todas as marcas</Link>
               {rede.marcas.map((m) => (
                 <Link key={m.id} href={url({ marca: m.id, id: null })} replace scroll={false} className={segItem(rede.marcaSel === m.id)}>{m.nome}</Link>
               ))}
@@ -242,7 +274,10 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
         <div ref={lista} role="listbox" aria-label="Chamados">
           {grupos.map((g) => (
             <div key={g.dia}>
-              <GrupoDia>{rotuloDia(g.dia, hoje)} · <span className="num">{g.itens.length}</span></GrupoDia>
+              <GrupoDia>
+                {g.atrasado ? <span className="text-negative">Anterior · {rotuloDia(g.dia, hoje)} (não concluído)</span> : rotuloDia(g.dia, hoje)}
+                {status === 'agendado' && !g.atrasado ? ' · visitas' : ''} · <span className="num">{g.itens.length}</span>
+              </GrupoDia>
               {g.itens.map((c) => {
                 const on = c.id === sel
                 const sit = situacaoDe(c)
@@ -252,7 +287,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                     onClick={() => selecionar(on ? null : c.id)} onKeyDown={(e) => e.key === 'Enter' && selecionar(c.id)}
                     className={`${linhaLista(on)} grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[48px_58px_minmax(0,1fr)_auto] ${aberto ? 'xl:grid-cols-[48px_58px_minmax(0,1.3fr)_minmax(0,1fr)_108px]' : 'lg:grid-cols-[48px_58px_minmax(0,1.3fr)_minmax(0,1.1fr)_120px_108px]'} lg:gap-x-3.5`}>
                     <span className="num text-[12.5px] text-soft">
-                      {c.hora_contato.slice(0, 5)}
+                      {status === 'agendado' ? <b className="font-semibold text-fg" title="Hora da visita">{c.agendado_hora?.slice(0, 5) ?? '—'}</b> : c.hora_contato.slice(0, 5)}
                       <span className="mt-0.5 flex items-center gap-1 text-faint" title={c.canal === 'whatsapp' ? 'WhatsApp' : 'Ligação'}>
                         {c.canal === 'whatsapp' ? <MessageCircle size={11} /> : <Phone size={11} />}
                         {c.turno !== 'comercial' && <span className={`size-1.5 rounded-full ${c.turno === 'noite' ? 'bg-[var(--st-no_local)]' : 'bg-[var(--st-orcamento)]'}`} title={c.turno === 'noite' ? 'Noite' : 'Fim de semana'} />}
