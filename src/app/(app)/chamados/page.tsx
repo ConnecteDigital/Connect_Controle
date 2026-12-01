@@ -1,12 +1,11 @@
 import { redirect } from 'next/navigation'
 import { carregarApp } from '@/lib/app-dados'
 import { listarChamados, obterChamado } from '@/lib/db/chamados'
-import { hojeSP, periodo, type Atalho } from '@/lib/domain/periodo'
+import { hojeSP, lerPeriodo } from '@/lib/domain/periodo'
 import { ehSituacao } from '@/lib/domain/situacao'
 import { romaneioDoChamado } from '@/lib/romaneio-chamado'
 import { podeOperar, podeVer, telaInicial } from '@/lib/permissoes'
 import { ListaChamados } from './ListaChamados'
-import { PERIODOS } from './periodos'
 import type { DadosPeek } from './PeekChamado'
 
 export const metadata = { title: 'Chamados' }
@@ -18,8 +17,8 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
   if (!podeVer(papel, 'chamados')) redirect(telaInicial(papel))
   if (!contexto) return null
 
-  const per = (PERIODOS.some((p) => p.v === sp.p) ? sp.p : 'hoje') as Atalho | 'tudo'
-  const intervalo = per === 'tudo' ? null : periodo(per)
+  const escolhido = lerPeriodo(sp, 'hoje')
+  const intervalo = escolhido.periodo
   const status = ehSituacao(sp.s) ? sp.s : null
   const id = sp.id && /^[0-9a-f-]{36}$/i.test(sp.id) ? sp.id : null
 
@@ -44,7 +43,7 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
   }
 
   return (
-    <ListaChamados todos={todos} per={per} periodoLabel={intervalo?.label ?? null} status={status} q={sp.q}
+    <ListaChamados todos={todos} per={escolhido.chave} de={intervalo?.inicio} ate={intervalo?.fim} periodoLabel={intervalo?.label ?? null} status={status} q={sp.q}
       pracaNome={praca?.nome} marcaNome={marca?.nome} cad={cad} detalhe={detalhe} selecionado={detalhe ? id : null}
       destaqueRomaneio={sp.romaneio === '1'} abrirOs={sp.os === '1'} podeOperar={podeOperar(papel)} hoje={hojeSP()} />
   )

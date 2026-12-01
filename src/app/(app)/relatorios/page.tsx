@@ -3,11 +3,9 @@ import { redirect } from 'next/navigation'
 import { carregarApp } from '@/lib/app-dados'
 import { podeVer, telaInicial } from '@/lib/permissoes'
 import { carregarRelatorio } from '@/lib/db/relatorios'
-import { somaDias } from '@/lib/db/painel'
-import { periodo } from '@/lib/domain/periodo'
-import { PERIODOS } from '../painel/formato'
-import { Relatorios, type PeriodoRel } from './Relatorios'
-import { dataValida } from './rotulos'
+import { resumoPorZona } from '@/lib/db/zonas'
+import { lerPeriodo } from '@/lib/domain/periodo'
+import { Relatorios } from './Relatorios'
 
 export const metadata: Metadata = { title: 'Relatórios' }
 
@@ -17,7 +15,7 @@ const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
 /**
  * Relatórios da rede (master, financeiro, visualizador). Praça padrão: a do
  * contexto, com opção "Rede toda" (?praca=todas). Período: atalhos ou
- * intervalo personalizado (?p=personalizado&de=&ate=, até 1 ano).
+ * intervalo livre (?p=custom&de=&ate=, até 1 ano).
  */
 export default async function RelatoriosPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
@@ -25,24 +23,21 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
   const papel = sessao.profile.papel
   if (!podeVer(papel, 'relatorios')) redirect(telaInicial(papel))
 
-  // período
-  const atalho = PERIODOS.find((p) => p.v === um(sp.p))?.v ?? 'mes'
-  let per: PeriodoRel = atalho
-  let { inicio, fim } = periodo(atalho)
-  const de = um(sp.de)
-  const ate = um(sp.ate)
-  if (um(sp.p) === 'personalizado' && dataValida(de) && dataValida(ate)) {
-    per = 'personalizado'
-    ;[inicio, fim] = de <= ate ? [de, ate] : [ate, de]
-    if (somaDias(inicio, 366) < fim) inicio = somaDias(fim, -366)
-  }
+  // período (sem "tudo": relatório pesado demais)
+  const escolhido = lerPeriodo(sp, 'mes', { permitidos: ['hoje', 'ontem', 'semana', 'mes', 'mes_passado', 'ano', 'ano_passado'], maxDias: 366 })
+  const per = escolhido.chave
+  const { inicio, fim } = escolhido.periodo!
 
   // praça: padrão a do contexto; "todas" = rede toda
   const pracaParam = um(sp.praca)
   const pracaSel = pracaParam === 'todas' ? null : cad.pracasTodas.find((p) => p.id === (pracaParam ?? contexto?.praca_id))?.id ?? null
   const marcaSel = cad.marcas.find((m) => m.id === um(sp.m))?.id ?? null
 
-  const dados = await carregarRelatorio(sb, { inicio, fim, praca_id: pracaSel, marca_id: marcaSel })
+  const temZonas = !!pracaSel && cad.regioes.some((r) => r.praca_id === pracaSel)
+  const [dados, zonas] = await Promise.all([
+    carregarRelatorio(sb, { inicio, fim, praca_id: pracaSel, marca_id: marcaSel }),
+    temZonas ? resumoPorZona(sb, { praca_id: pracaSel!, marca_id: marcaSel, inicio, fim }) : Promise.resolve(null),
+  ])
 
   return (
     <Relatorios
@@ -56,6 +51,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
       pracas={cad.pracasTodas.map((p) => ({ id: p.id, nome: p.nome }))}
       marcas={cad.marcas.map((m) => ({ id: m.id, nome: m.nome_curto ?? m.nome, cor: m.cor }))}
       dados={dados}
+      zonas={zonas}
     />
   )
 }

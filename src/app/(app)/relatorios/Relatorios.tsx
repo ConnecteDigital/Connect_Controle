@@ -2,23 +2,24 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'motion/react'
-import { CalendarRange, Download, MessageCircle, Phone } from 'lucide-react'
-import { Kpi, Ponto, Segmentado, btn, chipFiltro, inputCls, segItem } from '@/components/ui'
-import type { AtalhoPainel } from '@/lib/db/painel'
+import { Download, MessageCircle, Phone } from 'lucide-react'
+import { Kpi, Ponto, btn, chipFiltro } from '@/components/ui'
+import { FiltroPeriodo } from '@/components/FiltroPeriodo'
+import type { ChavePeriodo } from '@/lib/domain/periodo'
 import type { DadosRelatorio, LinhaGrupo, StatusPerda } from '@/lib/db/relatorios'
-import { PERIODOS, n, pct, reais, taxa } from '../painel/formato'
+import type { LinhaZona } from '@/lib/db/zonas'
+import { n, pct, reais, taxa } from '../painel/formato'
 import { STATUS_PERDA } from './rotulos'
 import { baixarCsv, montaCsv } from './csv'
 
 /* =====================================================================
    Relatórios (master, financeiro, visualizador). Só apresentação: os
    dados chegam agregados do servidor. Filtros na URL:
-   ?p=<atalho|personalizado>&de=&ate=&praca=<id|todas>&m=<marca>
+   ?p=<atalho|custom>&de=&ate=&praca=<id|todas>&m=<marca>
    ===================================================================== */
 
-export type PeriodoRel = AtalhoPainel | 'personalizado'
+export type PeriodoRel = ChavePeriodo
 
 export interface PropsRelatorios {
   base: string
@@ -32,6 +33,8 @@ export interface PropsRelatorios {
   pracas: { id: string; nome: string }[]
   marcas: { id: string; nome: string; cor: string | null }[]
   dados: DadosRelatorio
+  /** divisão por zona (só praças com zonas — Rio) */
+  zonas?: LinhaZona[] | null
 }
 
 const suave = { duration: 0.32, ease: [0.2, 0.8, 0.2, 1] } as const
@@ -39,16 +42,10 @@ const barra = (v: number, max: number) => `${max > 0 ? Math.max(1.5, (100 * v) /
 
 export function Relatorios(props: PropsRelatorios) {
   const { base, per, pracaSel, marcaSel, pracas, marcas, dados } = props
-  const router = useRouter()
-  const [intervaloAberto, setIntervaloAberto] = useState(per === 'personalizado')
-  const [de, setDe] = useState(props.inicio)
-  const [ate, setAte] = useState(props.fim)
-
-  const href = (mud: { p?: PeriodoRel; de?: string; ate?: string; praca?: string | null; m?: string | null }) => {
+  const href = (mud: { praca?: string | null; m?: string | null }) => {
     const q = new URLSearchParams()
-    const p = mud.p ?? per
-    q.set('p', p)
-    if (p === 'personalizado') { q.set('de', mud.de ?? props.inicio); q.set('ate', mud.ate ?? props.fim) }
+    q.set('p', per)
+    if (per === 'custom') { q.set('de', props.inicio); q.set('ate', props.fim) }
     const pr = mud.praca !== undefined ? mud.praca : pracaSel
     q.set('praca', pr ?? 'todas')
     const m = mud.m !== undefined ? mud.m : marcaSel
@@ -64,13 +61,6 @@ export function Relatorios(props: PropsRelatorios) {
     const csv = montaCsv(dados, { periodo: props.periodoTexto, praca: pracaNome, marca: marcaNome })
     const nomePraca = pracaNome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
     baixarCsv(csv, `relatorio_${nomePraca}_${props.inicio}_${props.fim}.csv`)
-  }
-
-  const aplicarIntervalo = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!de || !ate) return
-    const [a, b] = de <= ate ? [de, ate] : [ate, de]
-    router.push(href({ p: 'personalizado', de: a, ate: b }), { scroll: false })
   }
 
   return (
@@ -92,17 +82,7 @@ export function Relatorios(props: PropsRelatorios) {
       {/* ------------------------------------------------------------ filtros */}
       <div className="flex flex-col gap-2.5 rounded-[26px] bg-surface p-3 shadow-sombra sm:p-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="no-scrollbar max-w-full overflow-x-auto">
-            <Segmentado>
-              {PERIODOS.map((p) => (
-                <Link key={p.v} href={href({ p: p.v })} scroll={false} onClick={() => setIntervaloAberto(false)} className={segItem(per === p.v)}>{p.l}</Link>
-              ))}
-            </Segmentado>
-          </div>
-          <button type="button" onClick={() => setIntervaloAberto((v) => !v)} aria-expanded={intervaloAberto}
-            className={chipFiltro(per === 'personalizado' || intervaloAberto)}>
-            <CalendarRange size={14} />{per === 'personalizado' ? `${props.inicio.slice(8, 10)}/${props.inicio.slice(5, 7)} – ${props.fim.slice(8, 10)}/${props.fim.slice(5, 7)}` : 'Personalizado'}
-          </button>
+          <FiltroPeriodo chave={per} de={props.inicio} ate={props.fim} limpar={[]} />
           <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
             <Link href={href({ m: null })} scroll={false} className={chipFiltro(!marcaSel)}>Todas</Link>
             {marcas.map((m) => (
@@ -111,24 +91,6 @@ export function Relatorios(props: PropsRelatorios) {
           </div>
         </div>
 
-        <AnimatePresence initial={false}>
-          {intervaloAberto && (
-            <motion.form key="intervalo" onSubmit={aplicarIntervalo} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
-              transition={suave} className="overflow-hidden">
-              <div className="flex flex-wrap items-end gap-2 pt-0.5">
-                <label className="flex min-w-0 flex-1 flex-col gap-1 sm:max-w-[180px]">
-                  <span className="pl-1 text-[12px] text-soft">De</span>
-                  <input type="date" value={de} max={ate || undefined} onChange={(e) => setDe(e.target.value)} className={`${inputCls} rounded-full`} required />
-                </label>
-                <label className="flex min-w-0 flex-1 flex-col gap-1 sm:max-w-[180px]">
-                  <span className="pl-1 text-[12px] text-soft">Até</span>
-                  <input type="date" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} className={`${inputCls} rounded-full`} required />
-                </label>
-                <button type="submit" className={`${btn.tinta} w-full sm:w-auto`}>Ver intervalo</button>
-              </div>
-            </motion.form>
-          )}
-        </AnimatePresence>
 
         <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3 sm:-mx-3.5 sm:px-3.5">
           <Link href={href({ praca: null })} scroll={false} className={chipFiltro(!pracaSel)}>Rede toda</Link>
@@ -154,6 +116,7 @@ export function Relatorios(props: PropsRelatorios) {
       ) : (
         <>
           <Funil f={dados.funil} />
+          {props.zonas && <PorZona linhas={props.zonas} />}
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 lg:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-3.5">
               <MotivosPerda perdas={dados.perdas} contatos={t.contatos} />
@@ -372,6 +335,55 @@ function Terceirizados({ lista }: { lista: DadosRelatorio['terceirizados'] }) {
       ) : (
         <p className="py-8 text-center text-[13px] text-soft">Nenhum serviço terceirizado no período.</p>
       )}
+    </Secao>
+  )
+}
+
+const CORES_ZONA = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#db2777']
+
+function PorZona({ linhas }: { linhas: LinhaZona[] }) {
+  const max = Math.max(1, ...linhas.map((l) => l.total))
+  const cols: { k: keyof LinhaZona['por']; l: string; cor: string }[] = [
+    { k: 'aprovado', l: 'Aprovados', cor: 'var(--st-executado)' },
+    { k: 'agendado', l: 'Agendados', cor: 'var(--st-agendado)' },
+    { k: 'orcamento', l: 'Orçamento', cor: 'var(--st-orcamento)' },
+    { k: 'chamado', l: 'Chamado', cor: 'var(--st-chamado)' },
+    { k: 'recusado', l: 'Recusados', cor: 'var(--st-cancelado)' },
+  ]
+  return (
+    <Secao titulo="Por zona" sub="Organização interna do Rio · pela zona marcada no chamado">
+      <div className="-mx-1 overflow-x-auto">
+        <table className="w-full min-w-[640px] text-[13px]">
+          <thead>
+            <tr className="text-left text-[11.5px] text-faint">
+              <th className="px-1 pb-2 font-medium">Zona</th>
+              <th className="px-1 pb-2 text-right font-medium">Contatos</th>
+              {cols.map((c) => <th key={c.k} className="px-1 pb-2 text-right font-medium">{c.l}</th>)}
+              <th className="px-1 pb-2 text-right font-medium">Conversão</th>
+              <th className="px-1 pb-2 text-right font-medium">Faturado</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {linhas.map((z, i) => (
+              <tr key={z.regiao_id ?? 'sem'}>
+                <td className="px-1 py-2.5">
+                  <span className="flex items-center gap-2 font-semibold">
+                    <span className="size-2 rounded-full" style={{ background: z.regiao_id ? CORES_ZONA[i % CORES_ZONA.length] : 'var(--border-strong)' }} />
+                    {z.nome}
+                  </span>
+                  <span className="mt-1.5 block h-1.5 rounded-full bg-chip">
+                    <span className="block h-full rounded-full bg-primary" style={{ width: barra(z.total, max) }} />
+                  </span>
+                </td>
+                <td className="num px-1 py-2.5 text-right font-semibold">{n(z.total)}</td>
+                {cols.map((c) => <td key={c.k} className="num px-1 py-2.5 text-right text-soft">{n(z.por[c.k])}</td>)}
+                <td className="num px-1 py-2.5 text-right">{pct(taxa(z.por.aprovado, z.total))}</td>
+                <td className="num px-1 py-2.5 text-right font-semibold">{reais(z.faturado)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Secao>
   )
 }

@@ -5,7 +5,7 @@ import { validaMudanca, PROXIMOS } from './status'
 import { preencheModelo, descricaoServico, camposDoModelo } from './modelo-texto'
 import { formataDinheiro, parseDinheiro } from './dinheiro'
 import { montaRomaneio, numeroFicha, enderecoCompleto } from './romaneio'
-import { periodo, hojeSP } from './periodo'
+import { periodo, hojeSP, intervalo, lerPeriodo, rotuloIntervalo, dataIsoValida } from './periodo'
 import { mascaraCep, pracaDaCidade, buscaCep } from './cep'
 
 describe('telefone', () => {
@@ -150,5 +150,39 @@ describe('CEP', () => {
     const erro = (async () => new Response(JSON.stringify({ erro: true }))) as typeof fetch
     expect(await buscaCep('00000-000', erro)).toBeNull()
     expect(await buscaCep('123', fake)).toBeNull()
+  })
+})
+
+describe('período escolhido (filtro de datas)', () => {
+  const agora = new Date('2026-11-28T15:00:00Z')
+  it('ano e ano passado', () => {
+    expect(periodo('ano', agora)).toMatchObject({ inicio: '2026-01-01', fim: '2026-12-31', label: 'Este ano' })
+    expect(periodo('ano_passado', agora)).toMatchObject({ inicio: '2025-01-01', fim: '2025-12-31' })
+  })
+  it('rótulo do intervalo', () => {
+    expect(rotuloIntervalo('2026-11-01', '2026-11-15', agora)).toBe('01/11 – 15/11')
+    expect(rotuloIntervalo('2026-11-05', '2026-11-05', agora)).toBe('05/11/2026')
+    expect(rotuloIntervalo('2025-12-20', '2026-01-10', agora)).toBe('20/12/25 – 10/01/26')
+  })
+  it('intervalo invertido é corrigido', () => {
+    expect(intervalo('2026-11-15', '2026-11-01', agora)).toMatchObject({ inicio: '2026-11-01', fim: '2026-11-15' })
+  })
+  it('datas válidas', () => {
+    expect(dataIsoValida('2026-02-29')).toBe(false)
+    expect(dataIsoValida('2028-02-29')).toBe(true)
+    expect(dataIsoValida('2026-13-01')).toBe(false)
+    expect(dataIsoValida(undefined)).toBe(false)
+  })
+  it('lê a URL', () => {
+    expect(lerPeriodo({}, 'hoje', { agora })).toMatchObject({ chave: 'hoje', periodo: { inicio: '2026-11-28' } })
+    expect(lerPeriodo({ p: 'mes_passado' }, 'hoje', { agora })).toMatchObject({ chave: 'mes_passado', periodo: { inicio: '2026-10-01' } })
+    expect(lerPeriodo({ p: 'tudo' }, 'hoje', { agora })).toEqual({ chave: 'tudo', periodo: null })
+    expect(lerPeriodo({ p: 'tudo' }, 'mes', { agora, permitidos: ['hoje', 'mes'] }).chave).toBe('mes')
+    expect(lerPeriodo({ p: 'xyz' }, 'mes', { agora }).chave).toBe('mes')
+    expect(lerPeriodo({ p: 'custom', de: '2026-11-15', ate: '2026-11-01' }, 'hoje', { agora }))
+      .toMatchObject({ chave: 'custom', periodo: { inicio: '2026-11-01', fim: '2026-11-15', label: '01/11 – 15/11' } })
+    expect(lerPeriodo({ p: 'personalizado', de: '2026-11-01', ate: '2026-11-02' }, 'hoje', { agora }).chave).toBe('custom')
+    expect(lerPeriodo({ p: 'custom', de: 'lixo', ate: '2026-11-02' }, 'semana', { agora }).chave).toBe('semana')
+    expect(lerPeriodo({ p: 'custom', de: '2024-01-01', ate: '2026-11-01' }, 'hoje', { agora, maxDias: 366 }).periodo?.inicio).toBe('2025-10-31')
   })
 })

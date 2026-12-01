@@ -24,6 +24,7 @@ export interface OsLista extends Omit<OrdemServico, 'pagamentos'> {
     numero: string
     praca_id: string
     marca_id: string
+    regiao_id?: string | null
     nome_contato: string | null
     telefone: string | null
     logradouro: string | null
@@ -63,7 +64,7 @@ export interface FiltroOs {
 }
 
 const SELECT = `*, itens:os_itens(*), tecnico:tecnicos(nome),
-  chamado:chamados!inner(id, numero, praca_id, marca_id, nome_contato, telefone, logradouro, numero_endereco, complemento, bairro, cidade, problema, excluido_em)`
+  chamado:chamados!inner(id, numero, praca_id, marca_id, regiao_id, nome_contato, telefone, logradouro, numero_endereco, complemento, bairro, cidade, problema, excluido_em)`
 
 type Linha = Omit<OsLista, 'tecnico_nome'> & { tecnico: { nome: string } | null; chamado: OsLista['chamado'] & { excluido_em?: string | null } }
 

@@ -5,10 +5,10 @@ import { podeVer, telaInicial, veRedeToda } from '@/lib/permissoes'
 import {
   faturadoPorDia, periodoComparacao, ranking, resumoPracas, somaDias, totalGeral, type FiltroPainel,
 } from '@/lib/db/painel'
-import { hojeSP, periodo } from '@/lib/domain/periodo'
+import { hojeSP, lerPeriodo } from '@/lib/domain/periodo'
 import { dataBR } from '@/lib/domain/formato'
 import { Painel } from './Painel'
-import { PERIODOS, ddmm } from './formato'
+import { ddmm } from './formato'
 
 export const metadata: Metadata = { title: 'Painel' }
 
@@ -26,8 +26,9 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
   if (!podeVer(papel, 'painel')) redirect(telaInicial(papel))
 
   const rede = veRedeToda(papel)
-  const per = PERIODOS.find((p) => p.v === um(sp.p))?.v ?? 'hoje'
-  const intervalo = periodo(per)
+  const escolhido = lerPeriodo(sp, 'hoje', { permitidos: ['hoje', 'ontem', 'semana', 'mes', 'mes_passado', 'ano', 'ano_passado'], maxDias: 366 })
+  const per = escolhido.chave
+  const intervalo = escolhido.periodo!
   const hoje = hojeSP()
 
   // rede: marca e praça opcionais pela URL; atendente: travado na linha dela
@@ -62,6 +63,8 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
       base="/painel"
       rede={rede}
       per={per}
+      inicio={intervalo.inicio}
+      fim={intervalo.fim}
       marcaSel={rede ? marcaSel : null}
       pracaSel={rede ? pracaSel : null}
       periodoLabel={intervalo.label}

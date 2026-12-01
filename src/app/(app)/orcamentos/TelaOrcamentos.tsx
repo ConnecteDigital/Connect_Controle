@@ -7,7 +7,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ArrowUpRight, Check, Copy, Pencil, Plus, RotateCcw, Search, Send, X } from 'lucide-react'
 import { AreaPeek, Bolha, Etapas, FolhaLista, GrupoDia, Info, InfoGrade, IniciaisStatus, LinhaTempo, PeekCabecalho, PeekCorpo,
   PeekSecao, Proximo, linhaLista, selecionarNaUrl } from '@/components/peek'
-import { Segmentado, Vazio, btn, chipFiltro, segItem, textareaCls } from '@/components/ui'
+import { Vazio, btn, chipFiltro, textareaCls } from '@/components/ui'
+import { FiltroPeriodo } from '@/components/FiltroPeriodo'
 import { useToast } from '@/components/Toast'
 import { formataDinheiro } from '@/lib/domain/dinheiro'
 import { formataTelefone } from '@/lib/domain/telefone'
@@ -16,7 +17,7 @@ import { aprovarOrcamento, marcarOrcamentoEnviado, reabrirOrcamento, recusarOrca
 import type { Servico } from '@/lib/types'
 import { EditorOrcamento, type RascunhoOrcamento } from './EditorOrcamento'
 import {
-  PERIODOS, agruparPorDia, dataHoraSP, ddmm, ddmmaaaa, diaSP, dinheiroCurto, enderecoCurto, linkWhatsapp, numeroCurto, rotuloDia, semAcento, somaDias,
+  agruparPorDia, noPeriodo, dataHoraSP, ddmm, ddmmaaaa, diaSP, dinheiroCurto, enderecoCurto, linkWhatsapp, numeroCurto, rotuloDia, semAcento, somaDias,
   type Per,
 } from './comum'
 
@@ -30,6 +31,9 @@ export interface TelaOrcamentosProps {
   /** orçamento pedido no ?id= que não está no período (abre o painel mesmo assim) */
   extra?: Orcamento | null
   per: Per
+  de?: string
+  ate?: string
+  perLabel: string
   hoje: string
   contexto: { praca_id: string; marca_id: string }
   pracaNome: string
@@ -81,15 +85,15 @@ export function TelaOrcamentos(p: TelaOrcamentosProps) {
 
   const emEdicao = editor.id ? (p.orcamentos.find((o) => o.id === editor.id) ?? (p.extra?.id === editor.id ? p.extra : null)) : null
 
-  const linkPer = (v: Per) => {
+  const linkEscopo = (e: 'linha' | 'praca') => {
     const q = new URLSearchParams()
-    q.set('p', v)
-    if (p.escopo === 'praca') q.set('escopo', 'praca')
+    q.set('p', p.per)
+    if (p.per === 'custom' && p.de && p.ate) { q.set('de', p.de); q.set('ate', p.ate) }
+    if (e === 'praca') q.set('escopo', 'praca')
     return `/orcamentos?${q}`
   }
-  const linkEscopo = (e: 'linha' | 'praca') => `/orcamentos?p=${p.per}${e === 'praca' ? '&escopo=praca' : ''}`
   const totalAberto = buscados.filter((x) => x.st === 'aberto' || x.st === 'enviado').reduce((s, x) => s + x.o.total, 0)
-  const perNo = PERIODOS.find((x) => x.v === p.per)?.no ?? ''
+  const perNo = noPeriodo(p.per, p.perLabel)
 
   const campoBusca = (cls: string) => (
     <label className={`relative ${cls}`}>
@@ -112,9 +116,7 @@ export function TelaOrcamentos(p: TelaOrcamentosProps) {
         <span className="text-faint"> · <span className="whitespace-nowrap">{todos.length} {perNo}</span>{totalAberto > 0 && <> · <span className="whitespace-nowrap"><b className="num font-semibold text-soft">{dinheiroCurto(totalAberto)}</b> em aberto</span></>}</span>
       </>}
       direita={<>
-        <Segmentado>
-          {PERIODOS.map((x) => <Link key={x.v} href={linkPer(x.v)} className={segItem(p.per === x.v)}>{x.l}</Link>)}
-        </Segmentado>
+        <FiltroPeriodo chave={p.per} de={p.de} ate={p.ate} comTudo />
         {p.podeEditar && (
           <button type="button" className={`${btn.primario} max-sm:w-10 max-sm:px-0`} onClick={() => setEditor({ aberto: true, id: null })} aria-label="Novo orçamento">
             <Plus size={16} strokeWidth={2.4} /><span className="hidden sm:inline">Novo orçamento</span>

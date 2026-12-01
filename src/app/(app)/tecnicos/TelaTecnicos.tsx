@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useMemo, useState, useTransition, type CSSProperties } from 'react'
+import { FiltroPeriodo } from '@/components/FiltroPeriodo'
+import type { ChavePeriodo } from '@/lib/domain/periodo'
 import Link from 'next/link'
 import { motion } from 'motion/react'
 import { MessageCircle, Plus, Users } from 'lucide-react'
@@ -19,8 +21,12 @@ import { Editavel, InterruptorSalvo, SelecaoEditavel, Interruptor } from '../con
 export interface TelaTecnicosProps {
   tecnicos: TecnicoLinha[]
   pracas: Pick<Praca, 'id' | 'nome'>[]
-  /** "novembro de 2026" */
-  mes: string
+  /** complemento de frase do período: "em novembro de 2026", "no mês passado", "de 01/11 – 15/11" */
+  quando?: string
+  /** (antigo) "novembro de 2026" — usado se não vier `quando` */
+  mes?: string
+  /** período escolhido (para o filtro de datas) */
+  periodo?: { chave: ChavePeriodo; de: string; ate: string }
   idInicial?: string | null
   /** últimas OS já carregadas (do técnico aberto pelo link, ou na prévia) */
   ultimasIniciais?: Record<string, UltimaOs[]>
@@ -30,7 +36,8 @@ const COR_TECNICO = 'var(--st-agendado)'
 const pct = (n: number) => `${Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
 const curto = (v: number) => formataDinheiro(v).replace(/,00$/, '')
 
-export function TelaTecnicos({ tecnicos: base, pracas, mes, idInicial = null, ultimasIniciais = {} }: TelaTecnicosProps) {
+export function TelaTecnicos({ tecnicos: base, pracas, quando: quandoProp, mes: mesAntigo, periodo, idInicial = null, ultimasIniciais = {} }: TelaTecnicosProps) {
+  const quando = quandoProp ?? `em ${mesAntigo ?? ''}`
   const toast = useToast()
   const [sel, setSel] = useState<string | null>(idInicial)
   const [filtro, setFiltro] = useState<string>('todos')
@@ -72,8 +79,13 @@ export function TelaTecnicos({ tecnicos: base, pracas, mes, idInicial = null, ul
   const lista = (
     <FolhaLista
       titulo="Técnicos"
-      sub={<span className="num">{ativos.length} ativos · {curto(faturadoMes)} faturado em {mes}</span>}
-      direita={<button type="button" className={btn.primario} onClick={() => setNovo(true)}><Plus size={16} strokeWidth={2.4} /> Novo técnico</button>}
+      sub={<span className="num">{ativos.length} ativos · {curto(faturadoMes)} faturado {quando}</span>}
+      direita={
+        <div className="flex flex-wrap items-center gap-2">
+          {periodo && <FiltroPeriodo chave={periodo.chave} de={periodo.de} ate={periodo.ate} />}
+          <button type="button" className={btn.primario} onClick={() => setNovo(true)}><Plus size={16} strokeWidth={2.4} /> Novo técnico</button>
+        </div>
+      }
       filtros={
         <>
           <button type="button" className={chipFiltro(filtro === 'todos')} onClick={() => setFiltro('todos')}>Todos <em className="num not-italic opacity-60">{ativos.length}</em></button>
@@ -134,7 +146,7 @@ export function TelaTecnicos({ tecnicos: base, pracas, mes, idInicial = null, ul
   )
 
   const peek = atual && (
-    <PainelTecnico key={atual.id} t={atual} pracas={pracas} mes={mes} nomePraca={nomePraca}
+    <PainelTecnico key={atual.id} t={atual} pracas={pracas} quando={quando} nomePraca={nomePraca}
       ultimas={ultimas[atual.id]} aoFechar={fechar} salvar={(c) => salvarCampo(atual.id, c)} />
   )
 
@@ -149,10 +161,10 @@ export function TelaTecnicos({ tecnicos: base, pracas, mes, idInicial = null, ul
 
 /* ------------------------------------------------------------------ painel */
 
-function PainelTecnico({ t, pracas, mes, nomePraca, ultimas, aoFechar, salvar }: {
+function PainelTecnico({ t, pracas, quando, nomePraca, ultimas, aoFechar, salvar }: {
   t: TecnicoLinha
   pracas: Pick<Praca, 'id' | 'nome'>[]
-  mes: string
+  quando: string
   nomePraca: (id: string | null) => string
   ultimas: UltimaOs[] | 'carregando' | undefined
   aoFechar: () => void
@@ -168,7 +180,7 @@ function PainelTecnico({ t, pracas, mes, nomePraca, ultimas, aoFechar, salvar }:
         {/* números do mês */}
         <div className="px-3.5">
           <div className="grid grid-cols-2 gap-2">
-            <Numero rotulo="Visitas" valor={n.visitas} detalhe={`agendadas em ${mes.split(' ')[0]}`} />
+            <Numero rotulo="Visitas" valor={n.visitas} detalhe={`agendadas ${quando.replace(/ de \d{4}$/, '')}`} />
             <Numero rotulo="Executadas" valor={n.executadas} detalhe={n.visitas ? `${Math.round((100 * n.executadas) / n.visitas)}% das visitas` : 'OS no mês'} />
             <Numero rotulo="Faturado" valor={curto(n.faturado)} detalhe={n.executadas ? `ticket ${curto(n.faturado / n.executadas)}` : 'sem OS no mês'} />
             <Numero rotulo="Comissão a pagar" valor={curto(n.comissao_a_pagar)} detalhe={`${curto(n.comissao)} gerada no mês`} destaque />

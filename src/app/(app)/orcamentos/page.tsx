@@ -5,7 +5,7 @@ import { listarOrcamentos, obterOrcamento, STATUS_ORCAMENTO, type StatusOrcament
 import { hojeSP } from '@/lib/domain/periodo'
 import { podeOperar, podeVer, telaInicial } from '@/lib/permissoes'
 import { TelaOrcamentos } from './TelaOrcamentos'
-import { lerPeriodo } from './comum'
+import { periodoDaUrl } from './comum'
 
 export const metadata = { title: 'Orçamentos' }
 
@@ -16,7 +16,7 @@ export default async function OrcamentosPage({ searchParams }: { searchParams: P
   if (!podeVer(papel, 'orcamentos')) redirect(telaInicial(papel))
   if (!contexto || !praca) return null
 
-  const { per, de, ate } = lerPeriodo(sp.p)
+  const { per, de, ate, label } = periodoDaUrl(sp)
   // atendente: só a linha atual; master pode abrir a praça toda (todas as marcas)
   const podeVerPraca = papel === 'master'
   const escopo = podeVerPraca && sp.escopo === 'praca' ? 'praca' : 'linha'
@@ -42,7 +42,7 @@ export default async function OrcamentosPage({ searchParams }: { searchParams: P
     <TelaOrcamentos
       rascunho={chamadoBase ? { chamado_id: chamadoBase.id, nome_contato: chamadoBase.nome_contato, telefone: chamadoBase.telefone, logradouro: chamadoBase.logradouro,
         numero_endereco: chamadoBase.numero_endereco, complemento: chamadoBase.complemento, bairro: chamadoBase.bairro, cidade: chamadoBase.cidade, problema: chamadoBase.problema } : null}
-      orcamentos={orcamentos} extra={extra} per={per} hoje={hojeSP()}
+      orcamentos={orcamentos} extra={extra} per={per} de={de} ate={ate} perLabel={label} hoje={hojeSP()}
       contexto={contexto} pracaNome={praca.nome} uf={praca.uf} marcas={marcas}
       escopo={escopo} podeVerPraca={podeVerPraca} podeEditar={podeOperar(papel)}
       servicos={cad.servicos} problemas={cad.problemas.map((x) => x.nome)}

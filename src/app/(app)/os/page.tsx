@@ -2,9 +2,10 @@ import { redirect } from 'next/navigation'
 import { carregarApp } from '@/lib/app-dados'
 import { listarOs, obterOs, STATUS_PAGAMENTO } from '@/lib/db/ordens'
 import { hojeSP } from '@/lib/domain/periodo'
+import { zonasDaPraca } from '@/lib/domain/zonas'
 import { podeFinanceiro, podeOperar, podeVer, telaInicial, veRedeToda } from '@/lib/permissoes'
 import type { StatusPagamento } from '@/lib/types'
-import { lerPeriodo } from '../orcamentos/comum'
+import { periodoDaUrl } from '../orcamentos/comum'
 import { TelaOs } from './TelaOs'
 
 export const metadata = { title: 'Ordens de serviço' }
@@ -16,7 +17,7 @@ export default async function OsPage({ searchParams }: { searchParams: Promise<R
   if (!podeVer(papel, 'os')) redirect(telaInicial(papel))
   if (!contexto) return null
 
-  const { per, de, ate } = lerPeriodo(sp.p)
+  const { per, de, ate, label } = periodoDaUrl(sp)
   // atendente: linha atual. master/financeiro: rede, com praça (padrão: a do contexto) e marca opcionais
   const rede = veRedeToda(papel)
   const pracaId = !rede ? contexto.praca_id
@@ -31,10 +32,11 @@ export default async function OsPage({ searchParams }: { searchParams: Promise<R
 
   return (
     <TelaOs
-      ordens={ordens} extra={extra} per={per} hoje={hojeSP()} rede={rede} pracaId={pracaId} marcaId={marcaId}
+      ordens={ordens} extra={extra} per={per} de={de} ate={ate} perLabel={label} hoje={hojeSP()} rede={rede} pracaId={pracaId} marcaId={marcaId}
       pracas={cad.pracas.map((p) => ({ id: p.id, nome: p.nome }))}
       marcas={cad.marcas.map((m) => ({ id: m.id, nome: m.nome, nome_curto: m.nome_curto }))}
       podePagar={podeOperar(papel) || podeFinanceiro(papel)}
+      zonas={zonasDaPraca(cad.regioes, pracaId)}
       idInicial={sp.id ?? null}
       statusInicial={STATUS_PAGAMENTO.some((s) => s.v === sp.s) ? (sp.s as StatusPagamento) : null}
     />

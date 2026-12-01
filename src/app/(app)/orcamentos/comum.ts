@@ -1,21 +1,23 @@
 // Utilidades de apresentação compartilhadas por Orçamentos e Ordens de serviço.
 import { formataDinheiro } from '@/lib/domain/dinheiro'
-import { hojeSP, periodo, type Atalho } from '@/lib/domain/periodo'
+import { hojeSP, lerPeriodo, type ChavePeriodo } from '@/lib/domain/periodo'
 import { normalizaTelefone, linkWhatsappCompartilhar } from '@/lib/domain/telefone'
 
-export type Per = Extract<Atalho, 'hoje' | 'semana' | 'mes'> | 'tudo'
-export const PERIODOS: { v: Per; l: string; no: string }[] = [
-  { v: 'hoje', l: 'Hoje', no: 'hoje' },
-  { v: 'semana', l: 'Semana', no: 'na semana' },
-  { v: 'mes', l: 'Mês', no: 'no mês' },
-  { v: 'tudo', l: 'Tudo', no: 'no total' },
-]
+export type Per = ChavePeriodo
 
-export function lerPeriodo(v: string | undefined, padrao: Per = 'mes'): { per: Per; de?: string; ate?: string } {
-  const per = (PERIODOS.some((p) => p.v === v) ? v : padrao) as Per
-  if (per === 'tudo') return { per }
-  const i = periodo(per)
-  return { per, de: i.inicio, ate: i.fim }
+/** Período da URL (?p=&de=&ate=) para Orçamentos e OS — com "Tudo". */
+export function periodoDaUrl(sp: Record<string, string | undefined>, padrao: Exclude<Per, 'custom'> = 'mes'): { per: Per; de?: string; ate?: string; label: string } {
+  const { chave, periodo } = lerPeriodo(sp, padrao)
+  return periodo ? { per: chave, de: periodo.inicio, ate: periodo.fim, label: periodo.label } : { per: chave, label: 'Tudo' }
+}
+
+/** Complemento de frase: "R$ 1.200 no mês", "3 orçamentos de 01/11 – 15/11". */
+export function noPeriodo(per: Per, label: string): string {
+  const fixo: Partial<Record<Per, string>> = {
+    hoje: 'hoje', ontem: 'ontem', semana: 'na semana', mes: 'no mês', mes_passado: 'no mês passado',
+    ano: 'no ano', ano_passado: 'no ano passado', tudo: 'no total',
+  }
+  return fixo[per] ?? `de ${label}`
 }
 
 /** "R$ 1.250" quando redondo, "R$ 1.250,50" quando tem centavos. */

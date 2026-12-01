@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowRight, X } from 'lucide-react'
-import { Card, Kpi, Ponto, Segmentado, Vazio, chipFiltro, segItem } from '@/components/ui'
-import { agrupaPorPraca, totalGeral, type AtalhoPainel, type PontoFaturado } from '@/lib/db/painel'
+import { Card, Kpi, Ponto, Vazio, chipFiltro } from '@/components/ui'
+import { agrupaPorPraca, totalGeral, type PontoFaturado } from '@/lib/db/painel'
+import { FiltroPeriodo } from '@/components/FiltroPeriodo'
+import type { ChavePeriodo } from '@/lib/domain/periodo'
 import { STATUS_LABEL } from '@/lib/domain/status'
 import type { LinhaRanking, ResumoPraca, StatusChamado } from '@/lib/types'
 import { GraficoFaturado } from './GraficoFaturado'
-import { PERIODOS, ddmm, n, pct, reais, variacao } from './formato'
+import { ddmm, n, pct, reais, variacao } from './formato'
 
 /* =====================================================================
    Painel da rede (tela de resultado). Só apresentação: recebe tudo pronto
@@ -31,7 +33,10 @@ export interface PropsPainel {
   base: string
   /** gestor/financeiro/visualizador: rede toda; atendente: só a linha dela */
   rede: boolean
-  per: AtalhoPainel
+  per: ChavePeriodo
+  /** período atual (yyyy-mm-dd) — calendário e links do intervalo livre */
+  inicio: string
+  fim: string
   marcaSel: string | null
   pracaSel: string | null
   periodoLabel: string
@@ -71,6 +76,7 @@ export function Painel(props: PropsPainel) {
     const m = mud.m !== undefined ? mud.m : marcaSel
     const pr = mud.praca !== undefined ? mud.praca : pracaSel
     if (p && p !== 'hoje') q.set('p', p)
+    if (p === 'custom') { q.set('de', props.inicio); q.set('ate', props.fim) }
     if (m) q.set('m', m)
     if (pr) q.set('praca', pr)
     const s = q.toString()
@@ -117,15 +123,7 @@ export function Painel(props: PropsPainel) {
 
       {/* ------------------------------------------------------------ filtros */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="no-scrollbar max-w-full overflow-x-auto">
-          <Segmentado>
-            {PERIODOS.map((p) => (
-              <Link key={p.v} href={href({ p: p.v })} scroll={false} aria-current={per === p.v ? 'page' : undefined} className={segItem(per === p.v)}>
-                {p.l}
-              </Link>
-            ))}
-          </Segmentado>
-        </div>
+        <FiltroPeriodo chave={per} de={props.inicio} ate={props.fim} limpar={[]} />
         {rede && (
           <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
             <Link href={href({ m: null })} scroll={false} className={chipFiltro(!marcaSel)}>Todas</Link>

@@ -8,12 +8,13 @@ import { diaIso } from '@/lib/domain/turno'
 import { dataBR } from '@/lib/domain/romaneio'
 import { SITUACOES_CHAMADO, motivoRecusa, situacaoDe, type SituacaoChamado } from '@/lib/domain/situacao'
 import { formataTelefone } from '@/lib/domain/telefone'
-import type { Atalho } from '@/lib/domain/periodo'
+import { zonaDe } from '@/lib/domain/zonas'
+import type { ChavePeriodo } from '@/lib/domain/periodo'
+import { FiltroPeriodo } from '@/components/FiltroPeriodo'
 import { useAtalho } from '@/components/Toast'
-import { StatusPill, Vazio, chipFiltro, segItem, Segmentado } from '@/components/ui'
+import { StatusPill, Vazio, chipFiltro } from '@/components/ui'
 import { AreaPeek, FolhaLista, GrupoDia, IniciaisStatus, linhaLista } from '@/components/peek'
 import { PeekChamado, type DadosPeek } from './PeekChamado'
-import { PERIODOS } from './periodos'
 import type { Cadastros } from '@/lib/db/cadastros'
 import type { Chamado } from '@/lib/types'
 
@@ -30,7 +31,9 @@ function rotuloDia(d: string, hoje: string): string {
 
 export interface ListaProps {
   todos: Chamado[]
-  per: Atalho | 'tudo'
+  per: ChavePeriodo
+  de?: string
+  ate?: string
   periodoLabel: string | null
   status: SituacaoChamado | null
   q?: string
@@ -47,7 +50,7 @@ export interface ListaProps {
   hoje: string
 }
 
-export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje }: ListaProps) {
+export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje }: ListaProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [, start] = useTransition()
@@ -60,22 +63,15 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
   const chamados = useMemo(() => (status ? todos.filter((c) => situacaoDe(c) === status) : todos), [todos, status])
   const conta = (s: SituacaoChamado) => todos.filter((c) => situacaoDe(c) === s).length
   const corSit = (s: SituacaoChamado) => SITUACOES_CHAMADO.find((x) => x.v === s)?.cor
-  // zonas do Rio: cor fixa por zona (Sul, Norte, Oeste, Baixada)
-  const CORES_ZONA = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#db2777']
-  const zona = (id: string | null) => {
-    const r = cad.regioes.find((x) => x.id === id)
-    if (!r) return null
-    const daPraca = cad.regioes.filter((x) => x.praca_id === r.praca_id)
-    return { nome: r.nome.replace(/^Zona /, ''), cor: CORES_ZONA[daPraca.indexOf(r) % CORES_ZONA.length] }
-  }
+  const zona = (id: string | null) => zonaDe(cad.regioes, id)
   const tecnico = (id: string | null) => cad.tecnicos.find((t) => t.id === id)?.nome
 
   const url = useCallback((mudar: Record<string, string | null>) => {
     const p = new URLSearchParams()
-    for (const [k, v] of Object.entries({ p: per, s: status, q: q ?? null, id: sel, ...mudar })) if (v) p.set(k, v)
+    for (const [k, v] of Object.entries({ p: per, de: per === 'custom' ? de ?? null : null, ate: per === 'custom' ? ate ?? null : null, s: status, q: q ?? null, id: sel, ...mudar })) if (v) p.set(k, v)
     const qs = p.toString()
     return qs ? `${pathname}?${qs}` : pathname
-  }, [per, status, q, sel, pathname])
+  }, [per, de, ate, status, q, sel, pathname])
 
   const selecionar = useCallback((id: string | null) => {
     setSel(id)
@@ -126,23 +122,11 @@ export function ListaChamados({ todos, per, periodoLabel, status, q, pracaNome, 
               className="h-9 w-[200px] rounded-full bg-chip pl-9 pr-8 text-[13px] outline-none transition-[width,background,box-shadow] placeholder:text-faint focus:w-[240px] focus:bg-surface focus:shadow-[0_0_0_1px_var(--primary),0_0_0_4px_var(--primary-soft)] max-sm:w-[calc(100vw-64px)] max-sm:focus:w-[calc(100vw-64px)]" />
             {busca && <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-faint hover:text-fg"><X size={13} /></button>}
           </label>
-          <Segmentado className="max-xl:hidden">
-            {PERIODOS.map((p) => (
-              <Link key={p.v} href={url({ p: p.v, id: null })} replace scroll={false} className={segItem(per === p.v)}>{p.l}</Link>
-            ))}
-          </Segmentado>
+          <FiltroPeriodo comTudo chave={per} de={de} ate={ate} />
         </>
       }
       filtros={
         <>
-          {/* período no celular/tablet vira chips */}
-          <span className="flex gap-1.5 xl:hidden">
-            {PERIODOS.slice(0, 4).map((p) => (
-              <Link key={p.v} href={url({ p: p.v, id: null })} replace scroll={false}
-                className={`inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-[12.5px] ${per === p.v ? 'bg-surface font-semibold shadow-[0_0_0_1px_var(--border-strong)]' : 'text-soft'}`}>{p.l}</Link>
-            ))}
-            <span className="mx-1 w-px shrink-0 bg-line" />
-          </span>
           {[{ valor: null as SituacaoChamado | null, label: 'Todos', n: todos.length }, ...SITUACOES_CHAMADO.map((s) => ({ valor: s.v as SituacaoChamado | null, label: s.l, n: conta(s.v) }))]
             .filter((t) => t.valor !== 'terceirizado' || t.n > 0 || t.valor === status)
             .map((t) => (

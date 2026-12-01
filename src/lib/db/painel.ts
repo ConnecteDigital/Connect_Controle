@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { ChavePeriodo } from '@/lib/domain/periodo'
 import type { DimensaoRanking, LinhaRanking, ResumoPraca } from '@/lib/types'
 
 export interface FiltroPainel {
@@ -131,8 +132,19 @@ export type AtalhoPainel = 'hoje' | 'ontem' | 'semana' | 'mes' | 'mes_passado'
  * aconteceram: dia → mesmo dia da semana passada; semana → semana passada até
  * o mesmo dia; mês → mês passado até o mesmo dia; mês passado → o anterior.
  */
-export function periodoComparacao(atalho: AtalhoPainel, inicio: string, fim: string, hoje: string): { inicio: string; fim: string; label: string } {
+export function periodoComparacao(atalho: AtalhoPainel | ChavePeriodo, inicio: string, fim: string, hoje: string): { inicio: string; fim: string; label: string } {
   const ate = fim > hoje ? hoje : fim
+  if (atalho === 'ano' || atalho === 'ano_passado') {
+    // ano anterior, até o mesmo dia
+    const menosUmAno = (d: string) => `${Number(d.slice(0, 4)) - 1}${d.slice(4, 10) === '-02-29' ? '-02-28' : d.slice(4, 10)}`
+    return { inicio: menosUmAno(inicio), fim: menosUmAno(ate), label: atalho === 'ano' ? 'vs. ano passado' : 'vs. ano anterior' }
+  }
+  if (atalho === 'custom' || atalho === 'tudo') {
+    // o mesmo tanto de dias logo antes
+    const dias = Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${inicio}T12:00:00Z`)) / 86400000)
+    const fimAnt = somaDias(inicio, -1)
+    return { inicio: somaDias(fimAnt, -dias), fim: fimAnt, label: 'vs. período anterior' }
+  }
   if (atalho === 'hoje' || atalho === 'ontem') {
     const d = somaDias(inicio, -7)
     const dow = new Date(`${d}T12:00:00Z`).getUTCDay()

@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import Link from 'next/link'
 import { motion } from 'motion/react'
-import { CalendarRange } from 'lucide-react'
 import { formataDinheiro } from '@/lib/domain/dinheiro'
-import { btn, chipFiltro, inputCls } from '@/components/ui'
-import type { AtalhoFin } from '@/lib/db/financeiro'
+import { chipFiltro } from '@/components/ui'
+import type { ChavePeriodo } from '@/lib/domain/periodo'
+import { FiltroPeriodo } from '@/components/FiltroPeriodo'
 
 /* =====================================================================
    Peças comuns de Financeiro, Comissões e Notas: cabeçalho em dois tons,
@@ -15,7 +15,7 @@ import type { AtalhoFin } from '@/lib/db/financeiro'
 
 export interface FiltroTela {
   praca_id: string | null
-  per: AtalhoFin
+  per: Exclude<ChavePeriodo, 'tudo'>
   inicio: string
   fim: string
 }
@@ -72,7 +72,7 @@ export function TopoTela({ titulo, frase, sub, acoes }: { titulo: string; frase:
   )
 }
 
-/** Praça em pílulas ("Rede" + cada praça) e período (Mês / Mês passado / Personalizado). */
+/** Praça em pílulas ("Rede" + cada praça) e período (filtro de datas comum). */
 export function BarraFiltros({ base, filtro, pracas, extra = {} }: {
   base: string
   filtro: FiltroTela
@@ -80,9 +80,7 @@ export function BarraFiltros({ base, filtro, pracas, extra = {} }: {
   /** parâmetros da tela que devem sobreviver à troca de filtro (ex.: aba) */
   extra?: Record<string, string | null>
 }) {
-  const [aberto, setAberto] = useState(false)
   const url = (mudar: Record<string, string | null>) => urlFiltro(base, filtro, { ...extra, ...mudar })
-  const itensPer: { v: AtalhoFin; l: string }[] = [{ v: 'mes', l: 'Mês' }, { v: 'mes_passado', l: 'Mês passado' }]
 
   return (
     <div className="mb-4 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -98,47 +96,8 @@ export function BarraFiltros({ base, filtro, pracas, extra = {} }: {
         })}
       </div>
 
-      <div className="relative self-start lg:self-auto">
-        <div className="inline-flex rounded-full bg-chip p-[3px] dark:bg-surface">
-          {itensPer.map((i) => (
-            <PerItem key={i.v} ativo={filtro.per === i.v} href={url({ p: i.v === 'mes' ? null : i.v, de: null, ate: null })}>{i.l}</PerItem>
-          ))}
-          <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto}
-            className={`relative flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12.5px] transition-colors ${filtro.per === 'custom' ? 'font-semibold text-fg' : 'text-soft hover:text-fg'}`}>
-            {filtro.per === 'custom' && <motion.span layoutId="per-ativo" className="absolute inset-0 rounded-full bg-surface shadow-[0_1px_2px_rgba(0,0,0,.08)] dark:bg-chip" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
-            <CalendarRange size={13} className="relative" />
-            <span className="relative num">{filtro.per === 'custom' ? `${ddmm(filtro.inicio)} – ${ddmm(filtro.fim)}` : 'Período'}</span>
-          </button>
-        </div>
-        {aberto && (
-          <>
-            <div className="fixed inset-0 z-30" onClick={() => setAberto(false)} />
-            <form action={base} method="get" onSubmit={() => setAberto(false)}
-              className="anim-baixo absolute left-0 top-[calc(100%+8px)] z-40 flex w-[290px] flex-col gap-3 rounded-[20px] bg-surface p-4 shadow-float lg:left-auto lg:right-0">
-              {filtro.praca_id && <input type="hidden" name="praca" value={filtro.praca_id} />}
-              {Object.entries(extra).map(([k, v]) => v ? <input key={k} type="hidden" name={k} value={v} /> : null)}
-              <input type="hidden" name="p" value="custom" />
-              <p className="font-display text-[14px] font-semibold">Período personalizado</p>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="flex flex-col gap-1 text-[11.5px] text-soft">De<input type="date" name="de" required defaultValue={filtro.inicio} className={inputCls} /></label>
-                <label className="flex flex-col gap-1 text-[11.5px] text-soft">Até<input type="date" name="ate" required defaultValue={filtro.fim} className={inputCls} /></label>
-              </div>
-              <button type="submit" className={`${btn.tinta} ${btn.pequeno}`}>Aplicar</button>
-            </form>
-          </>
-        )}
-      </div>
+      <FiltroPeriodo chave={filtro.per} de={filtro.inicio} ate={filtro.fim} limpar={[]} className="self-start lg:self-auto" />
     </div>
-  )
-}
-
-function PerItem({ ativo, href, children }: { ativo: boolean; href: string; children: ReactNode }) {
-  return (
-    <Link href={href} scroll={false}
-      className={`relative flex h-8 items-center whitespace-nowrap rounded-full px-3.5 text-[12.5px] transition-colors ${ativo ? 'font-semibold text-fg' : 'text-soft hover:text-fg'}`}>
-      {ativo && <motion.span layoutId="per-ativo" className="absolute inset-0 rounded-full bg-surface shadow-[0_1px_2px_rgba(0,0,0,.08)] dark:bg-chip" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
-      <span className="relative">{children}</span>
-    </Link>
   )
 }
 

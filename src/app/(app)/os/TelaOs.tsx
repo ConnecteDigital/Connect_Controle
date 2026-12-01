@@ -8,14 +8,16 @@ import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, QrCode, Sear
 import { AreaPeek, Bolha, FolhaLista, GrupoDia, Info, InfoGrade, IniciaisStatus, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
   linhaLista, selecionarNaUrl } from '@/components/peek'
 import { Segmentado, Vazio, btn, chipFiltro, inputCls, segItem } from '@/components/ui'
+import { FiltroPeriodo } from '@/components/FiltroPeriodo'
 import { useToast } from '@/components/Toast'
 import { formataDinheiro, parseDinheiro } from '@/lib/domain/dinheiro'
 import { formataTelefone } from '@/lib/domain/telefone'
+import type { ZonaCurta } from '@/lib/domain/zonas'
 import { COR_PAGAMENTO, METODOS, ROTULO_METODO, ROTULO_PAGAMENTO, STATUS_PAGAMENTO, type OsLista } from '@/lib/db/ordens'
 import { registrarPagamentoOs } from '@/app/actions/ordens'
 import type { MetodoPagamento, StatusPagamento } from '@/lib/types'
 import {
-  PERIODOS, agruparPorDia, ddmm, ddmmaaaa, dinheiroCurto, enderecoCurto, linkWhatsapp, numeroCurto, rotuloDia, semAcento, type Per,
+  agruparPorDia, noPeriodo, ddmm, ddmmaaaa, dinheiroCurto, enderecoCurto, linkWhatsapp, numeroCurto, rotuloDia, semAcento, type Per,
 } from '../orcamentos/comum'
 
 /** Tinta no claro; no escuro vira pílula clara (a tinta grafite some sobre a folha). */
@@ -26,6 +28,9 @@ export interface TelaOsProps {
   /** OS pedida no ?id= que não está no período/filtro (abre o painel mesmo assim) */
   extra?: OsLista | null
   per: Per
+  de?: string
+  ate?: string
+  perLabel: string
   hoje: string
   /** rede: master/financeiro escolhem praça e marca; atendente fica na linha atual */
   rede: boolean
@@ -36,6 +41,8 @@ export interface TelaOsProps {
   podePagar: boolean
   idInicial?: string | null
   statusInicial?: StatusPagamento | null
+  /** zonas da praça escolhida (Rio) — vazio nas outras */
+  zonas?: ZonaCurta[]
 }
 
 const falta = (o: Pick<OsLista, 'total' | 'valor_pago'>) => Math.max(Math.round((o.total - o.valor_pago) * 100) / 100, 0)
@@ -44,32 +51,36 @@ export function TelaOs(p: TelaOsProps) {
   const [selId, setSelId] = useState<string | null>(p.idInicial ?? null)
   const [filtro, setFiltro] = useState<StatusPagamento | null>(p.statusInicial ?? null)
   const [busca, setBusca] = useState('')
+  const [zona, setZona] = useState<string | null>(null)
+  const zonas = p.zonas ?? []
 
   const praca = (id: string | null) => p.pracas.find((x) => x.id === id)
   const marca = (id: string | null) => p.marcas.find((x) => x.id === id)
 
   const buscadas = useMemo(() => {
     const b = semAcento(busca.trim())
-    if (!b) return p.ordens
+    const daZona = zona ? p.ordens.filter((o) => o.chamado.regiao_id === zona) : p.ordens
+    if (!b) return daZona
     const dig = b.replace(/\D/g, '')
-    return p.ordens.filter((o) => semAcento([o.numero, o.chamado.numero, o.chamado.nome_contato, o.chamado.bairro, o.tecnico_nome, ...o.itens.map((i) => i.descricao)].join(' ')).includes(b)
+    return daZona.filter((o) => semAcento([o.numero, o.chamado.numero, o.chamado.nome_contato, o.chamado.bairro, o.tecnico_nome, ...o.itens.map((i) => i.descricao)].join(' ')).includes(b)
       || (dig.length >= 4 && (o.chamado.telefone ?? '').replace(/\D/g, '').includes(dig)))
-  }, [p.ordens, busca])
+  }, [p.ordens, busca, zona])
   const visiveis = filtro ? buscadas.filter((o) => o.status_pagamento === filtro) : buscadas
   const conta = (s: StatusPagamento) => buscadas.filter((o) => o.status_pagamento === s).length
   const faturado = buscadas.reduce((s, o) => s + o.total, 0)
   const aReceber = buscadas.reduce((s, o) => s + falta(o), 0)
   const grupos = agruparPorDia(visiveis, (o) => o.data_execucao)
-  const perNo = PERIODOS.find((x) => x.v === p.per)?.no ?? ''
+  const perNo = noPeriodo(p.per, p.perLabel)
 
   const sel = p.ordens.find((o) => o.id === selId) ?? (p.extra?.id === selId ? p.extra : null)
   const selecionar = useCallback((id: string | null) => { setSelId(id); selecionarNaUrl(id) }, [])
   const fechar = useCallback(() => selecionar(null), [selecionar])
   const mudarFiltro = (s: StatusPagamento | null) => { setFiltro(s); selecionarNaUrl(s, 's') }
 
-  const link = (m: { p?: Per; praca?: string | null; marca?: string | null }) => {
+  const link = (m: { praca?: string | null; marca?: string | null }) => {
     const q = new URLSearchParams()
-    q.set('p', m.p ?? p.per)
+    q.set('p', p.per)
+    if (p.per === 'custom' && p.de && p.ate) { q.set('de', p.de); q.set('ate', p.ate) }
     if (p.rede) {
       const pr = 'praca' in m ? m.praca : p.pracaId
       q.set('praca', pr ?? 'rede')
@@ -100,9 +111,7 @@ export function TelaOs(p: TelaOsProps) {
           {aReceber > 0 && <> · <span className="whitespace-nowrap"><b className="num font-semibold text-warning">{dinheiroCurto(aReceber)}</b> a receber</span></>}</span>
       </>}
       direita={
-        <Segmentado>
-          {PERIODOS.map((x) => <Link key={x.v} href={link({ p: x.v })} className={segItem(p.per === x.v)}>{x.l}</Link>)}
-        </Segmentado>
+        <FiltroPeriodo chave={p.per} de={p.de} ate={p.ate} comTudo />
       }
       filtros={
         <div className="flex min-w-full flex-col gap-2">
@@ -121,6 +130,18 @@ export function TelaOs(p: TelaOsProps) {
             )}
             {campoBusca('ml-auto hidden w-56 shrink-0 md:block')}
           </div>
+          {zonas.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="filtro-zona">
+              <span className="mr-0.5 text-[12px] font-medium text-faint">Zona</span>
+              <button type="button" onClick={() => setZona(null)} className={chipFiltro(zona === null)}>Todas</button>
+              {zonas.map((z) => (
+                <button key={z.id} type="button" onClick={() => setZona(zona === z.id ? null : z.id)} className={chipFiltro(zona === z.id)}>
+                  {zona !== z.id && <span className="size-1.5 rounded-full" style={{ background: z.cor }} />}{z.nome}
+                  <em className="num not-italic opacity-60">{p.ordens.filter((o) => o.chamado.regiao_id === z.id).length}</em>
+                </button>
+              ))}
+            </div>
+          )}
           {p.rede && (
             <Segmentado className="shrink-0 self-start">
               <Link href={link({ praca: null })} className={segItem(!p.pracaId)}>Rede toda</Link>
@@ -142,7 +163,7 @@ export function TelaOs(p: TelaOsProps) {
             <span className="num ml-1.5 font-sans normal-case tracking-normal">{dinheiroCurto(g.itens.reduce((s, o) => s + o.total, 0))}</span>
           </GrupoDia>
           {g.itens.map((o) => (
-            <LinhaOs key={o.id} o={o} selecionada={o.id === selId} aoClicar={() => selecionar(o.id === selId ? null : o.id)}
+            <LinhaOs key={o.id} o={o} zona={zonas.find((z) => z.id === o.chamado.regiao_id)} selecionada={o.id === selId} aoClicar={() => selecionar(o.id === selId ? null : o.id)}
               onde={p.rede && (!p.pracaId || !p.marcaId) ? [!p.pracaId && praca(o.chamado.praca_id)?.nome, !p.marcaId && marca(o.chamado.marca_id)?.nome_curto].filter(Boolean).join(' · ') : undefined} />
           ))}
         </div>
@@ -164,7 +185,7 @@ function resumoItens(o: OsLista): string {
   return o.itens[0].descricao + (o.itens.length > 1 ? ` +${o.itens.length - 1}` : '')
 }
 
-function LinhaOs({ o, selecionada, aoClicar, onde }: { o: OsLista; selecionada: boolean; aoClicar: () => void; onde?: string }) {
+function LinhaOs({ o, selecionada, aoClicar, onde, zona }: { o: OsLista; selecionada: boolean; aoClicar: () => void; onde?: string; zona?: ZonaCurta | null }) {
   const cor = COR_PAGAMENTO[o.status_pagamento]
   const resta = falta(o)
   return (
@@ -173,7 +194,14 @@ function LinhaOs({ o, selecionada, aoClicar, onde }: { o: OsLista; selecionada: 
       className={`${linhaLista(selecionada)} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3.5 md:grid-cols-[36px_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.6fr)_96px_92px]`}>
       <IniciaisStatus nome={o.chamado.nome_contato} cor={cor} className="hidden md:grid" />
       <span className="min-w-0">
-        <b className="block truncate text-[14px] font-semibold">{o.chamado.nome_contato || 'Sem nome'}</b>
+        <b className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold">
+          <span className="truncate">{o.chamado.nome_contato || 'Sem nome'}</span>
+          {zona && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-chip px-1.5 py-px text-[10.5px] font-semibold text-soft">
+              <span className="size-1.5 rounded-full" style={{ background: zona.cor }} />{zona.nome}
+            </span>
+          )}
+        </b>
         <span className="block truncate text-[12px] text-soft">
           <span className="num">{numeroCurto(o.numero)}</span>
           {onde && <> · {onde}</>}
