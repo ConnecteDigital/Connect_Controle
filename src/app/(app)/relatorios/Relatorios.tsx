@@ -102,7 +102,7 @@ export function Relatorios(props: PropsRelatorios) {
 
       {/* ------------------------------------------------------------ resumo */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Contatos" valor={n(t.contatos)} detalhe={`${n(t.cancelados)} cancelados`} />
+        <Kpi label="Contatos" valor={n(t.contatos)} detalhe={`${n(t.cancelados)} recusados`} />
         <Kpi label="Executados" valor={n(t.executados)} detalhe={`${n(t.os)} OS`} />
         <Kpi label="Conversão" valor={pct(taxa(t.executados, t.contatos))} detalhe="viraram serviço" />
         <Kpi label="Faturado" valor={reais(t.faturado)} destaque detalhe={t.os ? `ticket ${reais(t.faturado / t.os)}` : 'sem OS'} />

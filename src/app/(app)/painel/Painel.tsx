@@ -66,6 +66,8 @@ const DISTRIBUICAO: [keyof ResumoPraca, StatusChamado][] = [
 ]
 
 const suave = { duration: 0.32, ease: [0.2, 0.8, 0.2, 1] } as const
+/** na distribuição, "cancelado" soma todas as recusas */
+const rotuloSeg = (st: StatusChamado) => (st === 'cancelado' ? 'Recusado' : st === 'executado' ? 'Aprovado' : STATUS_LABEL[st])
 
 export function Painel(props: PropsPainel) {
   const { base, rede, per, marcaSel, pracaSel, marcas, pracas, linhas, anterior, comparaLabel } = props
@@ -146,7 +148,7 @@ export function Painel(props: PropsPainel) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
         <Kpi className="col-span-2 order-first md:order-last xl:order-last" destaque label={`Faturado ${per === 'hoje' ? 'hoje' : ''}`.trim()}
           valor={reais(t.faturado)} detalhe={comDelta(vFat, t.a_receber > 0 ? `${reais(t.a_receber)} a receber` : 'tudo recebido')} />
-        <Kpi label="Contatos" valor={n(t.chamados)} detalhe={comDelta(vContatos, `${n(t.cancelados)} cancelados`)} tomDetalhe={vContatos?.sobe ? 'positivo' : 'neutro'} />
+        <Kpi label="Contatos" valor={n(t.chamados)} detalhe={comDelta(vContatos, `${n(t.cancelados)} recusados`)} tomDetalhe={vContatos?.sobe ? 'positivo' : 'neutro'} />
         <Kpi label="Agendados" valor={n(agenda)} detalhe={`${n(soma('agendados'))} aguardando visita`} />
         <Kpi label="Executados" valor={n(t.executados)} detalhe={comDelta(vExec, `${n(t.os_qtd)} OS`)} tomDetalhe={vExec?.sobe ? 'positivo' : 'neutro'} />
         <Kpi label="Conversão" valor={pct(t.taxa_conversao)} detalhe="viraram serviço" />
@@ -336,7 +338,7 @@ function DetalhePraca({ g, cores, fechar }: { g: Grupo; cores: Map<string, strin
 
         {/* distribuição por situação */}
         <div className="flex h-3 w-full gap-[3px] overflow-hidden rounded-full bg-chip" role="img"
-          aria-label={segmentos.map((s) => `${STATUS_LABEL[s.st]}: ${s.v}`).join(', ') || 'Sem contatos'}>
+          aria-label={segmentos.map((s) => `${rotuloSeg(s.st)}: ${s.v}`).join(', ') || 'Sem contatos'}>
           {segmentos.map((s) => (
             <motion.span key={s.st} className="h-full first:rounded-l-full last:rounded-r-full" style={{ background: `var(--st-${s.st})` } as CSSProperties}
               initial={{ width: 0 }} animate={{ width: `${(100 * s.v) / Math.max(g.chamados, 1)}%` }} transition={suave} />
@@ -345,7 +347,7 @@ function DetalhePraca({ g, cores, fechar }: { g: Grupo; cores: Map<string, strin
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px]">
           {segmentos.map((s) => (
             <li key={s.st} className="flex items-center gap-1.5 text-soft">
-              <Ponto cor={`var(--st-${s.st})`} />{STATUS_LABEL[s.st]}<b className="num font-semibold text-fg">{n(s.v)}</b>
+              <Ponto cor={`var(--st-${s.st})`} />{rotuloSeg(s.st)}<b className="num font-semibold text-fg">{n(s.v)}</b>
             </li>
           ))}
         </ul>
@@ -365,7 +367,7 @@ function DetalhePraca({ g, cores, fechar }: { g: Grupo; cores: Map<string, strin
                 <Dado l="Conversão" v={pct(m.taxa_conversao)} />
                 <Dado l="Ticket" v={reais(m.ticket_medio)} />
                 <Dado l="A receber" v={reais(m.a_receber)} tom={m.a_receber > 0 ? 'text-warning' : ''} />
-                <Dado l="Cancelados" v={n(m.cancelados)} />
+                <Dado l="Recusados" v={n(m.cancelados)} />
                 <Dado l="Terceirizado" v={reais(m.receita_terceirizado)} />
               </dl>
             </div>

@@ -41,7 +41,7 @@ export interface LinhaGrupo {
   faturado: number
 }
 
-export type StatusPerda = 'cancelado' | 'orcamento' | 'chamado'
+export type StatusPerda = 'chamado' | 'orcamento' | 'no_local' | 'cancelado'
 
 export interface DadosRelatorio {
   funil: { contatos: number; agendados: number; no_local: number; executados: number }
@@ -63,7 +63,7 @@ const capitaliza = (s: string) => { const t = s.trim().replace(/\s+/g, ' '); ret
 /** Agrega os chamados (função pura: também alimenta a prévia). */
 export function agregaRelatorio(linhas: ChamadoRel[]): DadosRelatorio {
   const funil = { contatos: 0, agendados: 0, no_local: 0, executados: 0 }
-  const perdas = new Map<StatusPerda, Map<string, number>>([['cancelado', new Map()], ['orcamento', new Map()], ['chamado', new Map()]])
+  const perdas = new Map<StatusPerda, Map<string, number>>([['chamado', new Map()], ['orcamento', new Map()], ['no_local', new Map()], ['cancelado', new Map()]])
   const grupos = { turno: new Map<string, LinhaGrupo>(), canal: new Map<string, LinhaGrupo>(), problema: new Map<string, LinhaGrupo>() }
   const terc = new Map<string, { parceiro: string; qtd: number; valor: number; receita: number }>()
   const totais = { contatos: 0, executados: 0, faturado: 0, os: 0, cancelados: 0, receita_terceirizado: 0 }
@@ -86,9 +86,12 @@ export function agregaRelatorio(linhas: ChamadoRel[]): DadosRelatorio {
     totais.contatos++
     if (exec) totais.executados++
     if (c.faturado > 0) { totais.faturado += c.faturado; totais.os++ }
-    if (c.status === 'cancelado') totais.cancelados++
+    // recusado: cancelado, ou parou em chamado/orçamento/no local com motivo de recusa
+    const recusado = c.status === 'cancelado' || (!!c.motivo && (c.status === 'chamado' || c.status === 'orcamento' || c.status === 'no_local'))
+    if (recusado) totais.cancelados++
 
-    const p = perdas.get(c.status as StatusPerda)
+    // no local sem motivo = técnico ainda lá (não é perda)
+    const p = c.status === 'no_local' && !c.motivo ? undefined : perdas.get(c.status as StatusPerda)
     if (p) { const m = c.motivo?.trim() || SEM_MOTIVO; p.set(m, (p.get(m) ?? 0) + 1) }
 
     soma(grupos.turno, c.turno ?? 'sem', c.turno ? TURNO[c.turno] ?? c.turno : 'Sem turno', c)
