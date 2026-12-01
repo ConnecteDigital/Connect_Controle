@@ -8,7 +8,7 @@ import { diaIso } from '@/lib/domain/turno'
 import { dataBR } from '@/lib/domain/romaneio'
 import { SITUACOES_CHAMADO, motivoRecusa, situacaoDe, type SituacaoChamado } from '@/lib/domain/situacao'
 import { formataTelefone } from '@/lib/domain/telefone'
-import { zonaDe } from '@/lib/domain/zonas'
+import { zonaDe, type ZonaCurta } from '@/lib/domain/zonas'
 import type { BaseCurta } from '@/lib/domain/bases'
 import type { ChavePeriodo } from '@/lib/domain/periodo'
 import { FiltroPeriodo } from '@/components/FiltroPeriodo'
@@ -51,9 +51,13 @@ export interface ListaProps {
   hoje: string
   /** gestores: bases e marcas à mostra na própria tela (como na de OS) */
   rede?: { pracaSel: string | null; marcaSel: string | null; bases: BaseCurta[]; marcas: { id: string; nome: string; cor: string | null }[] } | null
+  /** zonas da praça mostrada (Rio) — vazio nas outras */
+  zonas?: ZonaCurta[]
+  /** zona escolhida (?zona=) */
+  zonaSel?: string | null
 }
 
-export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede }: ListaProps) {
+export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede, zonas = [], zonaSel = null }: ListaProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [, start] = useTransition()
@@ -63,8 +67,10 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
   if (selServidor !== selecionado) { setSelServidor(selecionado); setSel(selecionado) }
   const [busca, setBusca] = useState(q ?? '')
 
-  const chamados = useMemo(() => (status ? todos.filter((c) => situacaoDe(c) === status) : todos), [todos, status])
-  const conta = (s: SituacaoChamado) => todos.filter((c) => situacaoDe(c) === s).length
+  // zona (Rio) filtra tudo, inclusive as contagens; a situação filtra só a lista
+  const daZona = useMemo(() => (zonaSel ? todos.filter((c) => c.regiao_id === zonaSel) : todos), [todos, zonaSel])
+  const chamados = useMemo(() => (status ? daZona.filter((c) => situacaoDe(c) === status) : daZona), [daZona, status])
+  const conta = (s: SituacaoChamado) => daZona.filter((c) => situacaoDe(c) === s).length
   const corSit = (s: SituacaoChamado) => SITUACOES_CHAMADO.find((x) => x.v === s)?.cor
   const zona = (id: string | null) => zonaDe(cad.regioes, id)
   // "Todas as bases": etiqueta colorida da base antes do nome
@@ -75,10 +81,10 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
 
   const url = useCallback((mudar: Record<string, string | null>) => {
     const p = new URLSearchParams()
-    for (const [k, v] of Object.entries({ p: per, de: per === 'custom' ? de ?? null : null, ate: per === 'custom' ? ate ?? null : null, s: status, q: q ?? null, praca: rede ? rede.pracaSel ?? 'todas' : null, marca: rede?.marcaSel ?? null, id: sel, ...mudar })) if (v) p.set(k, v)
+    for (const [k, v] of Object.entries({ p: per, de: per === 'custom' ? de ?? null : null, ate: per === 'custom' ? ate ?? null : null, s: status, q: q ?? null, praca: rede ? rede.pracaSel ?? 'todas' : null, marca: rede?.marcaSel ?? null, zona: zonaSel, id: sel, ...mudar })) if (v) p.set(k, v)
     const qs = p.toString()
     return qs ? `${pathname}?${qs}` : pathname
-  }, [per, de, ate, status, q, sel, pathname, rede])
+  }, [per, de, ate, status, q, sel, pathname, rede, zonaSel])
 
   const selecionar = useCallback((id: string | null) => {
     setSel(id)
@@ -135,7 +141,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
       filtros={
         <div className="flex min-w-full flex-col gap-2">
         <div className="flex gap-1.5">
-          {[{ valor: null as SituacaoChamado | null, label: 'Todos', n: todos.length }, ...SITUACOES_CHAMADO.map((s) => ({ valor: s.v as SituacaoChamado | null, label: s.l, n: conta(s.v) }))]
+          {[{ valor: null as SituacaoChamado | null, label: 'Todos', n: daZona.length }, ...SITUACOES_CHAMADO.map((s) => ({ valor: s.v as SituacaoChamado | null, label: s.l, n: conta(s.v) }))]
             .filter((t) => t.valor !== 'terceirizado' || t.n > 0 || t.valor === status)
             .map((t) => (
               <Link key={t.label} href={url({ s: t.valor, id: null })} replace scroll={false} className={chipFiltro(status === t.valor)} data-testid={`filtro-${t.valor ?? 'todos'}`}>
@@ -158,6 +164,18 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                 <Link key={m.id} href={url({ marca: m.id, id: null })} replace scroll={false} className={segItem(rede.marcaSel === m.id)}>{m.nome}</Link>
               ))}
             </Segmentado>
+          </div>
+        )}
+        {zonas.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="filtro-zona">
+            <span className="mr-0.5 text-[12px] font-medium text-faint">Zona</span>
+            <Link href={url({ zona: null, id: null })} replace scroll={false} className={chipFiltro(!zonaSel)}>Todas</Link>
+            {zonas.map((z) => (
+              <Link key={z.id} href={url({ zona: zonaSel === z.id ? null : z.id, id: null })} replace scroll={false} className={chipFiltro(zonaSel === z.id)}>
+                {zonaSel !== z.id && <span className="size-1.5 rounded-full" style={{ background: z.cor }} />}
+                {z.nome} <em className="num not-italic opacity-60">{todos.filter((c) => c.regiao_id === z.id).length}</em>
+              </Link>
+            ))}
           </div>
         )}
         </div>

@@ -6,6 +6,7 @@ import { ehSituacao } from '@/lib/domain/situacao'
 import { romaneioDoChamado } from '@/lib/romaneio-chamado'
 import { podeOperar, podeVer, telaInicial, veRedeToda } from '@/lib/permissoes'
 import { basesComCor } from '@/lib/domain/bases'
+import { zonasDaPraca } from '@/lib/domain/zonas'
 import { ListaChamados } from './ListaChamados'
 import type { DadosPeek } from './PeekChamado'
 
@@ -27,6 +28,10 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
   const rede = veRedeToda(papel)
   const pracaSel = !rede ? undefined : sp.praca === 'todas' ? null : cad.pracas.some((x) => x.id === sp.praca) ? sp.praca! : contexto.praca_id
   const marcaSel = !rede ? undefined : cad.marcas.some((x) => x.id === sp.marca) ? sp.marca! : null
+
+  // zonas (Rio): na praça mostrada — a do topo (atendente) ou a escolhida aqui (gestor)
+  const zonas = zonasDaPraca(cad.regioes, rede ? pracaSel ?? null : contexto.praca_id)
+  const zonaSel = zonas.some((z) => z.id === sp.zona) ? sp.zona! : null
 
   // período inteiro (para as contagens dos filtros); o status filtra só a lista
   const [todos, completo] = await Promise.all([
@@ -52,6 +57,7 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
     <ListaChamados todos={todos} per={escolhido.chave} de={intervalo?.inicio} ate={intervalo?.fim} periodoLabel={intervalo?.label ?? null} status={status} q={sp.q}
       pracaNome={rede ? (pracaSel ? cad.pracas.find((x) => x.id === pracaSel)?.nome : 'Todas as bases') : praca?.nome}
       marcaNome={rede ? (marcaSel ? cad.marcas.find((x) => x.id === marcaSel)?.nome : 'todas as marcas') : marca?.nome}
+      zonas={zonas} zonaSel={zonaSel}
       rede={rede ? { pracaSel: pracaSel ?? null, marcaSel: marcaSel ?? null, bases: basesComCor(cad.pracas), marcas: cad.marcas.map((m) => ({ id: m.id, nome: m.nome_curto, cor: m.cor })) } : null} cad={cad} detalhe={detalhe} selecionado={detalhe ? id : null}
       destaqueRomaneio={sp.romaneio === '1'} abrirOs={sp.os === '1'} podeOperar={podeOperar(papel)} hoje={hojeSP()} />
   )
