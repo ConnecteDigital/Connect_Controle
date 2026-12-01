@@ -97,6 +97,12 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const [bairro, setBairro] = useState('')
   const [cidade, setCidade] = useState('')
   const [uf, setUf] = useState(dados.uf ?? '')
+  // trocou a base dentro do formulário: o UF acompanha (se ninguém mexeu nele)
+  const [ufBase, setUfBase] = useState(dados.uf ?? '')
+  if ((dados.uf ?? '') !== ufBase) {
+    setUfBase(dados.uf ?? '')
+    if (!uf || uf === ufBase) setUf(dados.uf ?? '')
+  }
   const [referencia, setReferencia] = useState('')
   const [cepStatus, setCepStatus] = useState<'ok' | 'erro' | 'buscando' | null>(null)
 

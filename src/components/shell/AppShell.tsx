@@ -196,7 +196,14 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
 
       <Gaveta aberta={novoAberto} aoFechar={() => setNovoAberto(false)} titulo="Novo chamado" fecharFora={false}
         confirmarFechar={() => (novoSujo ? 'Fechar sem salvar? O que foi digitado neste chamado vai se perder.' : null)}
-        sub={<span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: linha?.cor ?? undefined }} />{linha?.praca} · {linha?.marca}<span className="num text-faint">{linha?.telefone ? `· ${linha.telefone}` : ''}</span></span>}
+        sub={
+          <div className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="base-novo-chamado">
+            <span className="text-[12px] text-faint">Base do chamado</span>
+            <SeletorPraca linhas={linhas} atual={ctx} aoTrocar={trocarLinha} alinhar="esquerda" />
+            <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} alinhar="esquerda" />
+            {linha?.telefone && <span className="num text-[12px] text-faint">{linha.telefone}</span>}
+          </div>
+        }
         rodape={<BotaoSalvarChamado idForm="form-chamado-gaveta" salvando={salvando} />}>
         <ChamadoRapido key={`novo-${novoAberto}`} dados={dadosNovo} idForm="form-chamado-gaveta" aoMudarSalvando={setSalvando} aoMudarSujo={setNovoSujo}
           aoSalvar={(c, status) => {
@@ -278,7 +285,7 @@ function MenuMais({ itens, ativo }: { itens: Modulo[]; ativo: (href: string) => 
 }
 
 /** Pílula 1: praça (base) em que a atendente está. */
-function SeletorPraca({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Contexto; aoTrocar: (c: Contexto) => void }) {
+function SeletorPraca({ linhas, atual, aoTrocar, alinhar }: { linhas: Linha[]; atual: Contexto; aoTrocar: (c: Contexto) => void; alinhar?: 'direita' | 'esquerda' }) {
   const { aberto, setAberto, ref } = usePopover()
   const pracas = linhas.filter((l, i, a) => a.findIndex((x) => x.praca_id === l.praca_id) === i)
   const atualP = pracas.find((p) => p.praca_id === atual.praca_id)
@@ -290,7 +297,7 @@ function SeletorPraca({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Con
         <span className="max-w-[120px] truncate sm:max-w-none lg:max-xl:max-w-[84px]">{atualP?.praca ?? 'Praça'}</span>
         <ChevronDown size={14} className={`text-soft transition-transform ${aberto ? 'rotate-180' : ''}`} />
       </button>
-      <Popover aberto={aberto} largura="w-60">
+      <Popover aberto={aberto} largura="w-60" alinhar={alinhar}>
         <p className="px-3 pb-1 pt-2 font-display text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Praça</p>
         {pracas.map((p) => {
           const on = p.praca_id === atual.praca_id
@@ -315,7 +322,7 @@ function SeletorPraca({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Con
 }
 
 /** Pílula 2: site (marca) da praça — alterna SOS / Rápido com a cor de cada uma. */
-function SeletorSite({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Contexto; aoTrocar: (c: Contexto) => void }) {
+function SeletorSite({ linhas, atual, aoTrocar, alinhar }: { linhas: Linha[]; atual: Contexto; aoTrocar: (c: Contexto) => void; alinhar?: 'direita' | 'esquerda' }) {
   const { aberto, setAberto, ref } = usePopover()
   const sites = linhas.filter((l) => l.praca_id === atual.praca_id)
   const atualS = sites.find((s) => s.marca_id === atual.marca_id)
@@ -327,7 +334,7 @@ function SeletorSite({ linhas, atual, aoTrocar }: { linhas: Linha[]; atual: Cont
         <span>{atualS?.marca ?? 'Site'}</span>
         <ChevronDown size={14} className={`text-soft transition-transform ${aberto ? 'rotate-180' : ''}`} />
       </button>
-      <Popover aberto={aberto} largura="w-56">
+      <Popover aberto={aberto} largura="w-56" alinhar={alinhar}>
         <p className="px-3 pb-1 pt-2 font-display text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Site</p>
         {sites.map((s) => {
           const on = s.marca_id === atual.marca_id
