@@ -30,6 +30,15 @@ export interface DadosChamadoRapido {
   horario: HorarioComercial
 }
 
+/** "Pia da cozinha, Lavabo" ↔ ['Pia da cozinha', 'Lavabo'] — vários problemas no mesmo chamado. */
+function problemasMarcados(texto: string): string[] {
+  return texto.split(',').map((x) => x.trim()).filter(Boolean)
+}
+function alternaProblema(texto: string, p: string): string {
+  const lista = problemasMarcados(texto)
+  return (lista.includes(p) ? lista.filter((x) => x !== p) : [...lista, p]).join(', ')
+}
+
 /** Como o chamado nasce. "aprovado" salva e abre a OS; "recusado" vira a situação do motivo. */
 export type Situacao = 'chamado' | 'orcamento' | 'agendado' | 'aprovado' | 'recusado'
 const SITUACOES: { v: Situacao; l: string; dica: string }[] = [
@@ -336,10 +345,10 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         <Campo label="Ponto de referência" className="mt-3"><input value={referencia} onChange={(e) => setReferencia(e.target.value)} className={inputCls} /></Campo>
       </Secao>
 
-      <Secao titulo="O que entupiu">
+      <Secao titulo="O que entupiu" acao={<span className="text-[12px] text-faint">pode marcar mais de um</span>}>
         <div className="flex flex-wrap gap-1.5">
-          {dados.problemas.slice(0, 12).map((p) => (
-            <button key={p} type="button" className={chip(problema === p)} onClick={() => setProblema(problema === p ? '' : p)}>{p}</button>
+          {dados.problemas.filter((p) => p !== 'Outro').map((p) => (
+            <button key={p} type="button" className={chip(problemasMarcados(problema).includes(p))} onClick={() => setProblema(alternaProblema(problema, p))}>{p}</button>
           ))}
         </div>
         <input data-testid="problema" value={problema} onChange={(e) => setProblema(e.target.value)} placeholder="ou descreva…" list={`${idForm}-problemas`} className={`${inputCls} mt-3`} />
