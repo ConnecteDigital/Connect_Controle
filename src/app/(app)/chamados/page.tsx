@@ -4,7 +4,8 @@ import { listarChamados, obterChamado } from '@/lib/db/chamados'
 import { hojeSP, lerPeriodo } from '@/lib/domain/periodo'
 import { ehSituacao } from '@/lib/domain/situacao'
 import { romaneioDoChamado } from '@/lib/romaneio-chamado'
-import { podeOperar, podeVer, telaInicial } from '@/lib/permissoes'
+import { podeOperar, podeVer, telaInicial, veRedeToda } from '@/lib/permissoes'
+import { basesComCor } from '@/lib/domain/bases'
 import { ListaChamados } from './ListaChamados'
 import type { DadosPeek } from './PeekChamado'
 
@@ -22,9 +23,14 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
   const status = ehSituacao(sp.s) ? sp.s : null
   const id = sp.id && /^[0-9a-f-]{36}$/i.test(sp.id) ? sp.id : null
 
+  // gestores (master, coordenadora): escolhem a base aqui mesmo (padrão: a do topo) e veem as duas marcas
+  const rede = veRedeToda(papel)
+  const pracaSel = !rede ? undefined : sp.praca === 'todas' ? null : cad.pracas.some((x) => x.id === sp.praca) ? sp.praca! : contexto.praca_id
+  const marcaSel = !rede ? undefined : cad.marcas.some((x) => x.id === sp.marca) ? sp.marca! : null
+
   // período inteiro (para as contagens dos filtros); o status filtra só a lista
   const [todos, completo] = await Promise.all([
-    listarChamados(sb, { contexto, de: intervalo?.inicio, ate: intervalo?.fim, busca: sp.q, limite: 1000 }),
+    listarChamados(sb, { contexto, praca_id: pracaSel, marca_id: marcaSel, de: intervalo?.inicio, ate: intervalo?.fim, busca: sp.q, limite: rede ? 2000 : 1000 }),
     id ? obterChamado(sb, id) : Promise.resolve(null),
   ])
 
@@ -44,7 +50,9 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
 
   return (
     <ListaChamados todos={todos} per={escolhido.chave} de={intervalo?.inicio} ate={intervalo?.fim} periodoLabel={intervalo?.label ?? null} status={status} q={sp.q}
-      pracaNome={praca?.nome} marcaNome={marca?.nome} cad={cad} detalhe={detalhe} selecionado={detalhe ? id : null}
+      pracaNome={rede ? (pracaSel ? cad.pracas.find((x) => x.id === pracaSel)?.nome : 'Todas as bases') : praca?.nome}
+      marcaNome={rede ? (marcaSel ? cad.marcas.find((x) => x.id === marcaSel)?.nome : 'todas as marcas') : marca?.nome}
+      rede={rede ? { pracaSel: pracaSel ?? null, marcaSel: marcaSel ?? null, bases: basesComCor(cad.pracas), marcas: cad.marcas.map((m) => ({ id: m.id, nome: m.nome_curto, cor: m.cor })) } : null} cad={cad} detalhe={detalhe} selecionado={detalhe ? id : null}
       destaqueRomaneio={sp.romaneio === '1'} abrirOs={sp.os === '1'} podeOperar={podeOperar(papel)} hoje={hojeSP()} />
   )
 }

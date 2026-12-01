@@ -9,10 +9,11 @@ import { dataBR } from '@/lib/domain/romaneio'
 import { SITUACOES_CHAMADO, motivoRecusa, situacaoDe, type SituacaoChamado } from '@/lib/domain/situacao'
 import { formataTelefone } from '@/lib/domain/telefone'
 import { zonaDe } from '@/lib/domain/zonas'
+import type { BaseCurta } from '@/lib/domain/bases'
 import type { ChavePeriodo } from '@/lib/domain/periodo'
 import { FiltroPeriodo } from '@/components/FiltroPeriodo'
 import { useAtalho } from '@/components/Toast'
-import { StatusPill, Vazio, chipFiltro } from '@/components/ui'
+import { Segmentado, StatusPill, Vazio, chipFiltro, segItem } from '@/components/ui'
 import { AreaPeek, FolhaLista, GrupoDia, IniciaisStatus, linhaLista } from '@/components/peek'
 import { PeekChamado, type DadosPeek } from './PeekChamado'
 import type { Cadastros } from '@/lib/db/cadastros'
@@ -48,9 +49,11 @@ export interface ListaProps {
   abrirOs?: boolean
   podeOperar: boolean
   hoje: string
+  /** gestores: bases e marcas à mostra na própria tela (como na de OS) */
+  rede?: { pracaSel: string | null; marcaSel: string | null; bases: BaseCurta[]; marcas: { id: string; nome: string; cor: string | null }[] } | null
 }
 
-export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje }: ListaProps) {
+export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede }: ListaProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [, start] = useTransition()
@@ -64,14 +67,18 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
   const conta = (s: SituacaoChamado) => todos.filter((c) => situacaoDe(c) === s).length
   const corSit = (s: SituacaoChamado) => SITUACOES_CHAMADO.find((x) => x.v === s)?.cor
   const zona = (id: string | null) => zonaDe(cad.regioes, id)
+  // "Todas as bases": etiqueta colorida da base antes do nome
+  const todasBases = !!rede && rede.pracaSel === null
+  const baseDe = (id: string) => rede?.bases.find((b) => b.id === id)
+  const corMarca = (id: string) => rede?.marcas.find((m) => m.id === id)?.cor ?? cad.marcas.find((m) => m.id === id)?.cor ?? undefined
   const tecnico = (id: string | null) => cad.tecnicos.find((t) => t.id === id)?.nome
 
   const url = useCallback((mudar: Record<string, string | null>) => {
     const p = new URLSearchParams()
-    for (const [k, v] of Object.entries({ p: per, de: per === 'custom' ? de ?? null : null, ate: per === 'custom' ? ate ?? null : null, s: status, q: q ?? null, id: sel, ...mudar })) if (v) p.set(k, v)
+    for (const [k, v] of Object.entries({ p: per, de: per === 'custom' ? de ?? null : null, ate: per === 'custom' ? ate ?? null : null, s: status, q: q ?? null, praca: rede ? rede.pracaSel ?? 'todas' : null, marca: rede?.marcaSel ?? null, id: sel, ...mudar })) if (v) p.set(k, v)
     const qs = p.toString()
     return qs ? `${pathname}?${qs}` : pathname
-  }, [per, de, ate, status, q, sel, pathname])
+  }, [per, de, ate, status, q, sel, pathname, rede])
 
   const selecionar = useCallback((id: string | null) => {
     setSel(id)
@@ -126,7 +133,8 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
         </>
       }
       filtros={
-        <>
+        <div className="flex min-w-full flex-col gap-2">
+        <div className="flex gap-1.5">
           {[{ valor: null as SituacaoChamado | null, label: 'Todos', n: todos.length }, ...SITUACOES_CHAMADO.map((s) => ({ valor: s.v as SituacaoChamado | null, label: s.l, n: conta(s.v) }))]
             .filter((t) => t.valor !== 'terceirizado' || t.n > 0 || t.valor === status)
             .map((t) => (
@@ -135,7 +143,24 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                 {t.label} <em className="num not-italic opacity-60">{t.n}</em>
               </Link>
             ))}
-        </>
+        </div>
+        {rede && (
+          <div className="flex flex-wrap items-center gap-2" data-testid="filtro-bases">
+            <Segmentado className="shrink-0">
+              <Link href={url({ praca: 'todas', id: null })} replace scroll={false} className={segItem(rede.pracaSel === null)}>Todas as bases</Link>
+              {rede.bases.map((b) => (
+                <Link key={b.id} href={url({ praca: b.id, id: null })} replace scroll={false} className={segItem(rede.pracaSel === b.id)}>{b.nome}</Link>
+              ))}
+            </Segmentado>
+            <Segmentado className="shrink-0">
+              <Link href={url({ marca: null, id: null })} replace scroll={false} className={segItem(rede.marcaSel === null)}>Todas as marcas</Link>
+              {rede.marcas.map((m) => (
+                <Link key={m.id} href={url({ marca: m.id, id: null })} replace scroll={false} className={segItem(rede.marcaSel === m.id)}>{m.nome}</Link>
+              ))}
+            </Segmentado>
+          </div>
+        )}
+        </div>
       }
     >
       {!chamados.length ? (
@@ -165,6 +190,13 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                     <IniciaisStatus nome={c.nome_contato} cor={corSit(sit) ?? `var(--st-${c.status})`} className="max-sm:hidden" />
                     <span className="min-w-0">
                       <b className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold">
+                        {todasBases && baseDe(c.praca_id) && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-px text-[11px] font-bold"
+                            style={{ color: baseDe(c.praca_id)!.cor, background: `color-mix(in srgb, ${baseDe(c.praca_id)!.cor} 13%, transparent)` }} title={baseDe(c.praca_id)!.nome}>
+                            {baseDe(c.praca_id)!.curto}
+                          </span>
+                        )}
+                        {rede && rede.marcaSel === null && <span className="size-1.5 shrink-0 rounded-full" style={{ background: corMarca(c.marca_id) }} title={cad.marcas.find((m) => m.id === c.marca_id)?.nome_curto} />}
                         <span className="truncate">{c.nome_contato || 'Sem nome'}</span>
                         {z && (
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-chip px-1.5 py-px text-[10.5px] font-semibold text-soft" title={`Zona: ${z.nome}`}>

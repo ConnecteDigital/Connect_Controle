@@ -5,6 +5,10 @@ import type {
 
 export interface FiltroChamados {
   contexto: Contexto
+  /** gestores: outra praça (null = todas as bases); ausente = a do contexto */
+  praca_id?: string | null
+  /** gestores: outra marca (null = todas); ausente = a do contexto */
+  marca_id?: string | null
   /** yyyy-mm-dd; padrão: sem limite */
   de?: string
   ate?: string
@@ -24,29 +28,36 @@ function filtroBusca(busca?: string): string | null {
 
 /** Lista do contexto (praça × marca), mais recentes primeiro. */
 export async function listarChamados(sb: SupabaseClient, f: FiltroChamados): Promise<Chamado[]> {
+  const praca = f.praca_id !== undefined ? f.praca_id : f.contexto.praca_id
+  const marca = f.marca_id !== undefined ? f.marca_id : f.contexto.marca_id
   let q = sb
     .from('chamados')
     .select('*')
-    .eq('praca_id', f.contexto.praca_id)
-    .eq('marca_id', f.contexto.marca_id)
     .is('excluido_em', null)
     .order('data_contato', { ascending: false })
     .order('hora_contato', { ascending: false })
     .limit(f.limite ?? 200)
+  if (praca) q = q.eq('praca_id', praca)
+  if (marca) q = q.eq('marca_id', marca)
   if (f.de) q = q.gte('data_contato', f.de)
   if (f.ate) q = q.lte('data_contato', f.ate)
   if (f.status?.length) q = q.in('status', f.status)
   const ors = filtroBusca(f.busca)
   if (ors) q = q.or(ors)
+  if (!marca) {
+    const r = await q
+    if (r.error) throw new Error(r.error.message)
+    return r.data as Chamado[]
+  }
   // importados sem marca definida aparecem nas duas marcas da praça
   let pendentes = sb
     .from('chamados')
     .select('*')
-    .eq('praca_id', f.contexto.praca_id)
-    .neq('marca_id', f.contexto.marca_id)
+    .neq('marca_id', marca)
     .eq('marca_a_confirmar', true)
     .is('excluido_em', null)
     .limit(200)
+  if (praca) pendentes = pendentes.eq('praca_id', praca)
   if (f.de) pendentes = pendentes.gte('data_contato', f.de)
   if (f.ate) pendentes = pendentes.lte('data_contato', f.ate)
   if (f.status?.length) pendentes = pendentes.in('status', f.status)
