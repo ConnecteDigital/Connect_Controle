@@ -229,7 +229,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                           <span className="max-w-[120px] truncate text-[11px] text-soft" title={c.motivo_obs ?? undefined}>{motivoRecusa(c, cad.motivos)}</span>
                         </>
                       ) : sit === 'aprovado' ? (
-                        <span className="pill" style={{ '--st': 'var(--st-executado)' } as CSSProperties}>Aprovado</span>
+                        <span className="pill" style={{ '--st': 'var(--st-executado)' } as CSSProperties}>Executado</span>
                       ) : <StatusPill status={c.status} />}
                     </span>
                   </div>

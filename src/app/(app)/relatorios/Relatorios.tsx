@@ -344,7 +344,7 @@ const CORES_ZONA = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#db2
 function PorZona({ linhas }: { linhas: LinhaZona[] }) {
   const max = Math.max(1, ...linhas.map((l) => l.total))
   const cols: { k: keyof LinhaZona['por']; l: string; cor: string }[] = [
-    { k: 'aprovado', l: 'Aprovados', cor: 'var(--st-executado)' },
+    { k: 'aprovado', l: 'Executados', cor: 'var(--st-executado)' },
     { k: 'agendado', l: 'Agendados', cor: 'var(--st-agendado)' },
     { k: 'orcamento', l: 'Orçamento', cor: 'var(--st-orcamento)' },
     { k: 'chamado', l: 'Chamado', cor: 'var(--st-chamado)' },

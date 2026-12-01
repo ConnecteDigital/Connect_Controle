@@ -12,7 +12,7 @@ export const SITUACOES_CHAMADO: { v: SituacaoChamado; l: string; cor: string }[]
   { v: 'chamado', l: 'Chamado', cor: 'var(--st-chamado)' },
   { v: 'orcamento', l: 'Orçamento', cor: 'var(--st-orcamento)' },
   { v: 'agendado', l: 'Agendado', cor: 'var(--st-agendado)' },
-  { v: 'aprovado', l: 'Aprovado', cor: 'var(--st-executado)' },
+  { v: 'aprovado', l: 'Executado', cor: 'var(--st-executado)' },
   { v: 'recusado', l: 'Recusado', cor: 'var(--st-cancelado)' },
   { v: 'terceirizado', l: 'Terceirizado', cor: 'var(--st-terceirizado)' },
 ]

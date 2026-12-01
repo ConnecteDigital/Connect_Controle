@@ -67,7 +67,7 @@ const DISTRIBUICAO: [keyof ResumoPraca, StatusChamado][] = [
 
 const suave = { duration: 0.32, ease: [0.2, 0.8, 0.2, 1] } as const
 /** na distribuição, "cancelado" soma todas as recusas */
-const rotuloSeg = (st: StatusChamado) => (st === 'cancelado' ? 'Recusado' : st === 'executado' ? 'Aprovado' : STATUS_LABEL[st])
+const rotuloSeg = (st: StatusChamado) => (st === 'cancelado' ? 'Recusado' : st === 'executado' ? 'Executado' : STATUS_LABEL[st])
 
 export function Painel(props: PropsPainel) {
   const { base, rede, per, marcaSel, pracaSel, marcas, pracas, linhas, anterior, comparaLabel } = props
