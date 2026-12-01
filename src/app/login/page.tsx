@@ -15,7 +15,8 @@ const ETAPAS = [
 function Marca({ grande }: { grande?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className={`shrink-0 bg-primary ${grande ? 'size-7 rounded-[7px]' : 'size-6 rounded-[6px]'}`} aria-hidden />
+      {/* eslint-disable-next-line @next/next/no-img-element -- logo da Connect */}
+      <img src="/logos/connect.png" alt="" aria-hidden className={`shrink-0 ${grande ? 'size-8' : 'size-7'}`} />
       <span className={`font-bold tracking-[-0.01em] text-white ${grande ? 'text-[16px]' : 'text-[15px]'}`}>Connect Controle</span>
     </div>
   )

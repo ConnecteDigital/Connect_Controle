@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Circle, ClipboardCheck, Copy, Send } from 'lucide-react'
+import { CalendarClock, CheckCircle2, Circle, Copy, Send } from 'lucide-react'
 import { Gaveta } from '@/components/Gaveta'
 import { listarTarefas, type Tarefa, type Tarefas } from '@/app/actions/tarefas'
 import { registrarRomaneio } from '@/app/actions/chamados'
@@ -66,13 +66,6 @@ export function BotaoTarefas({ linhas }: { linhas: Linha[] }) {
   const toast = useToast()
   const pendentes = dados?.pendentes ?? []
   // hora de enviar: 30 min antes da visita (ou já passou)
-  // faltando 30 min para a visita: o ícone fica vermelho piscando;
-  // 15 min: aparece o alerta na tela; 10 min: o ícone também cresce
-  const faltando = (lim: number) => pendentes.filter((t) => { const m = minutosAte(t, relogio.hoje, relogio.agora); return m !== null && m <= lim })
-  const perto = faltando(30).length
-  const atrasadas = faltando(15)
-  const urgentes = atrasadas.length
-  const critico = faltando(10).length > 0
 
   // enviar ou copiar já conclui a tarefa (some das pendentes na hora)
   function concluir(t: Tarefa) {
@@ -98,45 +91,19 @@ export function BotaoTarefas({ linhas }: { linhas: Linha[] }) {
 
   return (
     <>
-      <style>{`@keyframes tarefa-pisca{0%,100%{background:#dc2626;color:#fff}50%{background:#fee2e2;color:#b91c1c}}
-        .tarefa-pisca{animation:tarefa-pisca 1s ease-in-out infinite}`}</style>
-      <button type="button" onClick={() => { setAberto(true); void carregar() }} aria-label={`Tarefas: ${pendentes.length} pendentes`} title="Tarefas"
-        data-testid="botao-tarefas"
-        className={`relative grid shrink-0 place-items-center rounded-full shadow-sombra transition-all ${
-          critico ? 'tarefa-pisca size-[50px]' : perto ? 'tarefa-pisca size-[44px]' : 'size-[42px] bg-surface text-soft hover:text-fg'}`}>
-        <ClipboardCheck size={critico ? 24 : 20} strokeWidth={perto ? 2.4 : 2} />
+      <button type="button" onClick={() => { setAberto(true); void carregar() }} aria-label={`Agendados: ${pendentes.length} romaneios para enviar`}
+        title="Romaneios para enviar no grupo do técnico" data-testid="botao-tarefas"
+        className={`relative flex h-[42px] shrink-0 items-center gap-2 rounded-full bg-surface px-2.5 min-[1360px]:pl-3 min-[1360px]:pr-3.5 text-[13px] font-semibold shadow-sombra transition-colors ${pendentes.length ? 'text-negative' : 'text-soft hover:text-fg'}`}>
+        <CalendarClock size={21} strokeWidth={pendentes.length ? 2.3 : 2} />
+        <span className="hidden min-[1360px]:inline">Agendados</span>
         {pendentes.length > 0 && (
-          <span className={`num absolute -right-1 -top-1 grid min-w-[19px] place-items-center rounded-full px-1 text-[10.5px] font-bold leading-[19px] text-white ring-2 ring-bg ${perto ? 'bg-negative' : 'bg-primary'}`}>
+          <span className="num grid min-w-[22px] place-items-center rounded-full bg-negative px-1.5 text-[11.5px] font-bold leading-[22px] text-white">
             {pendentes.length > 99 ? '99+' : pendentes.length}
           </span>
         )}
       </button>
 
-      {urgentes > 0 && !aberto && (
-        <div role="alert" aria-live="assertive" data-testid="alerta-romaneio"
-          className="alerta-romaneio fixed right-3 top-[74px] z-[45] w-[min(360px,calc(100vw-24px))] rounded-[20px] p-3.5 text-white shadow-[0_18px_40px_-12px_rgba(220,38,38,.65)]">
-          <style>{`@keyframes alerta-pisca{0%,100%{background:#dc2626;box-shadow:0 0 0 0 rgba(220,38,38,.55)}50%{background:#991b1b;box-shadow:0 0 0 10px rgba(220,38,38,0)}}
-            .alerta-romaneio{animation:alerta-pisca 1s ease-in-out infinite}
-            @media (prefers-reduced-motion: reduce){.alerta-romaneio{animation-duration:2.4s}}`}</style>
-          <p className="flex items-center gap-2 font-display text-[14px] font-bold uppercase tracking-[0.02em]">
-            <AlertTriangle size={18} strokeWidth={2.6} /> Alerta · romaneio a enviar
-          </p>
-          <ul className="mt-1.5 space-y-0.5 text-[12.5px]">
-            {atrasadas.slice(0, 3).map((t) => (
-              <li key={t.id} className="truncate">
-                <b className="uppercase">{t.bairro || t.cidade || 'Sem bairro'}</b> · {quando(t, relogio.hoje)} · ficha {t.numero.replace(/^CH-0*/, '')} · {t.nome_contato || 'Sem nome'}
-              </li>
-            ))}
-            {atrasadas.length > 3 && <li className="opacity-90">e mais {atrasadas.length - 3}…</li>}
-          </ul>
-          <button type="button" onClick={() => { setAberto(true); void carregar() }}
-            className="mt-2.5 h-9 w-full rounded-full bg-white text-[13px] font-bold text-[#b91c1c] transition-transform active:scale-[0.98]">
-            Enviar agora
-          </button>
-        </div>
-      )}
-
-      <Gaveta aberta={aberto} aoFechar={() => setAberto(false)} titulo="Tarefas" largura="max-w-[460px]"
+      <Gaveta aberta={aberto} aoFechar={() => setAberto(false)} titulo="Agendados · romaneios" largura="max-w-[460px]"
         sub={pendentes.length ? `${pendentes.length} romaneio${pendentes.length > 1 ? 's' : ''} para enviar no grupo do técnico` : 'Nenhum romaneio pendente'}>
         <div className="px-4 py-3">
           {dados === null && <div className="h-24 animate-pulse rounded-2xl bg-chip" />}

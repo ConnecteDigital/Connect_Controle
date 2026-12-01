@@ -112,8 +112,10 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
         <header className="sticky top-0 z-30 bg-bg/85 backdrop-blur-md">
           <div className="mx-auto flex h-[66px] max-w-[1600px] items-center gap-3 px-3 sm:px-5 lg:px-[22px]">
             <Link href={modulos.includes('inicio') ? '/inicio' : MODULOS[modulos[0]].href} className="flex shrink-0 items-center gap-2.5 font-display text-[16px] font-bold tracking-[-0.01em]">
-              <span className="grid size-[26px] place-items-center rounded-[9px] bg-[#141210] shadow-[inset_0_0_0_1px_rgba(255,255,255,.08)]"><span className="size-[9px] rounded-full bg-primary" /></span>
-              <span className="hidden xl:inline">Connect</span>
+              {/* eslint-disable-next-line @next/next/no-img-element -- logo da Connect (arquivo público, 256px) */}
+              <img src="/logos/connect.png" alt="" width={30} height={30} className="size-[30px] shrink-0" />
+              <span className="hidden whitespace-nowrap 2xl:inline">Connect <span className="font-semibold text-soft">Controle</span></span>
+              <span className="hidden flex-col text-[13px] leading-[1.05] min-[1360px]:flex 2xl:hidden">Connect<span className="font-semibold text-soft">Controle</span></span>
             </Link>
 
             {/* pílula de navegação (desktop) */}
@@ -133,7 +135,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
 
             <div className="ml-auto flex items-center gap-2 lg:ml-0">
               <button type="button" onClick={() => setPaletaAberta(true)} title="Buscar (Ctrl K)" aria-label="Buscar"
-                className="hidden size-[38px] place-items-center rounded-full bg-surface text-soft shadow-sombra transition-colors hover:text-fg sm:grid">
+                className="hidden size-[38px] place-items-center rounded-full bg-surface text-soft shadow-sombra transition-colors hover:text-fg sm:grid min-[1280px]:max-2xl:hidden">
                 <Search size={16} />
               </button>
               {opera && <BotaoTarefas linhas={linhas} />}
