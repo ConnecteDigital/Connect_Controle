@@ -154,7 +154,7 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
           <div className="mt-4">
             <OsEditor key={completo.os ? `${completo.os.id}-${completo.os.total}-${completo.os.valor_pago}-${completo.os.itens.length}` : 'nova'}
               chamadoId={c.id} empresaId={c.empresa_id} numeroChamado={c.numero} os={completo.os} servicos={cad.servicos} tecnicos={tecnicosPraca} tecnicoPadrao={c.tecnico_id}
-              problema={c.problema} dataPadrao={c.agendado_data ?? hoje}
+              problema={c.problema} dataPadrao={c.agendado_data ?? c.data_contato ?? hoje}
               cliente={{ id: c.cliente_id, nome: c.nome_contato, telefone: c.telefone, endereco, cpf_cnpj: completo.cliente_cpf ?? null }}
               aberto={osAberta} aoMudarAberto={setOsAberta} />
           </div>
