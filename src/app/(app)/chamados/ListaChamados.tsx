@@ -36,7 +36,8 @@ function rotuloDia(d: string, hoje: string): string {
  * Grupos da lista: por dia do contato; no filtro "Agendado", pelo dia da
  * visita — hoje (por horário) → amanhã → dias seguintes → anteriores não concluídos.
  */
-function agrupar(chamados: Chamado[], porVisita: boolean, hoje: string): { dia: string; itens: Chamado[]; atrasado?: boolean }[] {
+type Grupo = { dia: string; itens: Chamado[]; atrasado?: boolean; enviado?: boolean }
+function agrupar(chamados: Chamado[], porVisita: boolean, hoje: string, enviado: (c: Chamado) => boolean = () => false): Grupo[] {
   if (!porVisita) {
     const out: { dia: string; itens: Chamado[] }[] = []
     for (const c of chamados) {
@@ -46,18 +47,21 @@ function agrupar(chamados: Chamado[], porVisita: boolean, hoje: string): { dia: 
     }
     return out
   }
-  const porDia = new Map<string, Chamado[]>()
-  for (const c of chamados) {
-    const d = c.agendado_data ?? c.data_contato
-    porDia.set(d, [...(porDia.get(d) ?? []), c])
+  // romaneio já enviado (check verde) desce para um bloco separado no fim
+  const porDia = (lista: Chamado[], ok: boolean): Grupo[] => {
+    const m = new Map<string, Chamado[]>()
+    for (const c of lista) {
+      const d = c.agendado_data ?? c.data_contato
+      m.set(d, [...(m.get(d) ?? []), c])
+    }
+    const dias = [...m.keys()]
+    const ordem = [...dias.filter((d) => d >= hoje).sort(), ...dias.filter((d) => d < hoje).sort().reverse()]
+    return ordem.map((d) => ({
+      dia: d, atrasado: d < hoje, enviado: ok,
+      itens: [...m.get(d)!].sort((a, b) => (a.agendado_hora ?? '99').localeCompare(b.agendado_hora ?? '99')),
+    }))
   }
-  const dias = [...porDia.keys()]
-  const ordem = [...dias.filter((d) => d >= hoje).sort(), ...dias.filter((d) => d < hoje).sort().reverse()]
-  return ordem.map((d) => ({
-    dia: d,
-    atrasado: d < hoje,
-    itens: [...porDia.get(d)!].sort((a, b) => (a.agendado_hora ?? '99').localeCompare(b.agendado_hora ?? '99')),
-  }))
+  return [...porDia(chamados.filter((c) => !enviado(c)), false), ...porDia(chamados.filter(enviado), true)]
 }
 
 /** A organização por visita começou em 01/12/2026 (antes disso fica só no histórico). */
@@ -139,12 +143,15 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
   const pracaPorCidade = (id: string) => cad.pracas.find((x) => x.id === id)?.por_cidade
   const chamados = useMemo(() => (status === 'agendado' ? agenda : status ? daZona.filter((c) => situacaoDe(c) === status) : daZona), [daZona, status, agenda])
   const conta = (s: SituacaoChamado) => (s === 'agendado' ? agenda.length : daZona.filter((c) => situacaoDe(c) === s).length)
-  const grupos = useMemo(() => agrupar(chamados, status === 'agendado', hoje), [chamados, status, hoje])
   const corSit = (s: SituacaoChamado) => SITUACOES_CHAMADO.find((x) => x.v === s)?.cor
   const zona = (id: string | null) => zonaDe(cad.regioes, id)
   // check do romaneio (só agendados): troca na hora e grava em segundo plano
   const [romaneios, setRomaneios] = useState<Record<string, boolean>>({})
   const romaneioEnviado = (c: Chamado) => romaneios[c.id] ?? !!c.romaneio_enviado_em
+  const grupos = useMemo(
+    () => agrupar(chamados, status === 'agendado', hoje, (c) => c.status === 'agendado' && (romaneios[c.id] ?? !!c.romaneio_enviado_em)),
+    [chamados, status, hoje, romaneios],
+  )
   const trocarRomaneio = (id: string, enviado: boolean) => {
     setRomaneios((r) => ({ ...r, [id]: enviado }))
     void alternarRomaneio(id, enviado).then((r) => {
@@ -278,8 +285,14 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
         </Vazio>
       ) : (
         <div ref={lista} role="listbox" aria-label="Chamados">
-          {grupos.map((g) => (
-            <div key={g.dia}>
+          {grupos.map((g, gi) => (
+            <div key={`${g.enviado ? 'ok' : 'pend'}-${g.dia}`}
+              className={g.enviado ? `bg-[color-mix(in_srgb,var(--positive)_6%,transparent)] px-1 ${grupos[gi - 1]?.enviado ? '' : 'mt-4 rounded-t-[20px] pt-1'} ${grupos[gi + 1]?.enviado ? '' : 'rounded-b-[20px] pb-1'}` : ''}>
+              {g.enviado && !grupos[gi - 1]?.enviado && (
+                <p className="flex items-center gap-2 px-3 pb-1 pt-2.5 text-[12.5px] font-semibold text-positive" data-testid="bloco-romaneio-enviado">
+                  <Check size={15} strokeWidth={3} /> Romaneio enviado · <span className="num">{grupos.filter((x) => x.enviado).reduce((n, x) => n + x.itens.length, 0)}</span>
+                </p>
+              )}
               <GrupoDia>
                 {g.atrasado ? <span className="text-negative">Anterior · {rotuloDia(g.dia, hoje)} (não concluído)</span> : rotuloDia(g.dia, hoje)}
                 {status === 'agendado' && !g.atrasado ? ' · visitas' : ''} · <span className="num">{g.itens.length}</span>
