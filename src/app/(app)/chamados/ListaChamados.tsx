@@ -39,13 +39,18 @@ function rotuloDia(d: string, hoje: string): string {
 type Grupo = { dia: string; itens: Chamado[]; atrasado?: boolean; enviado?: boolean }
 function agrupar(chamados: Chamado[], porVisita: boolean, hoje: string, enviado: (c: Chamado) => boolean = () => false): Grupo[] {
   if (!porVisita) {
-    const out: { dia: string; itens: Chamado[] }[] = []
-    for (const c of chamados) {
-      const g = out[out.length - 1]
-      if (g?.dia === c.data_contato) g.itens.push(c)
-      else out.push({ dia: c.data_contato, itens: [c] })
+    // executados (serviço feito) descem para um bloco separado no fim
+    const porContato = (lista: Chamado[], ok: boolean): Grupo[] => {
+      const out: Grupo[] = []
+      for (const c of lista) {
+        const g = out[out.length - 1]
+        if (g?.dia === c.data_contato) g.itens.push(c)
+        else out.push({ dia: c.data_contato, itens: [c], enviado: ok })
+      }
+      return out
     }
-    return out
+    const feito = (c: Chamado) => situacaoDe(c) === 'aprovado'
+    return [...porContato(chamados.filter((c) => !feito(c)), false), ...porContato(chamados.filter(feito), true)]
   }
   // romaneio já enviado (check verde) desce para um bloco separado no fim
   const porDia = (lista: Chamado[], ok: boolean): Grupo[] => {
@@ -290,7 +295,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
               className={g.enviado ? `bg-[color-mix(in_srgb,var(--positive)_6%,transparent)] px-1 ${grupos[gi - 1]?.enviado ? '' : 'mt-4 rounded-t-[20px] pt-1'} ${grupos[gi + 1]?.enviado ? '' : 'rounded-b-[20px] pb-1'}` : ''}>
               {g.enviado && !grupos[gi - 1]?.enviado && (
                 <p className="flex items-center gap-2 px-3 pb-1 pt-2.5 text-[12.5px] font-semibold text-positive" data-testid="bloco-romaneio-enviado">
-                  <Check size={15} strokeWidth={3} /> Romaneio enviado · <span className="num">{grupos.filter((x) => x.enviado).reduce((n, x) => n + x.itens.length, 0)}</span>
+                  <Check size={15} strokeWidth={3} /> {status === 'agendado' ? 'Romaneio enviado' : 'Executados'} · <span className="num">{grupos.filter((x) => x.enviado).reduce((n, x) => n + x.itens.length, 0)}</span>
                 </p>
               )}
               <GrupoDia>
