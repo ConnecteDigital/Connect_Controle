@@ -10,7 +10,7 @@ const campo = (v: string | number | null | undefined) => {
 }
 const pctNum = (a: number, b: number) => (b > 0 ? Math.round((1000 * a) / b) / 10 : 0)
 
-export function montaCsv(d: DadosRelatorio, cab: { periodo: string; praca: string; marca: string }): string {
+export function montaCsv(d: DadosRelatorio, cab: { periodo: string; praca: string; marca: string }, nomeBase: (id: string) => string = (id) => id): string {
   const L: (string | number | null)[][] = []
   L.push(['Relatório', 'Connect Controle'], ['Período', cab.periodo], ['Praça', cab.praca], ['Marca', cab.marca], [])
 
@@ -23,6 +23,12 @@ export function montaCsv(d: DadosRelatorio, cab: { periodo: string; praca: strin
   const etapas: [string, number, number][] = [['Contatos', f.contatos, f.contatos], ['Agendados', f.agendados, f.contatos], ['No local', f.no_local, f.agendados], ['Executados', f.executados, f.no_local]]
   for (const [nome, v, ant] of etapas) L.push([nome, v, pctNum(v, f.contatos), nome === 'Contatos' ? null : pctNum(v, ant)])
   L.push([])
+
+  if (d.porBase.length > 1) {
+    L.push(['POR BASE', 'Contatos', 'Agendados', 'No local', 'Executados', 'Conversão (%)', 'Faturado (R$)'])
+    for (const b of d.porBase) L.push([nomeBase(b.praca_id), b.contatos, b.agendados, b.no_local, b.executados, pctNum(b.executados, b.contatos), b.faturado])
+    L.push([])
+  }
 
   L.push(['MOTIVOS DE PERDA', 'Situação', 'Quantidade'])
   for (const p of d.perdas) for (const m of p.motivos) L.push([m.nome, STATUS_PERDA[p.status].titulo, m.qtd])

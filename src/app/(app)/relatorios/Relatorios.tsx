@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'motion/react'
-import { Download, MessageCircle, Phone } from 'lucide-react'
+import { Download, MessageCircle, Phone, Truck } from 'lucide-react'
 import { Kpi, Ponto, btn, chipFiltro } from '@/components/ui'
 import { FiltroPeriodo } from '@/components/FiltroPeriodo'
 import type { ChavePeriodo } from '@/lib/domain/periodo'
@@ -58,7 +58,7 @@ export function Relatorios(props: PropsRelatorios) {
   const t = dados.totais
 
   const exportar = () => {
-    const csv = montaCsv(dados, { periodo: props.periodoTexto, praca: pracaNome, marca: marcaNome })
+    const csv = montaCsv(dados, { periodo: props.periodoTexto, praca: pracaNome, marca: marcaNome }, (id) => pracas.find((p) => p.id === id)?.nome ?? id)
     const nomePraca = pracaNome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
     baixarCsv(csv, `relatorio_${nomePraca}_${props.inicio}_${props.fim}.csv`)
   }
@@ -116,6 +116,7 @@ export function Relatorios(props: PropsRelatorios) {
       ) : (
         <>
           <Funil f={dados.funil} />
+          {!pracaSel && dados.porBase.length > 1 && <PorBase linhas={dados.porBase} pracas={pracas} />}
           {props.zonas && <PorZona linhas={props.zonas} />}
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 lg:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-3.5">
@@ -383,6 +384,49 @@ function PorZona({ linhas }: { linhas: LinhaZona[] }) {
             ))}
           </tbody>
         </table>
+      </div>
+    </Secao>
+  )
+}
+
+/** Resumo de cada base (viatura) na visão "Rede toda": o mesmo funil, compacto. */
+function PorBase({ linhas, pracas }: { linhas: DadosRelatorio['porBase']; pracas: { id: string; nome: string }[] }) {
+  const nome = (id: string) => pracas.find((p) => p.id === id)?.nome ?? 'Base'
+  const itens: { k: 'agendados' | 'no_local' | 'executados'; l: string; cor: string }[] = [
+    { k: 'agendados', l: 'Agendados', cor: 'var(--st-agendado)' },
+    { k: 'no_local', l: 'No local', cor: 'var(--st-no_local)' },
+    { k: 'executados', l: 'Executados', cor: 'var(--st-executado)' },
+  ]
+  return (
+    <Secao titulo="Por base" sub="Resumo de cada viatura no período">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4" data-testid="relatorio-por-base">
+        {linhas.map((b) => (
+          <div key={b.praca_id} className="min-w-0 rounded-[18px] bg-surface-2 p-3.5 shadow-[inset_0_0_0_1px_var(--border)]">
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex min-w-0 items-center gap-2 text-[13.5px] font-semibold">
+                <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--primary)_14%,transparent)] text-primary-ink"><Truck size={15} strokeWidth={2.2} /></span>
+                <span className="truncate">{nome(b.praca_id)}</span>
+              </p>
+              <span className="num shrink-0 text-[12.5px] font-semibold">{reais(b.faturado)}</span>
+            </div>
+            <div className="mt-2.5 flex items-baseline gap-1.5">
+              <span className="num font-display text-[24px] font-bold leading-none tracking-[-0.03em]">{n(b.contatos)}</span>
+              <span className="text-[12px] text-soft">contatos</span>
+              <span className="num ml-auto text-[11.5px] text-faint">conv. {pct(taxa(b.executados, b.contatos))}</span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              {itens.map((i) => (
+                <div key={i.k} className="min-w-0">
+                  <p className="flex items-center gap-1 truncate text-[11px] text-soft"><Ponto cor={i.cor} />{i.l}</p>
+                  <p className="num text-[15px] font-semibold">{n(b[i.k])}</p>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-chip">
+                    <span className="block h-full rounded-full" style={{ background: i.cor, width: barra(b[i.k], b.contatos) }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     </Secao>
   )

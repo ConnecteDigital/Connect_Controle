@@ -45,6 +45,8 @@ export type StatusPerda = 'chamado' | 'orcamento' | 'no_local' | 'cancelado'
 
 export interface DadosRelatorio {
   funil: { contatos: number; agendados: number; no_local: number; executados: number }
+  /** resumo de cada base (viatura): mesmo funil + faturado */
+  porBase: { praca_id: string; contatos: number; agendados: number; no_local: number; executados: number; faturado: number }[]
   perdas: { status: StatusPerda; total: number; motivos: { nome: string; qtd: number }[] }[]
   turnos: LinhaGrupo[]
   canais: LinhaGrupo[]
@@ -63,6 +65,7 @@ const capitaliza = (s: string) => { const t = s.trim().replace(/\s+/g, ' '); ret
 /** Agrega os chamados (função pura: também alimenta a prévia). */
 export function agregaRelatorio(linhas: ChamadoRel[]): DadosRelatorio {
   const funil = { contatos: 0, agendados: 0, no_local: 0, executados: 0 }
+  const bases = new Map<string, DadosRelatorio['porBase'][number]>()
   const perdas = new Map<StatusPerda, Map<string, number>>([['chamado', new Map()], ['orcamento', new Map()], ['no_local', new Map()], ['cancelado', new Map()]])
   const grupos = { turno: new Map<string, LinhaGrupo>(), canal: new Map<string, LinhaGrupo>(), problema: new Map<string, LinhaGrupo>() }
   const terc = new Map<string, { parceiro: string; qtd: number; valor: number; receita: number }>()
@@ -82,6 +85,13 @@ export function agregaRelatorio(linhas: ChamadoRel[]): DadosRelatorio {
     if (c.agendado_data || c.status === 'agendado' || c.status === 'no_local' || exec) funil.agendados++
     if (c.status === 'no_local' || exec) funil.no_local++
     if (exec) funil.executados++
+    const b = bases.get(c.praca_id) ?? { praca_id: c.praca_id, contatos: 0, agendados: 0, no_local: 0, executados: 0, faturado: 0 }
+    b.contatos++
+    if (c.agendado_data || c.status === 'agendado' || c.status === 'no_local' || exec) b.agendados++
+    if (c.status === 'no_local' || exec) b.no_local++
+    if (exec) b.executados++
+    b.faturado += c.faturado
+    bases.set(c.praca_id, b)
 
     totais.contatos++
     if (exec) totais.executados++
@@ -115,6 +125,7 @@ export function agregaRelatorio(linhas: ChamadoRel[]): DadosRelatorio {
   const ordemTurno = ['comercial', 'noite', 'fim_de_semana', 'sem']
   return {
     funil,
+    porBase: [...bases.values()].map((b) => ({ ...b, faturado: Math.round(b.faturado * 100) / 100 })).sort((a, b) => b.contatos - a.contatos),
     perdas: [...perdas].map(([status, m]) => ({
       status,
       total: [...m.values()].reduce((a, b) => a + b, 0),
