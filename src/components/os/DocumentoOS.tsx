@@ -134,7 +134,7 @@ export function DocumentoOS({ os, className = '', id }: { os: DocumentoOSDados; 
             {os.cliente.cpf_cnpj && <p style={T8}>{rotuloDocumento(os.cliente.cpf_cnpj)}: {os.cliente.cpf_cnpj}</p>}
 
             <p className="m" style={{ ...T9, marginTop: u(10) }}>Fornecedor</p>
-            <p className="m" style={T9}>{textoFornecedor(c.praca, c.praca_uf)}</p>
+            <p className="m" style={T9}>{textoFornecedor(c.praca, c.praca_uf, c.praca_zona)}</p>
           </div>
           <div>
             <p className="m" style={T9}>Ordem de Serviço N°: {numeroOs(os.numero)}</p>

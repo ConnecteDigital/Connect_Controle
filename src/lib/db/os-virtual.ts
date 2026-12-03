@@ -17,6 +17,8 @@ export interface CabecalhoOS {
   logo_url: string | null
   praca: string | null
   praca_uf?: string | null
+  /** zona do chamado (Rio: Zona Norte…) — vai no Fornecedor */
+  praca_zona?: string | null
   telefone_site: string | null
   razao: string
   cnpj: string | null

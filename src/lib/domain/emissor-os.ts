@@ -20,8 +20,10 @@ const CIDADE_FILIAL: Record<string, string> = {
 }
 
 /** "Interior de SP" + "SP" → "FILIAL - BAURU/SP Empresas Parceiras: …" */
-export function textoFornecedor(praca: string | null | undefined, uf: string | null | undefined): string {
-  const nome = praca ? CIDADE_FILIAL[praca.trim().toLowerCase()] ?? praca.trim() : ''
+export function textoFornecedor(praca: string | null | undefined, uf: string | null | undefined, zona?: string | null): string {
+  const cidade = praca ? CIDADE_FILIAL[praca.trim().toLowerCase()] ?? praca.trim() : ''
+  // Rio: a zona do chamado junto da cidade ("RIO DE JANEIRO - ZONA NORTE")
+  const nome = [cidade, zona?.trim()].filter(Boolean).join(' - ')
   const filial = [nome.toUpperCase(), uf?.trim().toUpperCase()].filter(Boolean).join('/')
   return `${filial ? `FILIAL - ${filial} ` : ''}Empresas Parceiras: ${EMISSOR_OS.parceiras}`
 }
