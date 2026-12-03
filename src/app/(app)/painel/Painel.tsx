@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowRight, X } from 'lucide-react'
+import { RefreshCw, Truck, X } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { Card, Kpi, Ponto, Vazio, chipFiltro } from '@/components/ui'
 import { agrupaPorPraca, totalGeral, type PontoFaturado } from '@/lib/db/painel'
 import { FiltroPeriodo } from '@/components/FiltroPeriodo'
@@ -53,6 +54,8 @@ export interface PropsPainel {
   serie: PontoFaturado[]
   serieLabel: string
   rankings: Partial<Record<AbaRanking, LinhaRanking[]>>
+  /** período Hoje: as mesmas linhas de ontem (bloco "Hoje × ontem" e ontem em cada base) */
+  ontem?: ResumoPraca[] | null
 }
 
 type Grupo = ReturnType<typeof agrupaPorPraca>[number]
@@ -89,6 +92,15 @@ export function Painel(props: PropsPainel) {
   const sel = pracaSel ? grupos.find((g) => g.praca_id === pracaSel) ?? null : null
   const escopo = sel ? sel.marcas : linhas
   const t = totalGeral(escopo)
+  // ontem (período Hoje): total da seleção e de cada praça
+  const linhasOntemSel = (props.ontem ?? []).filter((l) => (!pracaSel || l.praca_id === pracaSel) && (!marcaSel || l.marca_id === marcaSel))
+  const totalOntem = totalGeral(linhasOntemSel)
+  const agendaOntem = linhasOntemSel.reduce((a, l) => a + naAgenda(l), 0)
+  const ontemDe = (pracaId: string) => {
+    if (!props.ontem) return null
+    const ls = props.ontem.filter((l) => l.praca_id === pracaId && (!marcaSel || l.marca_id === marcaSel))
+    return { chamados: ls.reduce((a, l) => a + l.chamados, 0), executados: ls.reduce((a, l) => a + l.executados, 0), faturado: ls.reduce((a, l) => a + l.faturado, 0) }
+  }
   const soma = (k: keyof ResumoPraca) => escopo.reduce((a, l) => a + Number(l[k]), 0)
   const agenda = soma('agendados') + soma('no_local') + soma('executados')
   const terceirizado = soma('receita_terceirizado')
@@ -121,6 +133,7 @@ export function Painel(props: PropsPainel) {
           {!rede && props.linhaNome && <> · {props.linhaNome}</>}
           {marcaAtual && <> · só {marcaAtual.nome}</>}
         </p>
+        <AtualizaSozinho />
       </header>
 
       {/* ------------------------------------------------------------ filtros */}
@@ -156,16 +169,18 @@ export function Painel(props: PropsPainel) {
         <Kpi label="Terceirizado" valor={reais(terceirizado)} detalhe={qtdTerc ? `${n(qtdTerc)} serviço${qtdTerc > 1 ? 's' : ''} · 50%` : 'nenhum no período'} />
       </div>
 
+      {props.ontem && <HojeOntem hoje={t} hojeAgenda={agenda} ontem={totalOntem} ontemAgenda={agendaOntem} />}
+
       {/* ------------------------------------------------------------ praças */}
       {rede ? (
         <section className="mt-2">
           <TituloSecao acao={sel ? <Link href={href({ praca: null })} scroll={false} className="hover:text-fg">ver rede toda</Link> : 'toque numa praça para ver o detalhe'}>
-            Containers por praça
+            Bases (viaturas)
           </TituloSecao>
           {grupos.length ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-4">
               {grupos.map((g, i) => (
-                <CartaoPraca key={g.praca_id} g={g} uf={ufDe.get(g.praca_id) ?? null} cores={corDe} i={i}
+                <CartaoPraca key={g.praca_id} g={g} uf={ufDe.get(g.praca_id) ?? null} cores={corDe} i={i} ontem={ontemDe(g.praca_id)}
                   largo={i === 0 && grupos.length % 2 === 1} ativo={g.praca_id === pracaSel} apagado={!!pracaSel && g.praca_id !== pracaSel}
                   href={href({ praca: g.praca_id === pracaSel ? null : g.praca_id })} />
               ))}
@@ -243,17 +258,30 @@ function MiniFunil({ contatos, agenda, executados, className = '' }: { contatos:
   )
 }
 
-function CartaoPraca({ g, uf, cores, href, ativo, apagado, largo, i }: {
+function CartaoPraca({ g, uf, cores, href, ativo, apagado, largo, i, ontem }: {
   g: Grupo; uf: string | null; cores: Map<string, string | null>; href: string; ativo: boolean; apagado: boolean; largo: boolean; i: number
+  ontem?: { chamados: number; executados: number; faturado: number } | null
 }) {
   const funil = (
     <>
       <MiniFunil className="mt-4" contatos={g.chamados} agenda={naAgenda(g)} executados={g.executados} />
-      <p className="num mt-2 flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-soft">
-        <span><b className="font-semibold text-fg">{n(g.chamados)}</b> contatos</span>
-        <ArrowRight size={12} className="text-faint" aria-hidden />
-        <span><b className="font-semibold text-fg">{n(g.executados)}</b> executados</span>
-      </p>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        {[
+          { l: 'Contatos', v: g.chamados, cor: 'color-mix(in srgb, var(--foreground) 40%, transparent)' },
+          { l: 'Agendados', v: naAgenda(g), cor: 'var(--st-agendado)' },
+          { l: 'Executados', v: g.executados, cor: 'var(--st-executado)' },
+        ].map((x) => (
+          <div key={x.l} className="min-w-0 rounded-xl bg-surface-2 px-1.5 py-2">
+            <p className="num font-display text-[20px] font-bold leading-none tracking-[-0.03em]">{n(x.v)}</p>
+            <p className="mt-1 flex items-center justify-center gap-1 truncate text-[11px] text-soft"><Ponto cor={x.cor} />{x.l}</p>
+          </div>
+        ))}
+      </div>
+      {ontem && (
+        <p className="num mt-2 text-[11.5px] text-faint">
+          ontem: {n(ontem.chamados)} contatos · {n(ontem.executados)} executados · {reais(ontem.faturado)}
+        </p>
+      )}
     </>
   )
   return (
@@ -263,8 +291,9 @@ function CartaoPraca({ g, uf, cores, href, ativo, apagado, largo, i }: {
         className={`flex h-full flex-col rounded-[26px] bg-surface p-5 shadow-sombra transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 ${
           ativo ? 'shadow-[0_0_0_2px_var(--foreground)]' : 'hover:shadow-[0_0_0_1px_var(--border-strong),0_14px_34px_-20px_rgba(20,18,16,.35)]'}`}>
         <div className="flex items-start justify-between gap-3">
-          <p className="min-w-0 truncate font-display text-[15px] font-semibold tracking-[-0.01em]">
-            {g.praca}{uf && <span className="ml-1.5 text-[12px] font-normal text-faint">{uf}</span>}
+          <p className="flex min-w-0 items-center gap-2 font-display text-[15px] font-semibold tracking-[-0.01em]">
+            <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[color-mix(in_srgb,var(--primary)_14%,transparent)] text-primary-ink" aria-hidden><Truck size={17} strokeWidth={2.2} /></span>
+            <span className="truncate">{g.praca}</span>{uf && <span className="text-[12px] font-normal text-faint">{uf}</span>}
           </p>
           <span className="num shrink-0 rounded-full bg-chip px-2.5 py-0.5 text-[12px] font-semibold" title="Conversão: executados por contatos">
             {pct(g.taxa_conversao)}
@@ -439,5 +468,69 @@ function Rankings({ rankings, rede }: { rankings: Partial<Record<AbaRanking, Lin
         </motion.ol>
       </AnimatePresence>
     </section>
+  )
+}
+
+/** Hoje × ontem lado a lado (período Hoje). */
+function HojeOntem({ hoje, hojeAgenda, ontem, ontemAgenda }: {
+  hoje: { chamados: number; executados: number; faturado: number }; hojeAgenda: number
+  ontem: { chamados: number; executados: number; faturado: number }; ontemAgenda: number
+}) {
+  const linhas = [
+    { l: 'Faturado', h: hoje.faturado, o: ontem.faturado, fmt: reais, cor: 'var(--primary)' },
+    { l: 'Contatos', h: hoje.chamados, o: ontem.chamados, fmt: n, cor: 'color-mix(in srgb, var(--foreground) 45%, transparent)' },
+    { l: 'Agendados', h: hojeAgenda, o: ontemAgenda, fmt: n, cor: 'var(--st-agendado)' },
+    { l: 'Executados', h: hoje.executados, o: ontem.executados, fmt: n, cor: 'var(--st-executado)' },
+  ]
+  return (
+    <section className="rounded-[26px] bg-surface p-5 shadow-sombra sm:p-6" data-testid="hoje-ontem">
+      <h2 className="font-display text-[16px] font-semibold tracking-[-0.01em]">Hoje × ontem</h2>
+      <p className="mt-0.5 text-[12.5px] text-faint">Até agora hoje, comparado com o dia de ontem inteiro</p>
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {linhas.map((x) => {
+          const max = Math.max(x.h, x.o, 1)
+          return (
+            <div key={x.l} className="min-w-0">
+              <p className="text-[12.5px] font-medium text-soft">{x.l}</p>
+              <div className="mt-1.5 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="w-[44px] shrink-0 text-[11.5px] font-semibold">Hoje</span>
+                  <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-chip"><span className="block h-full rounded-full" style={{ width: `${Math.max(2, (100 * x.h) / max)}%`, background: x.cor }} /></span>
+                  <span className="num w-[84px] shrink-0 text-right text-[13px] font-semibold">{x.fmt(x.h)}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-[44px] shrink-0 text-[11.5px] text-faint">Ontem</span>
+                  <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-chip"><span className="block h-full rounded-full opacity-45" style={{ width: `${Math.max(2, (100 * x.o) / max)}%`, background: x.cor }} /></span>
+                  <span className="num w-[84px] shrink-0 text-right text-[13px] text-soft">{x.fmt(x.o)}</span>
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+/** Atualiza sozinho: ao voltar para o app (depois de 1 min) e a cada 5 min com a tela aberta. */
+function AtualizaSozinho() {
+  const router = useRouter()
+  const [hora, setHora] = useState(() => new Date())
+  const ultima = useRef(0)
+  const atualizar = () => { ultima.current = Date.now(); setHora(new Date()); router.refresh() }
+  useEffect(() => {
+    ultima.current = Date.now()
+    const vai = () => { ultima.current = Date.now(); setHora(new Date()); router.refresh() }
+    const aoVoltar = () => { if (document.visibilityState === 'visible' && Date.now() - ultima.current > 60_000) vai() }
+    const t = setInterval(() => { if (document.visibilityState === 'visible') vai() }, 5 * 60_000)
+    document.addEventListener('visibilitychange', aoVoltar)
+    window.addEventListener('focus', aoVoltar)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', aoVoltar); window.removeEventListener('focus', aoVoltar) }
+  }, [router])
+  return (
+    <button type="button" onClick={atualizar}
+      className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-faint transition-colors hover:text-fg" data-testid="atualizar-painel">
+      <RefreshCw size={12} /> <span suppressHydrationWarning>atualizado às {hora.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}</span> · atualizar
+    </button>
   )
 }

@@ -47,7 +47,9 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
   const fSerie: FiltroPainel = { ...fSel, inicio: serieCurta ? somaDias(fimSerie, -13) : intervalo.inicio, fim: fimSerie }
   const cmp = periodoComparacao(per, intervalo.inicio, intervalo.fim, hoje)
 
-  const [linhas, anteriores, serie, rkAtendente, rkTecnico, rkPraca, rkServico] = await Promise.all([
+  // "Hoje × ontem" (só no período Hoje): a rede inteira de ontem, por praça
+  const ontem = somaDias(hoje, -1)
+  const [linhas, anteriores, serie, rkAtendente, rkTecnico, rkPraca, rkServico, linhasOntem] = await Promise.all([
     resumoPracas(sb, fRede),
     resumoPracas(sb, { ...fSel, inicio: cmp.inicio, fim: cmp.fim }).catch(() => null),
     faturadoPorDia(sb, fSerie),
@@ -55,6 +57,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
     ranking(sb, 'tecnico', fSel),
     rede ? ranking(sb, 'praca', { ...fSel, praca_id: null }) : Promise.resolve([]),
     ranking(sb, 'servico', fSel),
+    per === 'hoje' ? resumoPracas(sb, { ...fRede, inicio: ontem, fim: ontem }).catch(() => null) : Promise.resolve(null),
   ])
   const ant = anteriores ? totalGeral(anteriores) : null
 
@@ -77,6 +80,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
       comparaLabel={cmp.label}
       serie={serie ?? []}
       serieLabel={serieCurta ? 'Últimos 14 dias' : intervalo.label}
+      ontem={linhasOntem}
       rankings={{ atendente: rkAtendente, tecnico: rkTecnico, ...(rede ? { praca: rkPraca } : {}), servico: rkServico }}
     />
   )

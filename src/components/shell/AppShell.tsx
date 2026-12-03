@@ -139,8 +139,11 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
                 className="hidden size-[38px] place-items-center rounded-full bg-surface text-soft shadow-sombra transition-colors hover:text-fg sm:grid lg:max-xl:hidden">
                 <Search size={16} />
               </button>
-              <SeletorPraca linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
-              <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} todas={todasMarcas} />
+              {/* quem só acompanha o painel (dono) não precisa escolher praça/marca de trabalho */}
+              {usuario.papel !== 'visualizador' && <>
+                <SeletorPraca linhas={linhas} atual={ctx} aoTrocar={trocarLinha} />
+                <SeletorSite linhas={linhas} atual={ctx} aoTrocar={trocarLinha} todas={todasMarcas} />
+              </>}
               {opera && !TELAS_COM_BOTAO_PROPRIO.some((t) => pathname.startsWith(t)) && (
                 <button type="button" onClick={abrirNovo} data-testid="novo-chamado" title="Novo chamado (N)" aria-label="Novo chamado"
                   className="hidden h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-primary px-2.5 text-[13.5px] font-semibold text-on-primary shadow-[0_8px_18px_-8px_rgba(249,115,22,.7)] transition-[background,transform] hover:bg-primary-dark active:scale-[0.97] md:flex min-[1440px]:pl-3 min-[1440px]:pr-4">
