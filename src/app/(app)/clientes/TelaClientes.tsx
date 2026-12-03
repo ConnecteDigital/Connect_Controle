@@ -8,7 +8,7 @@ import { consultarCep, editarCliente, fichaCliente, negativarCliente } from '@/a
 import { Gaveta } from '@/components/Gaveta'
 import { useToast } from '@/components/Toast'
 import { AreaPeek, FolhaLista, Info, InfoGrade, PeekCabecalho, PeekCorpo, PeekSecao, linhaLista, selecionarNaUrl } from '@/components/peek'
-import { btn, Campo, chipFiltro, Iniciais, inputCls, Kbd, Ponto, StatusPill, textareaCls, Vazio } from '@/components/ui'
+import { btn, Campo, chipFiltro, inputCls, Kbd, Ponto, StatusPill, textareaCls, Vazio } from '@/components/ui'
 import { formataDinheiro } from '@/lib/domain/dinheiro'
 import { dataBR } from '@/lib/domain/formato'
 import { mascaraCep } from '@/lib/domain/cep'
@@ -96,7 +96,7 @@ export function TelaClientes({ clientes, contagem, filtro, q, hoje, podeEditar, 
         <form action="/clientes" className="relative w-full sm:w-72" role="search">
           <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
           {filtro !== 'todos' && <input type="hidden" name="f" value={filtro} />}
-          <input name="q" defaultValue={q} placeholder="Nome, telefone ou bairro" aria-label="Buscar cliente"
+          <input name="q" defaultValue={q} placeholder="Nome, telefone, bairro ou nº da OS" aria-label="Buscar cliente"
             className={`${inputCls} rounded-full pl-9 ${q ? 'pr-9' : ''}`} />
           {q && <Link href={link({ q: null })} aria-label="Limpar busca" className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-faint hover:bg-hover hover:text-fg"><X size={14} /></Link>}
         </form>
@@ -115,16 +115,16 @@ export function TelaClientes({ clientes, contagem, filtro, q, hoje, podeEditar, 
         </Vazio>
       ) : (
         <>
-          <div className="hidden grid-cols-[36px_minmax(0,1.3fr)_minmax(0,1fr)_76px_104px] gap-3.5 px-2.5 pb-1.5 pt-1 text-[11px] font-medium text-faint md:grid">
-            <span /><span>Cliente</span><span>Onde</span><span className="text-right">Chamados</span><span className="text-right">Último contato</span>
+          <div className="hidden grid-cols-[58px_minmax(0,1.3fr)_minmax(0,1fr)_76px_104px] gap-3.5 px-2.5 pb-1.5 pt-1 text-[11px] font-medium text-faint md:grid">
+            <span>Nº OS</span><span>Cliente</span><span>Onde</span><span className="text-right">Chamados</span><span className="text-right">Último contato</span>
           </div>
           <ul className="flex flex-col gap-px">
             {clientes.map((c) => (
               <li key={c.id}>
                 <div role="button" tabIndex={0} onClick={() => abrir(c.id)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(c.id) } }}
-                  className={`${linhaLista(c.id === sel)} grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[36px_minmax(0,1.3fr)_minmax(0,1fr)_76px_104px] md:gap-3.5`}>
-                  <Iniciais nome={c.nome} cor={c.negativado ? 'var(--negative)' : undefined} />
+                  className={`${linhaLista(c.id === sel)} grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[58px_minmax(0,1.3fr)_minmax(0,1fr)_76px_104px] md:gap-3.5`}>
+                  <NumeroCliente numero={c.ultimo_numero} negativado={c.negativado} />
                   <span className="min-w-0">
                     <b className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold">
                       <span className="truncate">{c.nome}</span>
@@ -446,5 +446,19 @@ function EditarCliente({ aberto, cliente, aoFechar, aoSalvar }: { aberto: boolea
         <Campo label="Observações" className="col-span-6"><textarea className={textareaCls} rows={3} value={v('observacoes')} onChange={(e) => muda({ observacoes: e.target.value })} /></Campo>
       </form>
     </Gaveta>
+  )
+}
+
+/** Nº da última OS do cliente (ou do último chamado, que é o mesmo número) no lugar das iniciais. */
+function NumeroCliente({ numero, negativado }: { numero?: string | null; negativado: boolean }) {
+  const ehOs = !!numero && /^OS-/i.test(numero)
+  const cor = negativado ? 'var(--negative)' : ehOs ? 'var(--st-executado)' : 'var(--st-chamado)'
+  const n = numero?.replace(/^(OS|CH)-/i, '') ?? ''
+  return (
+    <span className={`num grid h-9 w-[58px] shrink-0 place-items-center rounded-xl font-bold tracking-[-0.01em] ${n.length > 5 ? 'text-[11px]' : 'text-[12px]'}`}
+      style={{ color: cor, background: `color-mix(in srgb, ${cor} 12%, transparent)` }}
+      title={numero ? (ehOs ? `OS ${n}` : `Chamado ${n} (ainda sem OS)`) : 'Sem chamado'}>
+      {n || '—'}
+    </span>
   )
 }

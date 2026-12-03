@@ -53,6 +53,8 @@ export interface ClienteLinha extends Omit<Cliente, 'empresa_id' | 'telefone_nor
   chamados_qtd: number
   /** data do último chamado (yyyy-mm-dd) */
   ultimo_contato: string | null
+  /** nº da última OS do cliente (OS-0026) ou, sem OS, do último chamado (CH-0026) */
+  ultimo_numero?: string | null
 }
 
 export interface ContagemClientes {
