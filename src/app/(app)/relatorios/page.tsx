@@ -28,9 +28,10 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
   const per = escolhido.chave
   const { inicio, fim } = escolhido.periodo!
 
-  // praça: padrão a do contexto; "todas" = rede toda
+  // praça: padrão a do contexto (o dono, que só visualiza, abre na rede toda); "todas" = rede toda
   const pracaParam = um(sp.praca)
-  const pracaSel = pracaParam === 'todas' ? null : cad.pracasTodas.find((p) => p.id === (pracaParam ?? contexto?.praca_id))?.id ?? null
+  const pracaPadrao = papel === 'visualizador' ? null : contexto?.praca_id
+  const pracaSel = pracaParam === 'todas' ? null : cad.pracasTodas.find((p) => p.id === (pracaParam ?? pracaPadrao))?.id ?? null
   const marcaSel = cad.marcas.find((m) => m.id === um(sp.m))?.id ?? null
 
   const temZonas = !!pracaSel && cad.regioes.some((r) => r.praca_id === pracaSel)
