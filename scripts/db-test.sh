@@ -57,7 +57,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f"; done
 echo "→ seed"
 for f in "$ROOT"/supabase/seed/*.sql; do "${PSQL[@]}" -f "$f"; done
 echo "→ testes"
-for f in "$ROOT"/supabase/tests/*.sql; do
+for f in "$ROOT"/supabase/tests/${DB_TESTS:-*}.sql; do
   echo "   $(basename "$f")"
   "${PSQL[@]}" -o /dev/null -f "$f"
 done

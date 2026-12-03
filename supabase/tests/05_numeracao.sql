@@ -44,10 +44,13 @@ begin
   select numero into n from public.chamados where id = ch;
   if n <> 'CH-0002' then raise exception 'troca de praça: %', n; end if;
 
-  -- OS nasce com a praça e o número da praça do chamado
+  -- OS nasce com a praça e o número do chamado (CH-7777 → OS-7777)
   insert into public.ordens_servico (chamado_id) values (ch2) returning numero into os_num;
-  if os_num <> 'OS-0001' or (select praca_id from public.ordens_servico where chamado_id = ch2) <> p2 then
+  if os_num <> 'OS-7777' or (select praca_id from public.ordens_servico where chamado_id = ch2) <> p2 then
     raise exception 'OS: % ', os_num;
   end if;
+  -- o chamado que mudou de praça (agora CH-0002 em p2) → OS-0002
+  insert into public.ordens_servico (chamado_id) values (ch) returning numero into os_num;
+  if os_num <> 'OS-0002' then raise exception 'OS do chamado que trocou de praça: %', os_num; end if;
 end $$;
 rollback;
