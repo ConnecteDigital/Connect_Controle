@@ -335,6 +335,9 @@ export interface ResumoPraca {
   recebido: number
   a_receber: number
   os_qtd: number
+  /** do faturado/os_qtd: o que veio de chamados de antes do período */
+  faturado_anteriores: number
+  os_anteriores: number
   ticket_medio: number
   taxa_conversao: number
 }

@@ -101,7 +101,7 @@ export function Painel(props: PropsPainel) {
   const ontemDe = (pracaId: string) => {
     if (!props.ontem) return null
     const ls = props.ontem.filter((l) => l.praca_id === pracaId && (!marcaSel || l.marca_id === marcaSel))
-    return { chamados: ls.reduce((a, l) => a + l.chamados, 0), executados: ls.reduce((a, l) => a + l.executados, 0), faturado: ls.reduce((a, l) => a + l.faturado, 0) }
+    return { chamados: ls.reduce((a, l) => a + l.chamados, 0), executados: ls.reduce((a, l) => a + l.os_qtd, 0), faturado: ls.reduce((a, l) => a + l.faturado, 0) }
   }
   const soma = (k: keyof ResumoPraca) => escopo.reduce((a, l) => a + Number(l[k]), 0)
   const agenda = soma('agendados') + soma('no_local') + soma('executados')
@@ -112,7 +112,9 @@ export function Painel(props: PropsPainel) {
   const marcaAtual = marcas.find((m) => m.id === marcaSel) ?? null
 
   const vContatos = anterior ? variacao(t.chamados, anterior.chamados) : null
-  const vExec = anterior ? variacao(t.executados, anterior.executados) : null
+  const vExec = anterior ? variacao(t.os_qtd, anterior.executados) : null
+  // faturado do período: de chamados do período × de chamados de dias anteriores
+  const quebra = divisaoFaturado(t, per)
   const vFat = anterior ? variacao(t.faturado, anterior.faturado) : null
   const comDelta = (v: ReturnType<typeof variacao>, resto?: string) =>
     v ? `${v.texto} ${comparaLabel}` : resto
@@ -162,16 +164,16 @@ export function Painel(props: PropsPainel) {
       {/* ------------------------------------------------------------ KPIs */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
         <Kpi className="col-span-2 order-first md:order-last xl:order-last" destaque label={`Faturado ${per === 'hoje' ? 'hoje' : ''}`.trim()}
-          valor={reais(t.faturado)} detalhe={comDelta(vFat, t.a_receber > 0 ? `${reais(t.a_receber)} a receber` : 'tudo recebido')} />
+          valor={reais(t.faturado)} detalhe={quebra ?? comDelta(vFat, t.a_receber > 0 ? `${reais(t.a_receber)} a receber` : 'tudo recebido')} />
         <Kpi label="Contatos" valor={n(t.chamados)} detalhe={comDelta(vContatos, `${n(t.cancelados)} recusados`)} tomDetalhe={vContatos?.sobe ? 'positivo' : 'neutro'} />
         <Kpi label="Agendados" valor={n(agenda)} detalhe={`${n(soma('agendados'))} aguardando visita`} />
-        <Kpi label="Executados" valor={n(t.executados)} detalhe={comDelta(vExec, `${n(t.os_qtd)} OS`)} tomDetalhe={vExec?.sobe ? 'positivo' : 'neutro'} />
+        <Kpi label="Executados" valor={n(t.os_qtd)} detalhe={t.os_anteriores ? `${n(t.os_qtd - t.os_anteriores)} do ${per === 'hoje' ? 'dia' : 'período'} · ${n(t.os_anteriores)} de antes` : comDelta(vExec, 'serviços feitos')} tomDetalhe={vExec?.sobe ? 'positivo' : 'neutro'} />
         <Kpi label="Conversão" valor={pct(t.taxa_conversao)} detalhe="viraram serviço" />
         <Kpi label="Ticket médio" valor={reais(t.ticket_medio)} detalhe={`${n(t.os_qtd)} OS no período`} />
         <Kpi label="Terceirizado" valor={reais(terceirizado)} detalhe={qtdTerc ? `${n(qtdTerc)} serviço${qtdTerc > 1 ? 's' : ''} · 50%` : 'nenhum no período'} />
       </div>
 
-      {props.ontem && <HojeOntem hoje={t} hojeAgenda={agenda} ontem={totalOntem} ontemAgenda={agendaOntem} />}
+      {props.ontem && <HojeOntem hoje={{ ...t, executados: t.os_qtd }} hojeAgenda={agenda} ontem={{ ...totalOntem, executados: totalOntem.os_qtd }} ontemAgenda={agendaOntem} />}
 
       {/* ------------------------------------------------------------ praças */}
       {rede ? (
@@ -182,7 +184,7 @@ export function Painel(props: PropsPainel) {
           {grupos.length ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-4">
               {grupos.map((g, i) => (
-                <CartaoPraca key={g.praca_id} g={g} uf={ufDe.get(g.praca_id) ?? null} cores={corDe} i={i} ontem={ontemDe(g.praca_id)}
+                <CartaoPraca key={g.praca_id} g={g} uf={ufDe.get(g.praca_id) ?? null} cores={corDe} i={i} per={per} ontem={ontemDe(g.praca_id)}
                   largo={i === 0 && grupos.length % 2 === 1} ativo={g.praca_id === pracaSel} apagado={!!pracaSel && g.praca_id !== pracaSel}
                   href={href({ praca: g.praca_id === pracaSel ? null : g.praca_id })} />
               ))}
@@ -250,7 +252,7 @@ function MelhorDia({ serie }: { serie: PontoFaturado[] }) {
 
 /** Barrinha de funil: contatos → na agenda → executados. */
 function MiniFunil({ contatos, agenda, executados, className = '' }: { contatos: number; agenda: number; executados: number; className?: string }) {
-  const w = (v: number) => `${contatos ? Math.max(2, (100 * v) / contatos) : 0}%`
+  const w = (v: number) => `${contatos ? Math.min(100, Math.max(2, (100 * v) / contatos)) : 0}%`
   const linha = (v: number, cor: string, label: string) => (
     <div className="flex h-[7px] w-full justify-center" title={`${label}: ${v}`}>
       <motion.span className="h-full rounded-full" style={{ background: cor }} initial={{ width: 0 }} animate={{ width: w(v) }} transition={suave} />
@@ -265,18 +267,19 @@ function MiniFunil({ contatos, agenda, executados, className = '' }: { contatos:
   )
 }
 
-function CartaoPraca({ g, uf, cores, href, ativo, apagado, largo, i, ontem }: {
+function CartaoPraca({ g, uf, cores, href, ativo, apagado, largo, i, ontem, per }: {
+  per: string
   g: Grupo; uf: string | null; cores: Map<string, string | null>; href: string; ativo: boolean; apagado: boolean; largo: boolean; i: number
   ontem?: { chamados: number; executados: number; faturado: number } | null
 }) {
   const funil = (
     <>
-      <MiniFunil className="mt-4" contatos={g.chamados} agenda={naAgenda(g)} executados={g.executados} />
+      <MiniFunil className="mt-4" contatos={g.chamados} agenda={naAgenda(g)} executados={g.os_qtd} />
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
         {[
           { l: 'Contatos', v: g.chamados, cor: 'color-mix(in srgb, var(--foreground) 40%, transparent)' },
           { l: 'Agendados', v: naAgenda(g), cor: 'var(--st-agendado)' },
-          { l: 'Executados', v: g.executados, cor: 'var(--st-executado)' },
+          { l: 'Executados', v: g.os_qtd, cor: 'var(--st-executado)' },
         ].map((x) => (
           <div key={x.l} className="min-w-0 rounded-xl bg-surface-2 px-1.5 py-2">
             <p className="num font-display text-[20px] font-bold leading-none tracking-[-0.03em]">{n(x.v)}</p>
@@ -312,6 +315,7 @@ function CartaoPraca({ g, uf, cores, href, ativo, apagado, largo, i, ontem }: {
             <div className="min-w-0">
               <p className="num font-display text-[40px] font-bold leading-tight tracking-[-0.045em]">{reais(g.faturado)}</p>
               <p className="text-[12px] text-soft">faturado · ticket <span className="num">{reais(g.ticket_medio)}</span></p>
+              {g.faturado_anteriores > 0 && <p className="num text-[11.5px] text-faint">{divisaoFaturado(g, per)}</p>}
               {funil}
             </div>
             <div className="flex min-w-0 flex-col justify-end gap-2">
@@ -322,7 +326,7 @@ function CartaoPraca({ g, uf, cores, href, ativo, apagado, largo, i, ontem }: {
                     <p className="num font-display text-[17px] font-semibold tracking-[-0.02em]">{reais(m.faturado)}</p>
                   </div>
                   <p className="num mt-0.5 truncate text-[11.5px] text-faint">
-                    {n(m.chamados)} contatos · {n(m.executados)} executados · {pct(m.taxa_conversao)}
+                    {n(m.chamados)} contatos · {n(m.os_qtd)} executados · {pct(m.taxa_conversao)}
                   </p>
                 </div>
               ))}
@@ -332,6 +336,7 @@ function CartaoPraca({ g, uf, cores, href, ativo, apagado, largo, i, ontem }: {
           <>
             <p className="num mt-1 font-display text-[30px] font-bold leading-tight tracking-[-0.04em]">{reais(g.faturado)}</p>
             <p className="text-[12px] text-soft">faturado · ticket <span className="num">{reais(g.ticket_medio)}</span></p>
+              {g.faturado_anteriores > 0 && <p className="num text-[11.5px] text-faint">{divisaoFaturado(g, per)}</p>}
             {funil}
             <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
               {g.marcas.map((m) => (
@@ -399,7 +404,7 @@ function DetalhePraca({ g, cores, fechar }: { g: Grupo; cores: Map<string, strin
               <dl className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2.5 text-[12px] sm:grid-cols-4">
                 <Dado l="Contatos" v={n(m.chamados)} />
                 <Dado l="Agendados" v={n(naAgenda(m))} />
-                <Dado l="Executados" v={n(m.executados)} />
+                <Dado l="Executados" v={n(m.os_qtd)} />
                 <Dado l="Conversão" v={pct(m.taxa_conversao)} />
                 <Dado l="Ticket" v={reais(m.ticket_medio)} />
                 <Dado l="A receber" v={reais(m.a_receber)} tom={m.a_receber > 0 ? 'text-warning' : ''} />
@@ -601,4 +606,11 @@ function Amanha({ data, visitas, bases, pracaSel }: {
       )}
     </section>
   )
+}
+
+/** "R$ 1.650 de chamados de hoje · R$ 2.373 de dias anteriores" (só quando há serviço de chamado antigo). */
+function divisaoFaturado(t: { faturado: number; faturado_anteriores: number }, per: string): string | null {
+  if (!t.faturado_anteriores) return null
+  const doPeriodo = per === 'hoje' ? 'de hoje' : per === 'ontem' ? 'de ontem' : 'do período'
+  return `${reais(t.faturado - t.faturado_anteriores)} de chamados ${doPeriodo} · ${reais(t.faturado_anteriores)} de dias anteriores`
 }

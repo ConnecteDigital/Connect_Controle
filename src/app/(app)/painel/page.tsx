@@ -83,7 +83,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
       marcas={cad.marcas.map((m) => ({ id: m.id, nome: m.nome_curto ?? m.nome, cor: m.cor }))}
       pracas={cad.pracasTodas.map((p) => ({ id: p.id, nome: p.nome, uf: p.uf }))}
       linhas={linhas}
-      anterior={ant ? { chamados: ant.chamados, executados: ant.executados, faturado: ant.faturado } : null}
+      anterior={ant ? { chamados: ant.chamados, executados: ant.os_qtd, faturado: ant.faturado } : null}
       comparaLabel={cmp.label}
       serie={serie ?? []}
       serieLabel={serieCurta ? 'Últimos 14 dias' : intervalo.label}
