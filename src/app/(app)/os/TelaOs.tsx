@@ -11,7 +11,8 @@ import { Segmentado, Vazio, btn, chipFiltro, inputCls, segItem } from '@/compone
 import { FiltroPeriodo } from '@/components/FiltroPeriodo'
 import { useToast } from '@/components/Toast'
 import { formataDinheiro, parseDinheiro } from '@/lib/domain/dinheiro'
-import { formataTelefone } from '@/lib/domain/telefone'
+import { formataTelefone, linkWhatsappCliente, linkWhatsappCompartilhar } from '@/lib/domain/telefone'
+import { linkAssinatura, textoWhatsappAssinatura } from '@/lib/domain/os-link'
 import type { ZonaCurta } from '@/lib/domain/zonas'
 import { COR_PAGAMENTO, METODOS, ROTULO_METODO, ROTULO_PAGAMENTO, STATUS_PAGAMENTO, type OsLista } from '@/lib/db/ordens'
 import { registrarPagamentoOs } from '@/app/actions/ordens'
@@ -313,6 +314,23 @@ function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
             <span>{pago ? 'quitado' : `falta ${formataDinheiro(resta)}`}</span>
           </p>
         </div>
+
+        {/* documento da OS: ver/baixar PDF e mandar ao cliente para assinar */}
+        <div className="flex gap-2 px-[22px] pb-3.5" data-testid="acoes-documento-os">
+          <Link href={`/os/${o.id}/imprimir`} className={`${btn.secundario} flex-1`}><FileText size={15} /> Ver / baixar PDF</Link>
+          {o.token_publico && (
+            <a target="_blank" rel="noopener" className={`${btn.primario} flex-1`}
+              href={(o.chamado.telefone && linkWhatsappCliente(o.chamado.telefone, textoWhatsappAssinatura(o.numero, linkAssinatura(o.token_publico))))
+                || linkWhatsappCompartilhar(textoWhatsappAssinatura(o.numero, linkAssinatura(o.token_publico)))}>
+              <Send size={15} /> {o.assinado_em ? 'Reenviar ao cliente' : 'Enviar ao cliente'}
+            </a>
+          )}
+        </div>
+        {o.assinado_em && (
+          <p className="-mt-1.5 px-[22px] pb-3 text-[12px] font-semibold text-positive">
+            ✓ Assinada pelo cliente{o.assinado_nome ? ` (${o.assinado_nome})` : ''}
+          </p>
+        )}
 
         <Proximo titulo={titulo}>
           <AnimatePresence mode="wait" initial={false}>
