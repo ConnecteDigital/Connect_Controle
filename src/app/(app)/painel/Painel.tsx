@@ -56,6 +56,8 @@ export interface PropsPainel {
   rankings: Partial<Record<AbaRanking, LinhaRanking[]>>
   /** período Hoje: as mesmas linhas de ontem (bloco "Hoje × ontem" e ontem em cada base) */
   ontem?: ResumoPraca[] | null
+  /** visitas já agendadas para amanhã (bloco "Amanhã") */
+  amanha?: { data: string; visitas: { praca_id: string; marca_id: string; agendado_hora: string | null; tecnico_id: string | null }[] } | null
 }
 
 type Grupo = ReturnType<typeof agrupaPorPraca>[number]
@@ -197,6 +199,11 @@ export function Painel(props: PropsPainel) {
           <TituloSecao>Sua linha</TituloSecao>
           {grupos[0] ? <DetalhePraca g={grupos[0]} cores={corDe} /> : <Card><Vazio titulo="Sem dados desta linha" /></Card>}
         </section>
+      )}
+
+      {props.amanha && (
+        <Amanha data={props.amanha.data} visitas={props.amanha.visitas} pracaSel={pracaSel}
+          bases={rede ? props.pracas.map((p) => ({ id: p.id, nome: p.nome })) : grupos.map((g) => ({ id: g.praca_id, nome: g.praca }))} />
       )}
 
       {/* ------------------------------------------------------------ gráfico + rankings */}
@@ -532,5 +539,66 @@ function AtualizaSozinho() {
       className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-faint transition-colors hover:text-fg" data-testid="atualizar-painel">
       <RefreshCw size={12} /> <span suppressHydrationWarning>atualizado às {hora.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}</span> · atualizar
     </button>
+  )
+}
+
+/** O dia de amanhã: visitas já agendadas, por base (viatura). */
+function Amanha({ data, visitas, bases, pracaSel }: {
+  data: string
+  visitas: { praca_id: string; agendado_hora: string | null; tecnico_id: string | null }[]
+  bases: { id: string; nome: string }[]
+  pracaSel: string | null
+}) {
+  const linhas = bases
+    .filter((b) => !pracaSel || b.id === pracaSel)
+    .map((b) => {
+      const vs = visitas.filter((v) => v.praca_id === b.id)
+      const manha = vs.filter((v) => v.agendado_hora && v.agendado_hora < '12:00').length
+      const tarde = vs.filter((v) => v.agendado_hora && v.agendado_hora >= '12:00' && v.agendado_hora < '18:00').length
+      const noite = vs.filter((v) => v.agendado_hora && v.agendado_hora >= '18:00').length
+      const tecnicos = new Set(vs.map((v) => v.tecnico_id).filter(Boolean)).size
+      return { ...b, total: vs.length, manha, tarde, noite, semHora: vs.length - manha - tarde - noite, tecnicos }
+    })
+    .sort((a, b) => b.total - a.total)
+  const total = linhas.reduce((a, l) => a + l.total, 0)
+  const max = Math.max(1, ...linhas.map((l) => l.total))
+  return (
+    <section className="rounded-[26px] bg-surface p-5 shadow-sombra sm:p-6" data-testid="painel-amanha">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-[16px] font-semibold tracking-[-0.01em]">Amanhã · {ddmm(data)}</h2>
+          <p className="mt-0.5 text-[12.5px] text-faint">Visitas já agendadas para amanhã, por viatura</p>
+        </div>
+        <p className="shrink-0 text-right">
+          <span className="num block font-display text-[30px] font-bold leading-none tracking-[-0.04em]">{n(total)}</span>
+          <span className="text-[12px] text-soft">visitas</span>
+        </p>
+      </div>
+      <div className="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
+        {linhas.filter((l) => l.total).map((l) => (
+          <div key={l.id} className="min-w-0 rounded-[18px] bg-surface-2 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex min-w-0 items-center gap-2 text-[13.5px] font-semibold">
+                <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--st-agendado)_14%,transparent)] text-[var(--st-agendado)]" aria-hidden><Truck size={15} strokeWidth={2.2} /></span>
+                <span className="truncate">{l.nome}</span>
+              </p>
+              <span className="num font-display text-[22px] font-bold leading-none tracking-[-0.03em]">{n(l.total)}</span>
+            </div>
+            <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-chip">
+              <span className="block h-full rounded-full bg-[var(--st-agendado)]" style={{ width: `${l.total ? Math.max(4, (100 * l.total) / max) : 0}%` }} />
+            </div>
+            <p className="num mt-2 text-[11.5px] text-soft">
+              {[l.manha && `${l.manha} manhã`, l.tarde && `${l.tarde} tarde`, l.noite && `${l.noite} noite`, l.semHora && `${l.semHora} sem hora`].filter(Boolean).join(' · ')}
+              {l.tecnicos > 0 && ` · ${l.tecnicos} técnico${l.tecnicos > 1 ? 's' : ''}`}
+            </p>
+          </div>
+        ))}
+      </div>
+      {linhas.some((l) => !l.total) && (
+        <p className="mt-3 text-[12.5px] text-faint">
+          {total ? 'Nada agendado ainda: ' : 'Nada agendado ainda para amanhã'}{total ? linhas.filter((l) => !l.total).map((l) => l.nome).join(', ') : ''}
+        </p>
+      )}
+    </section>
   )
 }

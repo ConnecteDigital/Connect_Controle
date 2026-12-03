@@ -59,6 +59,13 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
     ranking(sb, 'servico', fSel),
     per === 'hoje' ? resumoPracas(sb, { ...fRede, inicio: ontem, fim: ontem }).catch(() => null) : Promise.resolve(null),
   ])
+  // visitas já marcadas para amanhã (bloco "Amanhã"), por base
+  const amanha = somaDias(hoje, 1)
+  let qAmanha = sb.from('chamados').select('praca_id, marca_id, agendado_hora, tecnico_id')
+    .eq('status', 'agendado').eq('agendado_data', amanha).is('excluido_em', null).limit(2000)
+  if (marcaSel) qAmanha = qAmanha.eq('marca_id', marcaSel)
+  if (!rede && pracaSel) qAmanha = qAmanha.eq('praca_id', pracaSel)
+  const visitasAmanha = (await qAmanha).data ?? []
   const ant = anteriores ? totalGeral(anteriores) : null
 
   return (
@@ -81,6 +88,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
       serie={serie ?? []}
       serieLabel={serieCurta ? 'Últimos 14 dias' : intervalo.label}
       ontem={linhasOntem}
+      amanha={{ data: amanha, visitas: visitasAmanha as { praca_id: string; marca_id: string; agendado_hora: string | null; tecnico_id: string | null }[] }}
       rankings={{ atendente: rkAtendente, tecnico: rkTecnico, ...(rede ? { praca: rkPraca } : {}), servico: rkServico }}
     />
   )
