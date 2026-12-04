@@ -70,6 +70,13 @@ export function TelaOs(p: TelaOsProps) {
   const conta = (s: StatusPagamento) => buscadas.filter((o) => o.status_pagamento === s).length
   const faturado = buscadas.reduce((s, o) => s + o.total, 0)
   const aReceber = buscadas.reduce((s, o) => s + falta(o), 0)
+  // o que já entrou na conta = faturado − a receber
+  const recebido = Math.max(Math.round((faturado - aReceber) * 100) / 100, 0)
+  const osAReceber = buscadas.filter((o) => falta(o) > 0).length
+  // vencimentos das partes "a receber" (boleto/PIX/cartão com data)
+  const vencimentos = buscadas.flatMap((o) => falta(o) > 0 ? o.pagamentos.filter((x) => x.pendente && x.vencimento).map((x) => x.vencimento!) : [])
+  const vencidas = vencimentos.filter((v) => v < p.hoje).length
+  const proximoVenc = vencimentos.filter((v) => v >= p.hoje).sort()[0]
   const grupos = agruparPorDia(visiveis, (o) => o.data_execucao)
   const perNo = noPeriodo(p.per, p.perLabel)
 
@@ -108,8 +115,7 @@ export function TelaOs(p: TelaOsProps) {
       titulo="Ordens de serviço"
       sub={<>
         {onde}
-        <span className="text-faint"> · <span className="whitespace-nowrap"><b className="num font-semibold text-fg">{dinheiroCurto(faturado)}</b> {perNo}</span>
-          {aReceber > 0 && <> · <span className="whitespace-nowrap"><b className="num font-semibold text-warning">{dinheiroCurto(aReceber)}</b> a receber</span></>}</span>
+        <span className="text-faint"> · {buscadas.length} OS {perNo}</span>
       </>}
       direita={
         <FiltroPeriodo chave={p.per} de={p.de} ate={p.ate} comTudo />
@@ -153,6 +159,16 @@ export function TelaOs(p: TelaOsProps) {
       }
     >
       <div className="px-2 pb-1 md:hidden">{campoBusca('block')}</div>
+      {/* dinheiro do período, com os filtros acima (base, marca, zona, busca) */}
+      <div className="grid grid-cols-1 gap-2 px-2 pb-3 pt-1 sm:grid-cols-3" data-testid="os-resumo-dinheiro">
+        <CaixaValor rotulo="Já recebido (na conta)" valor={recebido} cor="var(--positive)"
+          detalhe={faturado > 0 ? `${Math.round((100 * recebido) / faturado)}% do faturado` : 'nada faturado'} />
+        <CaixaValor rotulo="A receber" valor={aReceber} cor="var(--warning)"
+          detalhe={aReceber > 0
+            ? [`${osAReceber} OS`, vencidas ? `${vencidas} vencida${vencidas > 1 ? 's' : ''}` : null, proximoVenc ? `próximo vence ${ddmm(proximoVenc)}` : null].filter(Boolean).join(' · ')
+            : 'tudo recebido'} />
+        <CaixaValor rotulo="Total faturado" valor={faturado} cor="var(--foreground)" detalhe="recebido + a receber" />
+      </div>
       {!visiveis.length ? (
         <Vazio titulo={busca ? `Nada encontrado para “${busca}”` : filtro ? `Nenhuma OS ${ROTULO_PAGAMENTO[filtro].toLowerCase()} ${perNo}` : `Nenhuma OS ${perNo}`}>
           {busca ? 'Tente outro trecho do nome, o número da OS ou mude o período para “Tudo”.' : 'A OS nasce no chamado, quando o serviço é marcado como executado.'}
@@ -462,5 +478,15 @@ function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
         </div>
       </PeekCorpo>
     </>
+  )
+}
+
+function CaixaValor({ rotulo, valor, cor, detalhe }: { rotulo: string; valor: number; cor: string; detalhe: string }) {
+  return (
+    <div className="min-w-0 rounded-[20px] bg-surface-2 px-4 py-3">
+      <p className="flex items-center gap-1.5 text-[12px] text-soft"><span className="size-2 shrink-0 rounded-full" style={{ background: cor }} />{rotulo}</p>
+      <p className="num mt-0.5 truncate font-display text-[22px] font-bold leading-tight tracking-[-0.03em]">{formataDinheiro(valor)}</p>
+      <p className="num truncate text-[11.5px] text-faint">{detalhe}</p>
+    </div>
   )
 }
