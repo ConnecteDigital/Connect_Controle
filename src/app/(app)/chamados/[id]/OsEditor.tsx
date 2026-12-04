@@ -353,7 +353,7 @@ export function OsEditor(p: Props) {
                 <input value={x.valor} inputMode="decimal" placeholder="R$" onChange={(e) => mudaPag(k, { valor: e.target.value })} className={`${inputCls} num w-36`} />
                 {x.metodo === 'cartao_credito' && (
                   <select value={x.parcelas} aria-label="Parcelas" onChange={(e) => mudaPag(k, { parcelas: Number(e.target.value) })} className={`${inputCls} w-24`}>
-                    {Array.from({ length: 12 }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}x</option>)}
+                    {Array.from({ length: 24 }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}x</option>)}
                   </select>
                 )}
                 {/* pago agora × o cliente ainda vai pagar (boleto, PIX ou cartão numa data) */}

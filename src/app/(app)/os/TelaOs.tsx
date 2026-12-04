@@ -66,7 +66,9 @@ export function TelaOs(p: TelaOsProps) {
     return daZona.filter((o) => semAcento([o.numero, o.chamado.numero, o.chamado.nome_contato, o.chamado.bairro, o.tecnico_nome, ...o.itens.map((i) => i.descricao)].join(' ')).includes(b)
       || (dig.length >= 4 && (o.chamado.telefone ?? '').replace(/\D/g, '').includes(dig)))
   }, [p.ordens, busca, zona])
-  const visiveis = filtro ? buscadas.filter((o) => o.status_pagamento === filtro) : buscadas
+  // clicou em "A receber": só as OS que ainda têm valor a receber
+  const [soAReceber, setSoAReceber] = useState(false)
+  const visiveis = soAReceber ? buscadas.filter((o) => falta(o) > 0) : filtro ? buscadas.filter((o) => o.status_pagamento === filtro) : buscadas
   const conta = (s: StatusPagamento) => buscadas.filter((o) => o.status_pagamento === s).length
   const faturado = buscadas.reduce((s, o) => s + o.total, 0)
   const aReceber = buscadas.reduce((s, o) => s + falta(o), 0)
@@ -83,7 +85,8 @@ export function TelaOs(p: TelaOsProps) {
   const sel = p.ordens.find((o) => o.id === selId) ?? (p.extra?.id === selId ? p.extra : null)
   const selecionar = useCallback((id: string | null) => { setSelId(id); selecionarNaUrl(id) }, [])
   const fechar = useCallback(() => selecionar(null), [selecionar])
-  const mudarFiltro = (s: StatusPagamento | null) => { setFiltro(s); selecionarNaUrl(s, 's') }
+  const mudarFiltro = (s: StatusPagamento | null) => { setSoAReceber(false); setFiltro(s); selecionarNaUrl(s, 's') }
+  const alternarAReceber = () => { setSoAReceber((v) => !v); setFiltro(null); selecionarNaUrl(null, 's') }
 
   const link = (m: { praca?: string | null; marca?: string | null }) => {
     const q = new URLSearchParams()
@@ -123,7 +126,7 @@ export function TelaOs(p: TelaOsProps) {
       filtros={
         <div className="flex min-w-full flex-col gap-2">
           <div className="flex gap-1.5">
-            <button type="button" onClick={() => mudarFiltro(null)} className={chipFiltro(filtro === null)}>Todas <em className="num not-italic opacity-60">{buscadas.length}</em></button>
+            <button type="button" onClick={() => mudarFiltro(null)} className={chipFiltro(filtro === null && !soAReceber)}>Todas <em className="num not-italic opacity-60">{buscadas.length}</em></button>
             {STATUS_PAGAMENTO.map((s) => (
               <button key={s.v} type="button" onClick={() => mudarFiltro(filtro === s.v ? null : s.v)} className={chipFiltro(filtro === s.v)}>
                 {s.l} <em className="num not-italic opacity-60">{conta(s.v)}</em>
@@ -163,14 +166,15 @@ export function TelaOs(p: TelaOsProps) {
       <div className="grid grid-cols-1 gap-2 px-2 pb-3 pt-1 sm:grid-cols-3" data-testid="os-resumo-dinheiro">
         <CaixaValor rotulo="Já recebido (na conta)" valor={recebido} cor="var(--positive)"
           detalhe={faturado > 0 ? `${Math.round((100 * recebido) / faturado)}% do faturado` : 'nada faturado'} />
-        <CaixaValor rotulo="A receber" valor={aReceber} cor="var(--warning)"
+        <CaixaValor rotulo="A receber" valor={aReceber} cor="var(--warning)" ativo={soAReceber} aoClicar={aReceber > 0 || soAReceber ? alternarAReceber : undefined}
+          dica={soAReceber ? 'mostrando só as OS a receber · toque para ver todas' : 'toque para ver as OS a receber'}
           detalhe={aReceber > 0
             ? [`${osAReceber} OS`, vencidas ? `${vencidas} vencida${vencidas > 1 ? 's' : ''}` : null, proximoVenc ? `próximo vence ${ddmm(proximoVenc)}` : null].filter(Boolean).join(' · ')
             : 'tudo recebido'} />
         <CaixaValor rotulo="Total faturado" valor={faturado} cor="var(--foreground)" detalhe="recebido + a receber" />
       </div>
       {!visiveis.length ? (
-        <Vazio titulo={busca ? `Nada encontrado para “${busca}”` : filtro ? `Nenhuma OS ${ROTULO_PAGAMENTO[filtro].toLowerCase()} ${perNo}` : `Nenhuma OS ${perNo}`}>
+        <Vazio titulo={busca ? `Nada encontrado para “${busca}”` : soAReceber ? `Nenhuma OS a receber ${perNo}` : filtro ? `Nenhuma OS ${ROTULO_PAGAMENTO[filtro].toLowerCase()} ${perNo}` : `Nenhuma OS ${perNo}`}>
           {busca ? 'Tente outro trecho do nome, o número da OS ou mude o período para “Tudo”.' : 'A OS nasce no chamado, quando o serviço é marcado como executado.'}
         </Vazio>
       ) : grupos.map((g) => (
@@ -481,12 +485,22 @@ function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
   )
 }
 
-function CaixaValor({ rotulo, valor, cor, detalhe }: { rotulo: string; valor: number; cor: string; detalhe: string }) {
-  return (
-    <div className="min-w-0 rounded-[20px] bg-surface-2 px-4 py-3">
-      <p className="flex items-center gap-1.5 text-[12px] text-soft"><span className="size-2 shrink-0 rounded-full" style={{ background: cor }} />{rotulo}</p>
+function CaixaValor({ rotulo, valor, cor, detalhe, aoClicar, ativo = false, dica }: {
+  rotulo: string; valor: number; cor: string; detalhe: string; aoClicar?: () => void; ativo?: boolean; dica?: string
+}) {
+  const miolo = (
+    <>
+      <p className="flex items-center gap-1.5 text-[12px] text-soft"><span className="size-2 shrink-0 rounded-full" style={{ background: cor }} />{rotulo}
+        {aoClicar && <span className="ml-auto text-[11px] font-semibold" style={{ color: cor }}>{ativo ? 'ver todas ✕' : 'ver OS →'}</span>}</p>
       <p className="num mt-0.5 truncate font-display text-[22px] font-bold leading-tight tracking-[-0.03em]">{formataDinheiro(valor)}</p>
       <p className="num truncate text-[11.5px] text-faint">{detalhe}</p>
-    </div>
+    </>
+  )
+  if (!aoClicar) return <div className="min-w-0 rounded-[20px] bg-surface-2 px-4 py-3">{miolo}</div>
+  return (
+    <button type="button" onClick={aoClicar} aria-pressed={ativo} title={dica}
+      className={`min-w-0 rounded-[20px] bg-surface-2 px-4 py-3 text-left transition-shadow hover:shadow-[0_0_0_1px_var(--border-strong)] ${ativo ? 'shadow-[0_0_0_2px_var(--warning)]' : ''}`}>
+      {miolo}
+    </button>
   )
 }
