@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, QrCode, Search, Send, Wallet } from 'lucide-react'
-import { AreaPeek, Bolha, FolhaLista, GrupoDia, Info, InfoGrade, IniciaisStatus, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
+import { AreaPeek, Bolha, FolhaLista, GrupoDia, Info, InfoGrade, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
   linhaLista, selecionarNaUrl } from '@/components/peek'
 import { Segmentado, Vazio, btn, chipFiltro, inputCls, segItem } from '@/components/ui'
 import { FiltroPeriodo } from '@/components/FiltroPeriodo'
@@ -201,6 +201,29 @@ export function TelaOs(p: TelaOsProps) {
 
 /* ------------------------------------------------------------------ linha */
 
+const FUSO = 'America/Sao_Paulo'
+
+/** Quando a OS foi lançada (executado/faturado): "faturada às 14:32"; se lançada noutro dia, com a data. */
+function horaFaturada(o: OsLista): string {
+  const quando = new Date(o.created_at)
+  if (Number.isNaN(quando.getTime())) return numeroCurto(o.numero)
+  const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit', hour12: false }).format(quando)
+  const dia = new Intl.DateTimeFormat('en-CA', { timeZone: FUSO }).format(quando)
+  return dia === o.data_execucao ? `faturada às ${hora}` : `lançada ${ddmm(dia)} às ${hora}`
+}
+
+/** Número da OS no lugar das iniciais, tingido pela cor do pagamento. */
+function NumeroOs({ numero, cor }: { numero: string; cor: string }) {
+  const n = numeroCurto(numero).replace(/^OS-/i, '')
+  return (
+    <span className={`num grid h-9 w-full shrink-0 place-items-center rounded-xl font-bold tracking-[-0.01em] ${n.length > 5 ? 'text-[11px]' : 'text-[12.5px]'}`}
+      style={{ color: cor, background: `color-mix(in srgb, ${cor} 12%, transparent)` } as CSSProperties}
+      title={`OS ${n}`}>
+      {n}
+    </span>
+  )
+}
+
 function resumoItens(o: OsLista): string {
   if (!o.itens.length) return o.chamado.problema ?? 'Serviço'
   return o.itens[0].descricao + (o.itens.length > 1 ? ` +${o.itens.length - 1}` : '')
@@ -212,8 +235,8 @@ function LinhaOs({ o, selecionada, aoClicar, onde, zona }: { o: OsLista; selecio
   return (
     <div role="button" tabIndex={0} onClick={aoClicar} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aoClicar() } }}
       aria-pressed={selecionada}
-      className={`${linhaLista(selecionada)} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3.5 md:grid-cols-[36px_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.6fr)_96px_92px]`}>
-      <IniciaisStatus nome={o.chamado.nome_contato} cor={cor} className="hidden md:grid" />
+      className={`${linhaLista(selecionada)} grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-x-3 md:gap-x-3.5 md:grid-cols-[58px_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.6fr)_96px_92px]`}>
+      <NumeroOs numero={o.numero} cor={cor} />
       <span className="min-w-0">
         <b className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold">
           <span className="truncate">{o.chamado.nome_contato || 'Sem nome'}</span>
@@ -224,7 +247,7 @@ function LinhaOs({ o, selecionada, aoClicar, onde, zona }: { o: OsLista; selecio
           )}
         </b>
         <span className="block truncate text-[12px] text-soft">
-          <span className="num">{numeroCurto(o.numero)}</span>
+          <span className="num">{horaFaturada(o)}</span>
           {onde && <> · {onde}</>}
           <span className="md:hidden">{o.tecnico_nome ? ` · ${o.tecnico_nome}` : ''}</span>
           <span className="num hidden md:inline">{!onde && o.chamado.telefone ? ` · ${formataTelefone(o.chamado.telefone)}` : ''}</span>
