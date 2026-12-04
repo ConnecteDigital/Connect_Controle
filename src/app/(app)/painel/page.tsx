@@ -52,11 +52,12 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
   const [linhas, anteriores, serie, rkAtendente, rkTecnico, rkPraca, rkServico, linhasOntem] = await Promise.all([
     resumoPracas(sb, fRede),
     resumoPracas(sb, { ...fSel, inicio: cmp.inicio, fim: cmp.fim }).catch(() => null),
-    faturadoPorDia(sb, fSerie),
-    ranking(sb, 'atendente', fSel),
-    ranking(sb, 'tecnico', fSel),
-    rede ? ranking(sb, 'praca', { ...fSel, praca_id: null }) : Promise.resolve([]),
-    ranking(sb, 'servico', fSel),
+    // partes secundárias: se uma falhar, o painel abre sem ela em vez de dar erro
+    faturadoPorDia(sb, fSerie).catch(() => null),
+    ranking(sb, 'atendente', fSel).catch(() => []),
+    ranking(sb, 'tecnico', fSel).catch(() => []),
+    rede ? ranking(sb, 'praca', { ...fSel, praca_id: null }).catch(() => []) : Promise.resolve([]),
+    ranking(sb, 'servico', fSel).catch(() => []),
     per === 'hoje' ? resumoPracas(sb, { ...fRede, inicio: ontem, fim: ontem }).catch(() => null) : Promise.resolve(null),
   ])
   // visitas já marcadas para amanhã (bloco "Amanhã"), por base
