@@ -37,6 +37,7 @@ export function validaOs(e: OsEntrada): string | null {
   if ((e.desconto ?? 0) > subtotal) return 'Desconto maior que o valor dos serviços.'
   for (const p of e.pagamentos ?? []) {
     if (!(p.valor > 0)) return 'Pagamento com valor inválido.'
+    if (p.pendente && !/^\d{4}-\d{2}-\d{2}$/.test(p.vencimento ?? '')) return 'Informe a data de vencimento da parte a receber.'
   }
   return null
 }

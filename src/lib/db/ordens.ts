@@ -122,12 +122,22 @@ export async function registrarPagamento(sb: SupabaseClient, osId: string, p: No
   const linhas: Pagamento[] = Array.isArray(atual.pagamentos) ? atual.pagamentos : []
   // OS antiga marcada como paga sem linhas: o que já constava vira uma linha, para a soma não zerar
   if (!linhas.length && Number(atual.valor_pago) > 0) linhas.push({ metodo: 'dinheiro', valor: Number(atual.valor_pago) })
-  const falta = Math.round((Number(atual.total) - linhas.reduce((s, l) => s + Number(l.valor), 0)) * 100) / 100
+  const falta = Math.round((Number(atual.total) - linhas.filter((l) => !l.pendente).reduce((s, l) => s + Number(l.valor), 0)) * 100) / 100
   if (p.valor > falta + 0.005) throw new Error(falta > 0 ? `O valor passa do que falta receber (${falta.toFixed(2).replace('.', ',')}).` : 'Essa OS já está paga.')
 
   // updated_at na condição: se alguém registrou outro pagamento no meio, não sobrescreve
+  // o que foi recebido abate as partes "a receber" (pelo vencimento mais próximo)
+  let sobra = p.valor
+  const pendentes = linhas.filter((l) => l.pendente).sort((x, y) => (x.vencimento ?? '').localeCompare(y.vencimento ?? ''))
+  for (const l of pendentes) {
+    if (sobra <= 0.005) break
+    const abate = Math.min(Number(l.valor), sobra)
+    l.valor = Math.round((Number(l.valor) - abate) * 100) / 100
+    sobra = Math.round((sobra - abate) * 100) / 100
+  }
+  const novas = [...linhas.filter((l) => !l.pendente || l.valor > 0.005), { metodo: p.metodo, valor: p.valor, data: p.data }]
   const { data, error } = await sb.from('ordens_servico')
-    .update({ pagamentos: [...linhas, { metodo: p.metodo, valor: p.valor, data: p.data }] })
+    .update({ pagamentos: novas })
     .eq('id', osId).eq('updated_at', atual.updated_at)
     .select('*').maybeSingle()
   if (error) throw new Error(traduzErro(error.message))

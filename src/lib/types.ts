@@ -250,6 +250,10 @@ export interface PagamentoLinha {
   metodo: MetodoPagamento
   valor: number
   parcelas?: number
+  /** parte que o cliente ainda vai pagar (não conta como pago) */
+  pendente?: boolean
+  /** vencimento da parte a receber (yyyy-mm-dd) */
+  vencimento?: string
 }
 
 export interface OrdemServico {

@@ -70,7 +70,10 @@ function textoPagamento(os: DocumentoOSDados): string[] {
   // as linhas lançadas (forma, parcelas e valor) saem sempre — é o que o financeiro confere
   const linhas = (os.pagamentos ?? []).filter((p) => p && p.valor > 0).map((p) => {
     const parc = p.metodo === 'cartao_credito' && p.parcelas && p.parcelas > 1 ? ` EM ${p.parcelas}X` : ''
-    return `PAGAMENTO VIA ${(ROTULO_METODO[p.metodo] ?? p.metodo).toUpperCase()}${parc} ${formataDinheiro(p.valor)}`
+    const forma = `${(ROTULO_METODO[p.metodo] ?? p.metodo).toUpperCase()}${parc} ${formataDinheiro(p.valor)}`
+    // parte que o cliente ainda vai pagar: sai com o vencimento
+    if (p.pendente) return `A RECEBER VIA ${forma}${p.vencimento ? ` COM VENCIMENTO EM ${dataBR(p.vencimento)}` : ''}`
+    return `PAGAMENTO VIA ${forma}`
   })
   const obs = os.dados_pagamento?.trim()
   if (!linhas.length) return [obs || (os.status_pagamento === 'pago' ? 'PAGO' : 'A COMBINAR')]

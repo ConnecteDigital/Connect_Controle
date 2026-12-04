@@ -72,6 +72,9 @@ const virgula = (n: number | string) => String(n).replace('.', ',')
  * "o que entupiu"; tem taxa, equipe, CPF/CNPJ do cliente e os dados de
  * pagamento como no documento do sistema antigo.
  */
+/** linha de pagamento no formulário (valor como texto) */
+type LinhaPag = { metodo: MetodoPagamento; valor: string; parcelas: number; pendente: boolean; vencimento: string; data?: string }
+
 export function OsEditor(p: Props) {
   const router = useRouter()
   const { aberto, aoMudarAberto: setAberto } = p
@@ -109,8 +112,8 @@ export function OsEditor(p: Props) {
   const [tecnicoId, setTecnicoId] = useState(p.os?.tecnico_id ?? p.tecnicoPadrao ?? '')
   const [equipe, setEquipe] = useState(p.os?.equipe ?? '')
   const [desconto, setDesconto] = useState(p.os?.desconto ? virgula(p.os.desconto) : '')
-  const [pagamentos, setPagamentos] = useState<{ metodo: MetodoPagamento; valor: string; parcelas: number }[]>(
-    p.os?.pagamentos.map((x) => ({ metodo: x.metodo, valor: virgula(x.valor), parcelas: x.parcelas ?? 1 })) ?? [],
+  const [pagamentos, setPagamentos] = useState<LinhaPag[]>(
+    p.os?.pagamentos.map((x) => ({ ...x, valor: virgula(x.valor), parcelas: x.parcelas ?? 1, pendente: !!x.pendente, vencimento: x.vencimento ?? '' })) ?? [],
   )
   const [dadosPagamento, setDadosPagamento] = useState(p.os?.dados_pagamento ?? '')
   const [garantia, setGarantia] = useState(p.os?.garantia ?? '90 dias')
@@ -118,7 +121,10 @@ export function OsEditor(p: Props) {
 
   const subtotal = itens.reduce((s, i) => s + qtd(i.quantidade) * num(i.valor), 0)
   const total = Math.max(subtotal - num(desconto), 0)
+  // lançado = pago agora + a receber; o botão "+ Pix R$ …" completa o que falta lançar
   const pago = pagamentos.reduce((s, x) => s + num(x.valor), 0)
+  const aReceber = pagamentos.filter((x) => x.pendente).reduce((s, x) => s + num(x.valor), 0)
+  const mudaPag = (k: number, mud: Partial<LinhaPag>) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, ...mud } : y))
 
   function atualizar(idx: number, mud: Partial<ItemEdit>) {
     setItens((lista) => lista.map((i, k) => {
@@ -146,6 +152,7 @@ export function OsEditor(p: Props) {
     setErro(null)
     if (!itens.length) return setErro('Adicione pelo menos um serviço.')
     if (itens.some((i) => !(num(i.valor) > 0) && !/taxa/i.test(i.descricao))) return setErro('Informe o valor de cada serviço.')
+    if (pagamentos.some((x) => x.pendente && num(x.valor) > 0 && !x.vencimento)) return setErro('Informe a data de vencimento da parte a receber.')
     start(async () => {
       if (p.cliente.id && cpf.trim() !== (p.cliente.cpf_cnpj ?? '')) {
         const rc = await editarCliente(p.cliente.id, { cpf_cnpj: cpf.trim() || null })
@@ -157,7 +164,12 @@ export function OsEditor(p: Props) {
         tecnico_id: tecnicoId || null,
         equipe: equipe.trim() || null,
         desconto: num(desconto),
-        pagamentos: pagamentos.filter((x) => num(x.valor) > 0).map((x) => ({ metodo: x.metodo, valor: num(x.valor), ...(x.metodo === 'cartao_credito' ? { parcelas: x.parcelas || 1 } : {}) })),
+        pagamentos: pagamentos.filter((x) => num(x.valor) > 0).map((x) => ({
+          metodo: x.metodo, valor: num(x.valor),
+          ...(x.metodo === 'cartao_credito' ? { parcelas: x.parcelas || 1 } : {}),
+          ...(x.data ? { data: x.data } : {}),
+          ...(x.pendente ? { pendente: true, vencimento: x.vencimento } : {}),
+        })),
         dados_pagamento: dadosPagamento.trim() || null,
         garantia: garantia || null,
         itens: itens.map((i) => ({ servico_id: i.servico_id, descricao: i.descricao, quantidade: qtd(i.quantidade), unidade: i.unidade, valor_unitario: num(i.valor) })),
@@ -334,23 +346,41 @@ export function OsEditor(p: Props) {
           <section>
             <p className="mb-2 font-display text-[11.5px] font-semibold uppercase tracking-[0.06em] text-faint">Pagamento</p>
             {pagamentos.map((x, k) => (
-              <div key={k} className="mb-2 flex gap-2">
-                <select value={x.metodo} onChange={(e) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, metodo: e.target.value as MetodoPagamento } : y))} className={`${inputCls} w-36`}>
+              <div key={k} className={`mb-2 flex flex-wrap items-center gap-2 ${x.pendente ? 'rounded-2xl bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] p-2' : ''}`}>
+                <select value={x.metodo} onChange={(e) => mudaPag(k, { metodo: e.target.value as MetodoPagamento })} className={`${inputCls} w-36`}>
                   {METODOS.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
                 </select>
-                <input value={x.valor} inputMode="decimal" placeholder="R$" onChange={(e) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, valor: e.target.value } : y))} className={`${inputCls} num w-40`} />
+                <input value={x.valor} inputMode="decimal" placeholder="R$" onChange={(e) => mudaPag(k, { valor: e.target.value })} className={`${inputCls} num w-36`} />
                 {x.metodo === 'cartao_credito' && (
-                  <select value={x.parcelas} aria-label="Parcelas" onChange={(e) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, parcelas: Number(e.target.value) } : y))} className={`${inputCls} w-24`}>
+                  <select value={x.parcelas} aria-label="Parcelas" onChange={(e) => mudaPag(k, { parcelas: Number(e.target.value) })} className={`${inputCls} w-24`}>
                     {Array.from({ length: 12 }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}x</option>)}
                   </select>
+                )}
+                {/* pago agora × o cliente ainda vai pagar (boleto, PIX ou cartão numa data) */}
+                <div className="flex h-10 shrink-0 items-center rounded-full bg-chip p-1 text-[12.5px]" role="radiogroup" aria-label="Situação do pagamento">
+                  <button type="button" role="radio" aria-checked={!x.pendente} onClick={() => mudaPag(k, { pendente: false })}
+                    className={`h-8 rounded-full px-3 ${!x.pendente ? 'bg-surface font-semibold text-fg shadow-sm' : 'text-soft'}`}>Pago</button>
+                  <button type="button" role="radio" aria-checked={x.pendente} onClick={() => mudaPag(k, { pendente: true })}
+                    className={`h-8 rounded-full px-3 ${x.pendente ? 'bg-surface font-semibold text-warning shadow-sm' : 'text-soft'}`}>A receber</button>
+                </div>
+                {x.pendente && (
+                  <label className="flex items-center gap-1.5 text-[12px] text-soft">vence em
+                    <input type="date" value={x.vencimento} aria-label="Vencimento" onChange={(e) => mudaPag(k, { vencimento: e.target.value })} className={`${inputCls} num w-40`} />
+                  </label>
                 )}
                 <button type="button" aria-label="Remover pagamento" className="grid size-10 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-negative" onClick={() => setPagamentos((l) => l.filter((_, j) => j !== k))}><X size={14} /></button>
               </div>
             ))}
+            {aReceber > 0 && (
+              <p className="mb-2 text-[12px] text-soft">
+                Pago agora <b className="num text-fg">{formataDinheiro(pago - aReceber)}</b> · a receber <b className="num text-warning">{formataDinheiro(aReceber)}</b>
+                {' '}— a OS fica como pagamento parcial até o financeiro registrar o recebimento.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {METODOS.map((m) => (
                 <button key={m.v} type="button" className={`${btn.secundario} ${btn.pequeno}`} data-testid={`pagar-${m.v}`}
-                  onClick={() => setPagamentos((l) => [...l, { metodo: m.v, valor: Math.max(total - pago, 0).toFixed(2).replace('.', ','), parcelas: 1 }])}>
+                  onClick={() => setPagamentos((l) => [...l, { metodo: m.v, valor: Math.max(total - pago, 0).toFixed(2).replace('.', ','), parcelas: 1, pendente: false, vencimento: '' }])}>
                   + {m.l}{total - pago > 0 ? ` ${formataDinheiro(total - pago)}` : ''}
                 </button>
               ))}

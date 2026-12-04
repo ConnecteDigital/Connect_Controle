@@ -245,7 +245,11 @@ export function textoResumoOs(o: OsLista, marcaNome: string | undefined): string
   if (o.desconto > 0) l.push(`Desconto: − ${formataDinheiro(o.desconto)}`)
   l.push(`*Total: ${formataDinheiro(o.total)}*`)
   l.push('')
-  for (const pg of o.pagamentos) l.push(`Pago ${ROTULO_METODO[pg.metodo] ?? pg.metodo}${pg.data ? ` em ${ddmm(pg.data)}` : ''}: ${formataDinheiro(pg.valor)}`)
+  for (const pg of o.pagamentos) {
+    l.push(pg.pendente
+      ? `A receber ${ROTULO_METODO[pg.metodo] ?? pg.metodo}${pg.vencimento ? ` (vence ${ddmm(pg.vencimento)})` : ''}: ${formataDinheiro(pg.valor)}`
+      : `Pago ${ROTULO_METODO[pg.metodo] ?? pg.metodo}${pg.data ? ` em ${ddmm(pg.data)}` : ''}: ${formataDinheiro(pg.valor)}`)
+  }
   if (pago) l.push('Pagamento quitado. Obrigado pela confiança!')
   else l.push(`*Falta pagar: ${formataDinheiro(falta(o))}*`)
   if (o.garantia) l.push(`Garantia: ${o.garantia}`)
@@ -265,9 +269,12 @@ function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
   const toast = useToast()
   const [pendente, start] = useTransition()
   const [pagando, setPagando] = useState(false)
-  const [metodo, setMetodo] = useState<MetodoPagamento>('pix')
+  // parte "a receber" mais próxima: já vem escolhida ao registrar o recebimento
+  const proxima = o.pagamentos.filter((x) => x.pendente).sort((x, y) => (x.vencimento ?? '').localeCompare(y.vencimento ?? ''))[0]
+  const [metodo, setMetodo] = useState<MetodoPagamento>(proxima?.metodo ?? 'pix')
   const resta = falta(o)
-  const [valor, setValor] = useState(resta ? String(resta).replace('.', ',') : '')
+  const sugerido = proxima ? Math.min(proxima.valor, resta) : resta
+  const [valor, setValor] = useState(sugerido ? String(sugerido).replace('.', ',') : '')
   const [data, setData] = useState(hoje)
   const [copiado, setCopiado] = useState(false)
 
@@ -411,8 +418,9 @@ function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
                     <li key={k} className="flex items-center gap-3 py-1.5">
                       <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-chip text-soft"><Ic size={15} /></span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[13.5px]">{ROTULO_METODO[pg.metodo] ?? pg.metodo}{pg.parcelas && pg.parcelas > 1 ? ` · ${pg.parcelas}x` : ''}</span>
-                        <span className="num block text-[12px] text-faint">{pg.data ? ddmmaaaa(pg.data) : 'sem data'}</span>
+                        <span className="block text-[13.5px]">{ROTULO_METODO[pg.metodo] ?? pg.metodo}{pg.parcelas && pg.parcelas > 1 ? ` · ${pg.parcelas}x` : ''}
+                          {pg.pendente && <span className="ml-1.5 rounded-full bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-warning">a receber</span>}</span>
+                        <span className="num block text-[12px] text-faint">{pg.pendente ? (pg.vencimento ? `vence ${ddmmaaaa(pg.vencimento)}` : 'sem vencimento') : pg.data ? ddmmaaaa(pg.data) : 'sem data'}</span>
                       </span>
                       <span className="num text-[13.5px] font-medium">{formataDinheiro(pg.valor)}</span>
                     </li>
