@@ -63,14 +63,20 @@ function rotuloDocumento(doc: string): string {
   return doc.replace(/\D/g, '').length === 11 ? 'Cpf' : 'Cnpj'
 }
 
+/** Palavras que só repetem a forma de pagamento ("Pagamento via cartão de crédito em 3x"). */
+const SO_FORMA = /\b(pagamentos?|pago|paga|efetuado|realizado|feito|via|no|na|em|de|do|e|com|a|vista|avista|cartao|credito|debito|pix|dinheiro|especie|boleto|transferencia|\d{1,2}\s*x|x)\b/g
+
 function textoPagamento(os: DocumentoOSDados): string[] {
-  if (os.dados_pagamento) return [os.dados_pagamento]
+  // as linhas lançadas (forma, parcelas e valor) saem sempre — é o que o financeiro confere
   const linhas = (os.pagamentos ?? []).filter((p) => p && p.valor > 0).map((p) => {
-    const parc = p.parcelas && p.parcelas > 1 ? ` EM ${p.parcelas}X` : ''
+    const parc = p.metodo === 'cartao_credito' && p.parcelas && p.parcelas > 1 ? ` EM ${p.parcelas}X` : ''
     return `PAGAMENTO VIA ${(ROTULO_METODO[p.metodo] ?? p.metodo).toUpperCase()}${parc} ${formataDinheiro(p.valor)}`
   })
-  if (linhas.length) return linhas
-  return [os.status_pagamento === 'pago' ? 'PAGO' : 'A COMBINAR']
+  const obs = os.dados_pagamento?.trim()
+  if (!linhas.length) return [obs || (os.status_pagamento === 'pago' ? 'PAGO' : 'A COMBINAR')]
+  // o texto livre vai junto só se disser algo além da forma de pagamento (ex.: a data do PIX)
+  const resto = obs?.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(SO_FORMA, '').replace(/[^a-z0-9]+/g, '')
+  return resto ? [...linhas, obs!] : linhas
 }
 
 /** n pontos do PDF */

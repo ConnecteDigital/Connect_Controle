@@ -355,8 +355,8 @@ export function OsEditor(p: Props) {
                 </button>
               ))}
             </div>
-            <Campo label="Dados de pagamento (sai no documento)" className="mt-3">
-              <input value={dadosPagamento} onChange={(e) => setDadosPagamento(e.target.value)} placeholder="ex.: PAGAMENTO EFETUADO VIA PIX 30/11/2026" className={inputCls} />
+            <Campo label="Observação do pagamento (opcional — a forma, as parcelas e o valor já saem no documento)" className="mt-3">
+              <input value={dadosPagamento} onChange={(e) => setDadosPagamento(e.target.value)} placeholder="ex.: PIX feito em 30/11/2026" className={inputCls} />
             </Campo>
           </section>
 
