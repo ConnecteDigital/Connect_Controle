@@ -12,6 +12,7 @@ import { trocarContexto } from '@/app/actions/chamados'
 import { sair } from '@/app/actions/auth'
 import { useToast, useAtalho } from '@/components/Toast'
 import { Gaveta } from '@/components/Gaveta'
+import { AutoAtualizar } from './AutoAtualizar'
 import { ChamadoRapido, BotaoSalvarChamado, type DadosChamadoRapido } from '@/components/chamado/ChamadoRapido'
 import { PaletaComandos } from './PaletaComandos'
 import { modulosDe, podeOperar, PAPEL_LABEL, type Modulo } from '@/lib/permissoes'
@@ -108,6 +109,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
 
   return (
     <Ctx.Provider value={valor}>
+      <AutoAtualizar />
       <div className="min-h-dvh">
         {/* ---------------------------------------------------------------- topo */}
         <header className="sticky top-0 z-30 bg-bg/85 backdrop-blur-md">
