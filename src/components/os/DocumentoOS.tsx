@@ -5,7 +5,7 @@ import type { DocumentoOSDados } from '@/lib/db/os-virtual'
 import { ROTULO_METODO } from '@/lib/db/ordens'
 import { formataDinheiro } from '@/lib/domain/dinheiro'
 import { dataBR } from '@/lib/domain/formato'
-import { EMISSOR_OS, textoFornecedor } from '@/lib/domain/emissor-os'
+import { EMISSOR_OS, textoFornecedor, textoGarantia } from '@/lib/domain/emissor-os'
 import { formataTelefone } from '@/lib/domain/telefone'
 
 /* =====================================================================
@@ -108,6 +108,7 @@ export function DocumentoOS({ os, className = '', id }: { os: DocumentoOSDados; 
   const responsavel = [os.responsavel.tecnico, os.responsavel.equipe].filter(Boolean).join(', ')
   const emissao = os.emitida_em ? dataHoraAssinatura(os.emitida_em).slice(0, 10) : dataBR(os.data_execucao)
   const ass = os.assinatura
+  const garantia = textoGarantia(os.garantia, os.data_execucao)
 
   return (
     <div className={`os-folha mx-auto max-w-[820px] ${className}`}>
@@ -183,6 +184,12 @@ export function DocumentoOS({ os, className = '', id }: { os: DocumentoOSDados; 
           <div>
             <p className="m" style={T9}>Dados de pagamento:</p>
             {textoPagamento(os).map((l, n) => <p key={n} style={{ ...T9, whiteSpace: 'pre-line' }}>{l}</p>)}
+            {garantia && (
+              <>
+                <p className="m" style={{ ...T9, marginTop: u(8) }}>Garantia:</p>
+                <p style={T9}>{garantia}</p>
+              </>
+            )}
           </div>
           <table style={{ width: '100%', marginTop: u(6), alignSelf: 'start' }}>
             <colgroup><col style={{ width: u(157.64) }} /><col /></colgroup>
@@ -201,16 +208,28 @@ export function DocumentoOS({ os, className = '', id }: { os: DocumentoOSDados; 
           </table>
         </section>
 
-        {/* ------------------------------------------------ assinatura */}
-        <section className="dos-bloco" style={{ width: u(150), marginLeft: u(58.82), marginTop: u(20), textAlign: 'center' }}>
-          <div style={{ height: u(70), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- data URL da assinatura */}
-            {ass?.png && <img src={ass.png} alt={`Assinatura de ${ass.assinado_nome}`} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />}
+        {/* ------------------------------------------------ assinaturas: empresa (sempre, como no PDF antigo) × cliente (se assinou) */}
+        <section className="dos-bloco" style={{ display: 'grid', gridTemplateColumns: `${u(267.64)} 1fr`, marginTop: u(20) }}>
+          <div style={{ width: u(150), marginLeft: u(58.82), textAlign: 'center' }}>
+            <div style={{ height: u(70), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- assinatura fixa da empresa */}
+              <img src={e.assinatura} alt={`Assinatura de ${e.razao}`} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+            </div>
+            <div style={{ marginTop: u(9.5), borderTop: LINHA }} />
+            <p className="m" style={{ ...T9, marginTop: u(4.5), marginLeft: u(-40), marginRight: u(-40), whiteSpace: 'nowrap' }}>{e.razao}</p>
           </div>
-          <div style={{ marginTop: u(9.5), borderTop: LINHA }} />
-          <p className="m" style={{ ...T9, marginTop: u(4.5), marginLeft: u(-40), marginRight: u(-40), whiteSpace: 'nowrap' }}>{ass ? ass.assinado_nome : e.razao}</p>
-          {ass?.assinado_documento && <p style={T8}>{rotuloDocumento(ass.assinado_documento)}: {ass.assinado_documento}</p>}
-          {ass && <p style={T8}>Assinado eletronicamente em {dataHoraAssinatura(ass.assinado_em)}</p>}
+          {ass && (
+            <div style={{ width: u(150), marginLeft: u(58.82), textAlign: 'center' }}>
+              <div style={{ height: u(70), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- data URL da assinatura */}
+                {ass.png && <img src={ass.png} alt={`Assinatura de ${ass.assinado_nome}`} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />}
+              </div>
+              <div style={{ marginTop: u(9.5), borderTop: LINHA }} />
+              <p className="m" style={{ ...T9, marginTop: u(4.5), marginLeft: u(-40), marginRight: u(-40), whiteSpace: 'nowrap' }}>{ass.assinado_nome}</p>
+              {ass.assinado_documento && <p style={T8}>{rotuloDocumento(ass.assinado_documento)}: {ass.assinado_documento}</p>}
+              <p style={{ ...T8, marginLeft: u(-40), marginRight: u(-40) }}>Assinado eletronicamente em {dataHoraAssinatura(ass.assinado_em)}</p>
+            </div>
+          )}
         </section>
       </article>
     </div>

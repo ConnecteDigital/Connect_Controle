@@ -10,10 +10,10 @@ import { formataTelefone } from './telefone'
  */
 export const ROMANEIO_PADRAO = [
   '🗃️N° da ficha: {ficha}',
-  '👤CLIENTE: {cliente}',
-  '🧰SERVIÇO: {problema}',
-  '📍ENDEREÇO: {endereco}',
-  'LINK ENDEREÇO: {link_mapa}',
+  '👤Cliente: {cliente}',
+  '🧰Serviço: {problema}',
+  '📍Endereço: {endereco}',
+  'Link do endereço: {link_mapa}',
   'Empresa: {empresa}',
 ].join('\n')
 
@@ -77,26 +77,41 @@ export function linkMapa(e: Pick<DadosRomaneio, 'logradouro' | 'numero_endereco'
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`
 }
 
+const MINUSCULAS = new Set(['da', 'das', 'de', 'do', 'dos', 'e'])
+
+/**
+ * Texto do jeito que a atendente escreveu. Só se veio TUDO EM MAIÚSCULA
+ * (ficha antiga, caps lock) é que vira "Nome Próprio" / "Frase normal".
+ */
+export function semCaixaAlta(t: string | null | undefined, tipo: 'nome' | 'frase'): string | null | undefined {
+  if (!t) return t
+  const letras = t.replace(/[^\p{L}]/gu, '')
+  if (letras.length < 3 || letras !== letras.toUpperCase()) return t
+  const min = t.toLocaleLowerCase('pt-BR')
+  if (tipo === 'frase') return min.charAt(0).toLocaleUpperCase('pt-BR') + min.slice(1)
+  return min.replace(/\p{L}+/gu, (p, i) => (i > 0 && MINUSCULAS.has(p) ? p : p.charAt(0).toLocaleUpperCase('pt-BR') + p.slice(1)))
+}
+
 /** Monta o texto do romaneio; linhas que ficaram sem valor são removidas. */
 export function montaRomaneio(d: DadosRomaneio, modelo: string = ROMANEIO_PADRAO): string {
   const texto = preencheModelo(modelo, {
     ficha: numeroFicha(d.numero),
     numero: d.numero,
-    empresa: d.marca.toUpperCase(),
+    empresa: d.marca,
     marca: d.marca,
     praca: d.praca,
     data: dataBR(d.agendado_data),
     hora: d.agendado_hora ? d.agendado_hora.slice(0, 5) : '',
-    cliente: d.cliente?.toUpperCase(),
+    cliente: semCaixaAlta(d.cliente, 'nome'),
     telefone: formataTelefone(d.telefone),
     endereco: enderecoCompleto(d),
     link_mapa: linkMapa(d),
-    problema: d.problema?.toUpperCase(),
+    problema: semCaixaAlta(d.problema, 'frase'),
     observacoes: d.observacoes,
     tecnico: d.tecnico,
     atendente: d.atendente,
   })
-  // remove linhas cujo valor ficou vazio ("📞 ", "👤CLIENTE: ")
+  // remove linhas cujo valor ficou vazio ("📞 ", "👤Cliente: ")
   return texto
     .split('\n')
     .filter((linha) => !/^\s*\S{0,3}\s*$/u.test(linha) && !/:\s*$/.test(linha))

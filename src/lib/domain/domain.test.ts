@@ -4,7 +4,7 @@ import { turnoDe, diaIso } from './turno'
 import { validaMudanca, PROXIMOS } from './status'
 import { preencheModelo, descricaoServico, camposDoModelo } from './modelo-texto'
 import { formataDinheiro, parseDinheiro } from './dinheiro'
-import { montaRomaneio, numeroFicha, enderecoCompleto } from './romaneio'
+import { montaRomaneio, numeroFicha, enderecoCompleto, semCaixaAlta } from './romaneio'
 import { periodo, hojeSP, intervalo, lerPeriodo, rotuloIntervalo, dataIsoValida } from './periodo'
 import { mascaraCep, pracaDaCidade, buscaCep } from './cep'
 
@@ -104,18 +104,24 @@ describe('romaneio (formato das atendentes)', () => {
   it('monta igual à mensagem que eles mandam', () => {
     const t = montaRomaneio(base).split('\n')
     expect(t[0]).toBe('🗃️N° da ficha: 3716')
-    expect(t[1]).toBe('👤CLIENTE: REINALDO RODRIGUES SAITER')
-    expect(t[2]).toBe('🧰SERVIÇO: PIA COZINHA')
-    expect(t[3]).toBe('📍ENDEREÇO: Av. Augusto Emílio Estelita Lins, 187 - Jardim Camburi, Vitória - ES, 29090-590 (AP 203)')
-    expect(t[4]).toMatch(/^LINK ENDEREÇO: https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Av\./)
+    expect(t[1]).toBe('👤Cliente: Reinaldo Rodrigues Saiter')
+    expect(t[2]).toBe('🧰Serviço: Pia cozinha')
+    expect(t[3]).toBe('📍Endereço: Av. Augusto Emílio Estelita Lins, 187 - Jardim Camburi, Vitória - ES, 29090-590 (AP 203)')
+    expect(t[4]).toMatch(/^Link do endereço: https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Av\./)
     expect(t[4]).not.toContain('AP%20203')
-    expect(t[5]).toBe('Empresa: RÁPIDO')
+    expect(t[5]).toBe('Empresa: Rápido')
+  })
+  it('tira a caixa alta só de quem veio tudo maiúsculo', () => {
+    expect(semCaixaAlta('MARIA DAS GRAÇAS DE SOUZA', 'nome')).toBe('Maria das Graças de Souza')
+    expect(semCaixaAlta('PIA DA COZINHA, RALO', 'frase')).toBe('Pia da cozinha, ralo')
+    expect(semCaixaAlta('Condomínio ABC', 'nome')).toBe('Condomínio ABC')
+    expect(semCaixaAlta('Pia da cozinha', 'frase')).toBe('Pia da cozinha')
   })
   it('some com as linhas sem dado', () => {
     const t = montaRomaneio({ ...base, problema: null, logradouro: null, cep: null, numero_endereco: null, bairro: null, complemento: null, cidade: null, uf: null })
-    expect(t).not.toContain('SERVIÇO')
-    expect(t).not.toContain('LINK')
-    expect(t).not.toContain('ENDEREÇO')
+    expect(t).not.toContain('Serviço')
+    expect(t).not.toContain('Link')
+    expect(t).not.toContain('Endereço')
   })
   it('número da ficha e endereço', () => {
     expect(numeroFicha('CH-000012')).toBe('12')
