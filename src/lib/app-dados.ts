@@ -11,10 +11,10 @@ import type { Contexto } from '@/lib/types'
  * o contexto efetivo (praça → site). Sem cookie válido, cai no primeiro site.
  */
 export const carregarApp = cache(async () => {
-  const sessao = await getSessao()
-  if (!sessao) redirect('/login')
+  // sessão e cadastros em paralelo (os cadastros já vêm filtrados pela RLS do usuário)
   const sb = await createClient()
-  const [todos, salvo, todasMarcas] = await Promise.all([carregarCadastros(sb), lerContexto(), lerTodasMarcas()])
+  const [sessao, todos, salvo, todasMarcas] = await Promise.all([getSessao(), carregarCadastros(sb), lerContexto(), lerTodasMarcas()])
+  if (!sessao) redirect('/login')
   // atendente fixa só enxerga (e troca entre) as praças dela
   const cad = cadastrosDoUsuario(todos, sessao.profile.pracas_permitidas)
 

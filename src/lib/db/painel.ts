@@ -101,25 +101,12 @@ export function somaDias(d: string, n: number): string {
  * Devolve todos os dias do intervalo (zero onde não teve OS). Falhou → null.
  */
 export async function faturadoPorDia(sb: SupabaseClient, f: FiltroPainel): Promise<PontoFaturado[] | null> {
+  const { data, error } = await sb.rpc('faturado_por_dia', {
+    p_inicio: f.inicio, p_fim: f.fim, p_praca: f.praca_id ?? null, p_marca: f.marca_id ?? null,
+  })
+  if (error) return null
   const porDia = new Map<string, number>()
-  const PAGINA = 1000
-  for (let pagina = 0; pagina < 30; pagina++) {
-    let q = sb
-      .from('ordens_servico')
-      .select('data_execucao,total, chamado:chamados!inner(praca_id,marca_id,excluido_em)')
-      .gte('data_execucao', f.inicio)
-      .lte('data_execucao', f.fim)
-      .is('chamado.excluido_em', null)
-    if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)
-    if (f.marca_id) q = q.eq('chamado.marca_id', f.marca_id)
-    const { data, error } = await q.order('data_execucao').range(pagina * PAGINA, pagina * PAGINA + PAGINA - 1)
-    if (error) return null
-    for (const r of (data ?? []) as { data_execucao: string; total: number | string | null }[]) {
-      const dia = r.data_execucao.slice(0, 10)
-      porDia.set(dia, (porDia.get(dia) ?? 0) + Number(r.total ?? 0))
-    }
-    if (!data || data.length < PAGINA) break
-  }
+  for (const r of (data ?? []) as { dia: string; total: number | string | null }[]) porDia.set(r.dia.slice(0, 10), Number(r.total ?? 0))
   const dias: PontoFaturado[] = []
   for (let d = f.inicio; d <= f.fim; d = somaDias(d, 1)) dias.push({ dia: d, total: Math.round((porDia.get(d) ?? 0) * 100) / 100 })
   return dias

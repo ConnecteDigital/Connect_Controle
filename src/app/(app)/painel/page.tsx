@@ -49,7 +49,13 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
 
   // "Hoje × ontem" (só no período Hoje): a rede inteira de ontem, por praça
   const ontem = somaDias(hoje, -1)
-  const [linhas, anteriores, serie, rkAtendente, rkTecnico, rkPraca, rkServico, linhasOntem] = await Promise.all([
+  // visitas já marcadas para amanhã (bloco "Amanhã"), por base — junto com o resto
+  const amanha = somaDias(hoje, 1)
+  let qAmanha = sb.from('chamados').select('praca_id, marca_id, agendado_hora, tecnico_id')
+    .eq('status', 'agendado').eq('agendado_data', amanha).is('excluido_em', null).limit(2000)
+  if (marcaSel) qAmanha = qAmanha.eq('marca_id', marcaSel)
+  if (!rede && pracaSel) qAmanha = qAmanha.eq('praca_id', pracaSel)
+  const [linhas, anteriores, serie, rkAtendente, rkTecnico, rkPraca, rkServico, linhasOntem, resAmanha] = await Promise.all([
     resumoPracas(sb, fRede),
     resumoPracas(sb, { ...fSel, inicio: cmp.inicio, fim: cmp.fim }).catch(() => null),
     // partes secundárias: se uma falhar, o painel abre sem ela em vez de dar erro
@@ -59,14 +65,9 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
     rede ? ranking(sb, 'praca', { ...fSel, praca_id: null }).catch(() => []) : Promise.resolve([]),
     ranking(sb, 'servico', fSel).catch(() => []),
     per === 'hoje' ? resumoPracas(sb, { ...fRede, inicio: ontem, fim: ontem }).catch(() => null) : Promise.resolve(null),
+    qAmanha,
   ])
-  // visitas já marcadas para amanhã (bloco "Amanhã"), por base
-  const amanha = somaDias(hoje, 1)
-  let qAmanha = sb.from('chamados').select('praca_id, marca_id, agendado_hora, tecnico_id')
-    .eq('status', 'agendado').eq('agendado_data', amanha).is('excluido_em', null).limit(2000)
-  if (marcaSel) qAmanha = qAmanha.eq('marca_id', marcaSel)
-  if (!rede && pracaSel) qAmanha = qAmanha.eq('praca_id', pracaSel)
-  const visitasAmanha = (await qAmanha).data ?? []
+  const visitasAmanha = resAmanha.data ?? []
   const ant = anteriores ? totalGeral(anteriores) : null
 
   return (

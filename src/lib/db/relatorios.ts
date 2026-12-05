@@ -3,9 +3,8 @@ import type { StatusChamado } from '@/lib/types'
 import { traduzErro } from './chamados'
 
 /* =====================================================================
-   Relatórios: lê os chamados do período (só as colunas que importam) e
-   agrega aqui no servidor. Volume pequeno (~2 mil/mês), então não precisa
-   de RPC. As zonas internas do Rio (região) não entram em relatório: a
+   Relatórios: o banco agrupa os chamados do período (rpc relatorio_grupos,
+   uma consulta só) e aqui junta os grupos. As zonas internas do Rio (região) não entram em relatório: a
    menor unidade é a praça.
    ===================================================================== */
 
@@ -29,8 +28,12 @@ export interface ChamadoRel {
   parceiro: string | null
   valor_terceirizado: number
   receita_terceirizado: number
-  /** total da OS (0 se não tem) */
+  /** total da OS (0 se não tem); num grupo, a soma */
   faturado: number
+  /** quantos chamados esta linha representa (grupo vindo do banco); padrão 1 */
+  qtd?: number
+  /** quantos deles têm OS com valor; padrão: faturado > 0 */
+  com_os?: number
 }
 
 export interface LinhaGrupo {
@@ -71,49 +74,52 @@ export function agregaRelatorio(linhas: ChamadoRel[]): DadosRelatorio {
   const terc = new Map<string, { parceiro: string; qtd: number; valor: number; receita: number }>()
   const totais = { contatos: 0, executados: 0, faturado: 0, os: 0, cancelados: 0, receita_terceirizado: 0 }
 
-  const soma = (mapa: Map<string, LinhaGrupo>, chave: string, nome: string, c: ChamadoRel) => {
+  const soma = (mapa: Map<string, LinhaGrupo>, chave: string, nome: string, c: ChamadoRel, n: number) => {
     const g = mapa.get(chave) ?? { chave, nome, contatos: 0, executados: 0, faturado: 0 }
-    g.contatos++
-    if (c.status === 'executado') g.executados++
+    g.contatos += n
+    if (c.status === 'executado') g.executados += n
     g.faturado += c.faturado
     mapa.set(chave, g)
   }
 
   for (const c of linhas) {
+    const n = c.qtd ?? 1
     const exec = c.status === 'executado'
-    funil.contatos++
-    if (c.agendado_data || c.status === 'agendado' || c.status === 'no_local' || exec) funil.agendados++
-    if (c.status === 'no_local' || exec) funil.no_local++
-    if (exec) funil.executados++
+    const agendou = !!c.agendado_data || c.status === 'agendado' || c.status === 'no_local' || exec
+    funil.contatos += n
+    if (agendou) funil.agendados += n
+    if (c.status === 'no_local' || exec) funil.no_local += n
+    if (exec) funil.executados += n
     const b = bases.get(c.praca_id) ?? { praca_id: c.praca_id, contatos: 0, agendados: 0, no_local: 0, executados: 0, faturado: 0 }
-    b.contatos++
-    if (c.agendado_data || c.status === 'agendado' || c.status === 'no_local' || exec) b.agendados++
-    if (c.status === 'no_local' || exec) b.no_local++
-    if (exec) b.executados++
+    b.contatos += n
+    if (agendou) b.agendados += n
+    if (c.status === 'no_local' || exec) b.no_local += n
+    if (exec) b.executados += n
     b.faturado += c.faturado
     bases.set(c.praca_id, b)
 
-    totais.contatos++
-    if (exec) totais.executados++
-    if (c.faturado > 0) { totais.faturado += c.faturado; totais.os++ }
+    totais.contatos += n
+    if (exec) totais.executados += n
+    totais.faturado += c.faturado
+    totais.os += c.com_os ?? (c.faturado > 0 ? 1 : 0)
     // recusado: cancelado, ou foi ao local e não fechou (chamado/orçamento contam no próprio grupo)
     const recusado = c.status === 'cancelado' || (!!c.motivo && c.status === 'no_local')
-    if (recusado) totais.cancelados++
+    if (recusado) totais.cancelados += n
 
     // no local sem motivo = técnico ainda lá (não é perda)
     const p = c.status === 'no_local' && !c.motivo ? undefined : perdas.get(c.status as StatusPerda)
-    if (p) { const m = c.motivo?.trim() || SEM_MOTIVO; p.set(m, (p.get(m) ?? 0) + 1) }
+    if (p) { const m = c.motivo?.trim() || SEM_MOTIVO; p.set(m, (p.get(m) ?? 0) + n) }
 
-    soma(grupos.turno, c.turno ?? 'sem', c.turno ? TURNO[c.turno] ?? c.turno : 'Sem turno', c)
-    soma(grupos.canal, c.canal, CANAL[c.canal] ?? c.canal, c)
+    soma(grupos.turno, c.turno ?? 'sem', c.turno ? TURNO[c.turno] ?? c.turno : 'Sem turno', c, n)
+    soma(grupos.canal, c.canal, CANAL[c.canal] ?? c.canal, c, n)
     const prob = c.problema?.trim() ? normaliza(c.problema) : ''
-    soma(grupos.problema, prob || 'sem', prob ? capitaliza(c.problema!) : 'Não informado', c)
+    soma(grupos.problema, prob || 'sem', prob ? capitaliza(c.problema!) : 'Não informado', c, n)
 
     if (c.status === 'terceirizado') {
       const nome = c.parceiro?.trim() || 'Parceiro não informado'
       const k = normaliza(nome)
       const t = terc.get(k) ?? { parceiro: nome, qtd: 0, valor: 0, receita: 0 }
-      t.qtd++
+      t.qtd += n
       t.valor += c.valor_terceirizado
       t.receita += c.receita_terceirizado
       terc.set(k, t)
@@ -139,44 +145,28 @@ export function agregaRelatorio(linhas: ChamadoRel[]): DadosRelatorio {
   }
 }
 
-type Linha = Omit<ChamadoRel, 'motivo' | 'faturado' | 'valor_terceirizado' | 'receita_terceirizado'> & {
-  valor_terceirizado: number | string | null
-  receita_terceirizado: number | string | null
-  motivo: { nome: string } | { nome: string }[] | null
-  os: { total: number | string | null } | { total: number | string | null }[] | null
+type Grupo = {
+  praca_id: string; marca_id: string; status: ChamadoRel['status']; canal: ChamadoRel['canal']; turno: ChamadoRel['turno']
+  problema: string | null; agendou: boolean; motivo: string | null; parceiro: string | null
+  qtd: number | string; faturado: number | string; com_os: number | string
+  valor_terceirizado: number | string; receita_terceirizado: number | string
 }
 
-const primeiro = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? v[0] ?? null : v)
-
-/** Chamados do período (pela data do contato), com motivo e total da OS. */
+/** Chamados do período (pela data do contato) já agrupados no banco, com motivo e total da OS. */
 export async function chamadosDoPeriodo(sb: SupabaseClient, f: FiltroRelatorio): Promise<ChamadoRel[]> {
-  const out: ChamadoRel[] = []
-  const PAGINA = 1000
-  for (let pagina = 0; pagina < 50; pagina++) {
-    let q = sb
-      .from('chamados')
-      .select('id,praca_id,marca_id,status,canal,turno,problema,agendado_data,parceiro,valor_terceirizado,receita_terceirizado,motivo:motivos(nome),os:ordens_servico(total)')
-      .is('excluido_em', null)
-      .eq('retorno', false)
-      .gte('data_contato', f.inicio)
-      .lte('data_contato', f.fim)
-    if (f.praca_id) q = q.eq('praca_id', f.praca_id)
-    if (f.marca_id) q = q.eq('marca_id', f.marca_id)
-    const { data, error } = await q.order('id').range(pagina * PAGINA, pagina * PAGINA + PAGINA - 1)
-    if (error) throw new Error(traduzErro(error.message))
-    for (const r of (data ?? []) as unknown as Linha[]) {
-      out.push({
-        praca_id: r.praca_id, marca_id: r.marca_id, status: r.status, canal: r.canal, turno: r.turno,
-        problema: r.problema, agendado_data: r.agendado_data, parceiro: r.parceiro,
-        valor_terceirizado: Number(r.valor_terceirizado ?? 0),
-        receita_terceirizado: Number(r.receita_terceirizado ?? 0),
-        motivo: primeiro(r.motivo)?.nome ?? null,
-        faturado: Number(primeiro(r.os)?.total ?? 0),
-      })
-    }
-    if (!data || data.length < PAGINA) break
-  }
-  return out
+  const { data, error } = await sb.rpc('relatorio_grupos', {
+    p_inicio: f.inicio, p_fim: f.fim, p_praca: f.praca_id ?? null, p_marca: f.marca_id ?? null,
+  })
+  if (error) throw new Error(traduzErro(error.message))
+  return ((data ?? []) as Grupo[]).map((r) => ({
+    praca_id: r.praca_id, marca_id: r.marca_id, status: r.status, canal: r.canal, turno: r.turno,
+    problema: r.problema, agendado_data: r.agendou ? 'sim' : null, parceiro: r.parceiro, motivo: r.motivo,
+    valor_terceirizado: Number(r.valor_terceirizado ?? 0),
+    receita_terceirizado: Number(r.receita_terceirizado ?? 0),
+    faturado: Number(r.faturado ?? 0),
+    qtd: Number(r.qtd),
+    com_os: Number(r.com_os),
+  }))
 }
 
 export async function carregarRelatorio(sb: SupabaseClient, f: FiltroRelatorio): Promise<DadosRelatorio> {

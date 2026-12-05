@@ -6,6 +6,7 @@
 const RPC_LEITURA = new Set([
   'buscar_clientes', 'buscar_por_telefone', 'comissoes', 'contar_clientes', 'listar_clientes',
   'os_publica', 'ranking', 'resumo_financeiro', 'resumo_pracas', 'usuarios_da_empresa',
+  'faturado_por_dia', 'relatorio_grupos', 'resumo_zonas',
 ])
 const STATUS_PASSAGEIRO = new Set([502, 503, 504, 520, 521, 522, 523, 524])
 const ESPERAS = [250, 700]
