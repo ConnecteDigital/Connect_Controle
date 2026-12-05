@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { exigeSessao } from '@/lib/sessao'
 import { gravarContexto, gravarTodasMarcas } from '@/lib/contexto'
-import { carregarCadastros, cadastrosDoUsuario, contextoValido } from '@/lib/db/cadastros'
+import { atendePraca, carregarCadastros, cadastrosDoUsuario, contextoValido } from '@/lib/db/cadastros'
 import * as db from '@/lib/db/chamados'
 import { salvarOs, type OsEntrada } from '@/lib/db/os'
 import { validaMudanca } from '@/lib/domain/status'
@@ -92,6 +92,36 @@ export async function mudarStatus(
     | 'valor_terceirizado' | 'percentual_terceirizado'> = {},
 ): Promise<Resultado<Chamado>> {
   return editarChamado(id, { ...dados, status })
+}
+
+/**
+ * Lançou na base errada: muda o chamado de praça/marca (em vez de excluir e
+ * lançar de novo). Ganha o número da base nova, a zona é recalculada e o
+ * técnico só fica se também atende a base nova. Agendamento e dados ficam.
+ */
+export async function moverChamado(id: string, destino: Contexto): Promise<Resultado<Chamado>> {
+  return executa(async () => {
+    const sessao = await exigeSessao()
+    const sb = await createClient()
+    const cad = cadastrosDoUsuario(await carregarCadastros(sb), sessao.profile.pracas_permitidas)
+    if (!contextoValido(cad, destino.praca_id, destino.marca_id)) throw new Error('Você não atende essa base.')
+    const atual = await db.obterChamado(sb, id)
+    if (!atual) throw new Error('Chamado não encontrado.')
+    const c = atual.chamado
+    if (atual.os || c.status === 'executado') throw new Error('Chamado que já tem OS não muda de base.')
+    if (c.praca_id === destino.praca_id && c.marca_id === destino.marca_id) return c
+    const tecnico = cad.tecnicos.find((t) => t.id === c.tecnico_id)
+    const campos: db.EdicaoChamado = {
+      praca_id: destino.praca_id, marca_id: destino.marca_id, marca_a_confirmar: false,
+      regiao_id: null, regiao_manual: false, // o banco acha a zona da base nova pelo bairro
+    }
+    if (c.tecnico_id && (!tecnico || !atendePraca(tecnico, destino.praca_id))) campos.tecnico_id = null
+    const ch = await db.atualizarChamado(sb, id, campos)
+    revalidatePath(CAMINHO)
+    revalidatePath(`${CAMINHO}/${id}`)
+    revalidatePath('/painel')
+    return ch
+  })
 }
 
 export async function excluirChamado(id: string): Promise<Resultado> {

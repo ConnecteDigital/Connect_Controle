@@ -2,8 +2,8 @@
 
 import { useState, useTransition, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
-import { Ban, CalendarClock, Check, Copy, FileText, MapPin, MessageCircle, Phone, RotateCcw, Send, Share2, Trash2 } from 'lucide-react'
-import { editarChamado, excluirChamado, mudarStatus, registrarRomaneio } from '@/app/actions/chamados'
+import { ArrowRightLeft, Ban, CalendarClock, Check, Copy, FileText, MapPin, MessageCircle, Phone, RotateCcw, Send, Share2, Trash2 } from 'lucide-react'
+import { editarChamado, excluirChamado, moverChamado, mudarStatus, registrarRomaneio } from '@/app/actions/chamados'
 import { concluirRetorno } from '@/app/actions/retorno'
 import { STATUS_LABEL } from '@/lib/domain/status'
 import { foiRecusado, motivoRecusa } from '@/lib/domain/situacao'
@@ -145,7 +145,12 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
           <Funil key={`${c.id}-${c.status}-${c.updated_at}`} c={c} tecnicos={tecnicosPraca} hoje={hoje}
             motivos={cad.motivos.map((m) => ({ id: m.id, nome: m.nome, status: m.status }))}
             romaneio={completo?.romaneio ?? null} destaque={!!destaqueRomaneio} podeExcluir={!!completo?.podeExcluir} aoExcluir={aoFechar}
-            temOs={!!completo?.os} aoAprovar={() => setOsAberta(true)} aoLancarRetorno={aoLancarRetorno} />
+            temOs={!!completo?.os} aoAprovar={() => setOsAberta(true)} aoLancarRetorno={aoLancarRetorno}
+            bases={cad.sites
+              .map((st) => ({ praca_id: st.praca_id, marca_id: st.marca_id, praca: cad.pracas.find((p) => p.id === st.praca_id), marca: cad.marcas.find((m) => m.id === st.marca_id) }))
+              .filter((b) => b.praca && b.marca)
+              .sort((a, b) => (a.praca!.ordem - b.praca!.ordem) || (a.marca!.ordem - b.marca!.ordem))
+              .map((b) => ({ praca_id: b.praca_id, marca_id: b.marca_id, nome: `${b.praca!.nome} · ${b.marca!.nome_curto ?? b.marca!.nome}` }))} />
         ) : c.agendado_data ? (
           <Proximo titulo={`Agendado · ${quando(c.agendado_data, c.agendado_hora, hoje)}`}><p className="mt-1 text-[13px]">{tecnicosPraca.find((t) => t.id === c.tecnico_id)?.nome ?? 'Técnico a definir'}</p></Proximo>
         ) : null}
@@ -222,7 +227,7 @@ function textoHist(h: HistoricoChamado) {
  * "Próximo passo" + ações do funil. Um botão laranja só por etapa:
  * chamado/orçamento → agendar; agendado → enviar romaneio; no local → OS.
  */
-function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, aoExcluir, temOs, aoAprovar, aoLancarRetorno }: {
+function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, aoExcluir, temOs, aoAprovar, aoLancarRetorno, bases = [] }: {
   c: Chamado
   tecnicos: { id: string; nome: string }[]
   motivos: { id: string; nome: string; status: string }[]
@@ -234,6 +239,8 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
   temOs: boolean
   aoAprovar: () => void
   aoLancarRetorno?: (id: string) => void
+  /** bases (praça · marca) que a usuária atende — para "Mover para outra base" */
+  bases?: { praca_id: string; marca_id: string; nome: string }[]
 }) {
   const router = useRouter()
   const toast = useToast()
@@ -241,6 +248,9 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
   const [erro, setErro] = useState<string | null>(null)
   const [alvo, setAlvo] = useState<Alvo | 'motivo' | 'recusado' | null>(null)
   const [confirmaExcluir, setConfirmaExcluir] = useState(false)
+  const [movendo, setMovendo] = useState(false)
+  const outrasBases = bases.filter((b) => !(b.praca_id === c.praca_id && b.marca_id === c.marca_id))
+  const [destino, setDestino] = useState('')
   const [enviado, setEnviado] = useState(c.romaneio_enviado_em)
 
   const [agData, setAgData] = useState(c.agendado_data ?? hoje)
@@ -452,6 +462,11 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
         {!encerrado && c.status !== 'executado' && (
           <button type="button" className={`${acaoBaixa} hover:!text-negative`} onClick={() => setAlvo('cancelado')} data-testid="acao-cancelado"><Ban size={15} /> Cancelar</button>
         )}
+        {!temOs && c.status !== 'executado' && outrasBases.length > 0 && (
+          <button type="button" className={acaoBaixa} onClick={() => { setMovendo((v) => !v); setAlvo(null) }} data-testid="acao-mover">
+            <ArrowRightLeft size={15} /> Mover para outra base
+          </button>
+        )}
         {podeExcluir && (
           confirmaExcluir ? (
             <span className="ml-auto flex items-center gap-1">
@@ -472,6 +487,32 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
           )
         )}
       </div>
+
+      {movendo && (
+        <div className="anim-baixo mx-3.5 mt-2 rounded-[20px] bg-surface-2 p-3.5 shadow-[inset_0_0_0_1px_var(--border)]" data-testid="painel-mover">
+          <p className="text-[13px] font-semibold">Lançou na base errada? Mova o chamado</p>
+          <p className="mt-0.5 text-[12px] text-soft">Não precisa excluir e lançar de novo: os dados e o agendamento ficam, e ele ganha o número da base nova.</p>
+          <Campo label="Base certa" className="mt-3">
+            <select value={destino} onChange={(e) => setDestino(e.target.value)} className={`${inputCls} bg-surface`} data-testid="mover-destino">
+              <option value="">Escolha…</option>
+              {outrasBases.map((b) => <option key={`${b.praca_id}|${b.marca_id}`} value={`${b.praca_id}|${b.marca_id}`}>{b.nome}</option>)}
+            </select>
+          </Campo>
+          <div className="mt-3 flex gap-2">
+            <button type="button" disabled={pendente || !destino} className={`${btn.tinta} ${btn.pequeno}`} data-testid="mover-confirmar"
+              onClick={() => start(async () => {
+                setErro(null)
+                const [praca_id, marca_id] = destino.split('|')
+                const r = await moverChamado(c.id, { praca_id, marca_id })
+                if (!r.ok) return setErro(r.erro)
+                toast(`Movido para ${outrasBases.find((b) => `${b.praca_id}|${b.marca_id}` === destino)?.nome} · agora ${r.data.numero}`)
+                setMovendo(false)
+                router.refresh()
+              })}>{pendente ? 'Movendo…' : 'Mover'}</button>
+            <button type="button" onClick={() => setMovendo(false)} className={acaoBaixa}>Voltar</button>
+          </div>
+        </div>
+      )}
 
       {(alvo === 'cancelado' || alvo === 'terceirizado' || alvo === 'motivo') && (
         <div className="anim-baixo mx-3.5 mt-2 rounded-[20px] bg-surface-2 p-3.5 shadow-[inset_0_0_0_1px_var(--border)]">
