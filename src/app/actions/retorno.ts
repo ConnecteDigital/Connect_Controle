@@ -83,6 +83,7 @@ export async function lancarRetorno(r: NovoRetorno): Promise<Resultado<Chamado>>
     const sb = await createClient()
     if (!r.agendado_data) throw new Error('Informe a data do retorno.')
     let base: Parameters<typeof db.criarChamado>[1]
+    let localizacao: string | null = null
     if (r.origem_id) {
       const o = await db.obterChamado(sb, r.origem_id)
       if (!o) throw new Error('Serviço original não encontrado.')
@@ -93,6 +94,7 @@ export async function lancarRetorno(r: NovoRetorno): Promise<Resultado<Chamado>>
         numero_endereco: c.numero_endereco, complemento: c.complemento, bairro: c.bairro, cidade: c.cidade,
         uf: c.uf, referencia: c.referencia, problema: `RETORNO: ${c.problema ?? 'serviço'}`,
       }
+      localizacao = c.localizacao ?? null
     } else if (r.manual) {
       const m = r.manual
       if (!m.nome_contato.trim() && !m.telefone) throw new Error('Informe o nome ou o telefone do cliente.')
@@ -107,7 +109,7 @@ export async function lancarRetorno(r: NovoRetorno): Promise<Resultado<Chamado>>
       ...base, status: 'agendado', agendado_data: r.agendado_data, agendado_hora: r.agendado_hora,
       tecnico_id: r.tecnico_id, observacoes: r.observacoes,
     } as Parameters<typeof db.criarChamado>[1])
-    const marcado = await db.atualizarChamado(sb, ch.id, { retorno: true, retorno_de: r.origem_id ?? null })
+    const marcado = await db.atualizarChamado(sb, ch.id, { retorno: true, retorno_de: r.origem_id ?? null, ...(localizacao ? { localizacao } : {}) })
     revalidatePath('/chamados')
     return marcado
   })

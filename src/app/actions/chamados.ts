@@ -8,6 +8,7 @@ import { atendePraca, carregarCadastros, cadastrosDoUsuario, contextoValido } fr
 import * as db from '@/lib/db/chamados'
 import { salvarOs, type OsEntrada } from '@/lib/db/os'
 import { validaMudanca } from '@/lib/domain/status'
+import { linkDaLocalizacao } from '@/lib/domain/romaneio'
 import type { Chamado, Contexto, FichaTelefone, NovoChamado, OrdemServico, StatusChamado } from '@/lib/types'
 import { executa, type Resultado } from './resultado'
 
@@ -35,14 +36,19 @@ export async function fichaPorTelefone(telefone: string): Promise<Resultado<Fich
   })
 }
 
-export async function criarChamado(novo: NovoChamado, extra: { cpf_cnpj?: string | null; regiao_id?: string | null } = {}): Promise<Resultado<Chamado>> {
+const ERRO_LOCALIZACAO = 'Localização não reconhecida: cole o link do mapa (Google Maps/WhatsApp) ou as coordenadas, tipo -15.6181, -55.9957.'
+
+export async function criarChamado(novo: NovoChamado, extra: { cpf_cnpj?: string | null; regiao_id?: string | null; localizacao?: string | null } = {}): Promise<Resultado<Chamado>> {
   return executa(async () => {
     await exigeSessao()
     if (novo.status === 'executado') throw new Error('Para marcar como executado, crie o chamado e preencha a OS.')
     const erro = novo.status && novo.status !== 'chamado' ? validaMudanca('chamado', novo.status, novo) : null
     if (erro) throw new Error(erro)
+    const localizacao = extra.localizacao?.trim() ? linkDaLocalizacao(extra.localizacao) : null
+    if (extra.localizacao?.trim() && !localizacao) throw new Error(ERRO_LOCALIZACAO)
     const sb = await createClient()
     let ch = await db.criarChamado(sb, novo)
+    if (localizacao) ch = await db.atualizarChamado(sb, ch.id, { localizacao })
     // zona escolhida na mão (Rio): fica fixa, não recalcula pelo bairro
     if (extra.regiao_id && extra.regiao_id !== ch.regiao_id) {
       ch = await db.atualizarChamado(sb, ch.id, { regiao_id: extra.regiao_id, regiao_manual: true })
@@ -72,6 +78,11 @@ export async function editarChamado(id: string, campos: db.EdicaoChamado): Promi
         motivo_obs: campos.motivo_obs ?? atual.chamado.motivo_obs,
       })
       if (erro) throw new Error(erro)
+    }
+    if ('localizacao' in campos) {
+      const bruto = campos.localizacao?.trim()
+      campos.localizacao = bruto ? linkDaLocalizacao(bruto) : null
+      if (bruto && !campos.localizacao) throw new Error(ERRO_LOCALIZACAO)
     }
     // mexeu em bairro/cidade sem escolher região na mão → banco recalcula
     if (('bairro' in campos || 'cidade' in campos) && !('regiao_id' in campos)) campos.regiao_manual = false

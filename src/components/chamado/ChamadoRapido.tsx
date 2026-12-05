@@ -104,6 +104,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     if (!uf || uf === ufBase) setUf(dados.uf ?? '')
   }
   const [referencia, setReferencia] = useState('')
+  const [localizacao, setLocalizacao] = useState('')
   const [cepStatus, setCepStatus] = useState<'ok' | 'erro' | 'buscando' | null>(null)
 
   const [data, setData] = useState(() => hojeSP())
@@ -125,7 +126,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const zonas = dados.regioes.filter((r) => r.praca_id === dados.contexto.praca_id)
   const cidadesPraca = dados.pracasPorCidade.find((p) => p.id === dados.contexto.praca_id)?.cidades ?? null
 
-  const sujo = [telefone, nome, cep, logradouro, numero, complemento, bairro, cidade, referencia, problema, obs, cpf, motivoObs].some((v) => v.trim() !== '')
+  const sujo = [telefone, nome, cep, logradouro, numero, complemento, bairro, cidade, referencia, localizacao, problema, obs, cpf, motivoObs].some((v) => v.trim() !== '')
   useEffect(() => { aoMudarSujo?.(sujo) }, [sujo, aoMudarSujo])
 
   const telRef = useRef<HTMLInputElement>(null)
@@ -202,7 +203,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         motivo_id: situacao === 'recusado' && motivoId ? motivoId : null,
         motivo_obs: situacao === 'recusado' && motivoObs.trim() ? motivoObs.trim() : null,
         observacoes: obs.trim() || null,
-      }, { cpf_cnpj: cpf.trim() || null, regiao_id: zonas.some((z) => z.id === regiaoId) ? regiaoId : null })
+      }, { cpf_cnpj: cpf.trim() || null, localizacao: localizacao.trim() || null, regiao_id: zonas.some((z) => z.id === regiaoId) ? regiaoId : null })
       if (!r.ok) return setErro(r.erro)
       aoSalvar(r.data, situacao)
     })
@@ -366,6 +367,9 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
           <Campo label="UF"><input value={uf} maxLength={2} onChange={(e) => setUf(e.target.value.toUpperCase())} className={inputCls} /></Campo>
         </div>
         <Campo label="Ponto de referência" className="mt-3"><input value={referencia} onChange={(e) => setReferencia(e.target.value)} className={inputCls} /></Campo>
+        <Campo label="Localização exata" className="mt-3" dica="Se o cliente mandou a localização no WhatsApp, cole aqui o link (ou as coordenadas). É ela que vai no romaneio para o técnico.">
+          <input value={localizacao} onChange={(e) => setLocalizacao(e.target.value)} placeholder="cole o link do mapa ou -15.6181, -55.9957" className={inputCls} data-testid="localizacao" />
+        </Campo>
       </Secao>
 
       <Secao titulo="O que entupiu" acao={<span className="text-[12px] text-faint">pode marcar mais de um</span>}>

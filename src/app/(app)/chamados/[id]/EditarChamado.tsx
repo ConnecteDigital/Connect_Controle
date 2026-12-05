@@ -11,11 +11,11 @@ import { Gaveta } from '@/components/Gaveta'
 import { Pencil } from 'lucide-react'
 import type { Chamado } from '@/lib/types'
 
-const CAMPOS = ['nome_contato', 'telefone', 'cep', 'logradouro', 'numero_endereco', 'complemento', 'bairro', 'cidade', 'uf', 'referencia', 'problema', 'observacoes'] as const
+const CAMPOS = ['nome_contato', 'telefone', 'cep', 'logradouro', 'numero_endereco', 'complemento', 'bairro', 'cidade', 'uf', 'referencia', 'localizacao', 'problema', 'observacoes'] as const
 type CampoEdit = typeof CAMPOS[number]
 const LABEL: Record<CampoEdit, string> = {
   nome_contato: 'Nome', telefone: 'Telefone', cep: 'CEP', logradouro: 'Rua', numero_endereco: 'Número', complemento: 'Complemento',
-  bairro: 'Bairro', cidade: 'Cidade', uf: 'UF', referencia: 'Referência', problema: 'Problema', observacoes: 'Observações',
+  bairro: 'Bairro', cidade: 'Cidade', uf: 'UF', referencia: 'Referência', localizacao: 'Localização exata (link do mapa)', problema: 'Problema', observacoes: 'Observações',
 }
 
 /** Edição rápida dos dados do chamado (qualquer atendente pode). */
@@ -68,10 +68,10 @@ export function EditarChamado({ chamado, tecnicos = [] }: { chamado: Chamado; te
             </select>
           </Campo>
           {CAMPOS.map((c) => (
-            <Campo key={c} label={LABEL[c]} className={c === 'observacoes' || c === 'logradouro' || c === 'referencia' || c === 'nome_contato' || c === 'problema' ? 'sm:col-span-3' : ''}>
+            <Campo key={c} label={LABEL[c]} dica={c === 'localizacao' ? 'A localização que o cliente mandou no WhatsApp (link ou coordenadas). Vai no romaneio no lugar da busca pelo endereço.' : undefined} className={c === 'observacoes' || c === 'logradouro' || c === 'referencia' || c === 'localizacao' || c === 'nome_contato' || c === 'problema' ? 'sm:col-span-3' : ''}>
               {c === 'observacoes'
                 ? <textarea rows={3} value={v[c]} onChange={(e) => set(c, e.target.value)} className={textareaCls} />
-                : <input value={v[c]} onChange={(e) => (c === 'cep' ? aoCep(e.target.value) : set(c, c === 'telefone' ? mascaraTelefone(e.target.value) : e.target.value))} className={inputCls} />}
+                : <input value={v[c]} placeholder={c === 'localizacao' ? 'cole o link do mapa ou -15.6181, -55.9957' : undefined} onChange={(e) => (c === 'cep' ? aoCep(e.target.value) : set(c, c === 'telefone' ? mascaraTelefone(e.target.value) : e.target.value))} className={inputCls} />}
             </Campo>
           ))}
           {erro && <p className="rounded-2xl bg-[color-mix(in_srgb,var(--negative)_10%,transparent)] px-3.5 py-2.5 text-[13px] text-negative sm:col-span-3" role="alert">{erro}</p>}

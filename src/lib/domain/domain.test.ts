@@ -4,7 +4,7 @@ import { turnoDe, diaIso } from './turno'
 import { validaMudanca, PROXIMOS } from './status'
 import { preencheModelo, descricaoServico, camposDoModelo } from './modelo-texto'
 import { formataDinheiro, parseDinheiro } from './dinheiro'
-import { montaRomaneio, numeroFicha, enderecoCompleto, semCaixaAlta } from './romaneio'
+import { montaRomaneio, numeroFicha, enderecoCompleto, semCaixaAlta, linkDaLocalizacao, linkMapa } from './romaneio'
 import { periodo, hojeSP, intervalo, lerPeriodo, rotuloIntervalo, dataIsoValida } from './periodo'
 import { mascaraCep, pracaDaCidade, buscaCep } from './cep'
 
@@ -122,6 +122,19 @@ describe('romaneio (formato das atendentes)', () => {
     expect(t).not.toContain('Serviço')
     expect(t).not.toContain('Link')
     expect(t).not.toContain('Endereço')
+  })
+  it('localização exata do cliente vai no lugar da busca pelo endereço', () => {
+    expect(linkDaLocalizacao('-15.618144,-55.995762')).toBe('https://maps.google.com/?q=-15.618144,-55.995762')
+    expect(linkDaLocalizacao(' -15.618144, -55.995762 ')).toBe('https://maps.google.com/?q=-15.618144,-55.995762')
+    expect(linkDaLocalizacao('-15,618144 -55,995762')).toBe('https://maps.google.com/?q=-15.618144,-55.995762')
+    expect(linkDaLocalizacao('https://maps.google.com/?q=-15.618144,-55.995762')).toBe('https://maps.google.com/?q=-15.618144,-55.995762')
+    expect(linkDaLocalizacao('Minha localização: https://maps.app.goo.gl/AbC123xyz.')).toBe('https://maps.app.goo.gl/AbC123xyz')
+    expect(linkDaLocalizacao('rua quinze 14')).toBeNull()
+    expect(linkDaLocalizacao('')).toBeNull()
+    expect(linkDaLocalizacao('0,0')).toBeNull()
+    const t = montaRomaneio({ ...base, localizacao: '-15.618144,-55.995762' }).split('\n')
+    expect(t[4]).toBe('Link do endereço: https://maps.google.com/?q=-15.618144,-55.995762')
+    expect(linkMapa({ ...base, localizacao: null })).toMatch(/maps\/search/)
   })
   it('número da ficha e endereço', () => {
     expect(numeroFicha('CH-000012')).toBe('12')

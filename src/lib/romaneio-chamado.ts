@@ -30,6 +30,7 @@ export function romaneioDoChamado(ch: Chamado, cad: Pick<Cadastros, 'marcas' | '
       uf: ch.uf,
       cep: ch.cep,
       referencia: ch.referencia,
+      localizacao: ch.localizacao,
       problema: ch.problema,
       observacoes: ch.observacoes,
       tecnico: tecnico?.nome ?? null,

@@ -35,7 +35,7 @@ const CAMPO_LABEL: Record<string, string> = {
   valor_terceirizado: 'valor terceirizado', percentual_terceirizado: '% terceirizado', receita_terceirizado: 'receita terceirizado',
   observacoes: 'observações', canal: 'canal', data_contato: 'data do contato', hora_contato: 'hora do contato',
   turno_manual: 'turno', romaneio_enviado_em: 'romaneio enviado', cliente_id: 'cliente', pos_venda: 'pós-venda',
-  regiao_manual: 'região', praca_id: 'praça', marca_id: 'marca',
+  regiao_manual: 'região', praca_id: 'praça', marca_id: 'marca', localizacao: 'localização',
 }
 
 type Alvo = Exclude<StatusChamado, 'executado'>
@@ -132,7 +132,8 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
           <Info rotulo="O que entupiu">{c.problema || <span className="text-faint">não informado</span>}</Info>
           <Info rotulo="Endereço" largo>
             {endereco || <span className="text-faint">sem endereço</span>}
-            {mapa && <a href={mapa} target="_blank" rel="noopener" className="ml-1.5 inline-flex items-center gap-0.5 text-[12px] font-semibold text-primary-ink hover:underline"><MapPin size={12} />mapa</a>}
+            {mapa && <a href={mapa} target="_blank" rel="noopener" className="ml-1.5 inline-flex items-center gap-0.5 text-[12px] font-semibold text-primary-ink hover:underline" data-testid="link-mapa"><MapPin size={12} />{c.localizacao ? 'mapa (exato)' : 'mapa'}</a>}
+            {podeOperar && <LocalizacaoExata key={c.localizacao ?? ''} c={c} />}
           </Info>
           {c.observacoes && <Info rotulo="Observações" largo><span className="whitespace-pre-wrap font-normal">{c.observacoes}</span></Info>}
           <Info rotulo="Contato chegou" largo>
@@ -175,6 +176,51 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
 }
 
 /** Importado sem marca: a atendente diz se foi SOS ou Rápido. */
+/**
+ * Localização exata (o que o cliente mandou no WhatsApp). Sem ela o romaneio
+ * leva uma busca pelo endereço, que o Google erra bastante.
+ */
+function LocalizacaoExata({ c }: { c: Chamado }) {
+  const router = useRouter()
+  const toast = useToast()
+  const [pendente, start] = useTransition()
+  const [aberto, setAberto] = useState(false)
+  const [valor, setValor] = useState(c.localizacao ?? '')
+  function salvar(texto: string | null) {
+    start(async () => {
+      const r = await editarChamado(c.id, { localizacao: texto })
+      if (!r.ok) return toast(r.erro, { tipo: 'erro' })
+      toast(texto ? 'Localização salva — o romaneio já usa ela' : 'Localização removida')
+      setAberto(false)
+      router.refresh()
+    })
+  }
+  if (!aberto) {
+    return (
+      <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px]">
+        {c.localizacao
+          ? <button type="button" onClick={() => setAberto(true)} className="font-medium text-soft hover:text-fg hover:underline">trocar localização</button>
+          : <button type="button" onClick={() => setAberto(true)} data-testid="colar-localizacao"
+              className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] px-2.5 py-1 font-semibold text-fg">
+              <MapPin size={12} /> colar localização exata do cliente
+            </button>}
+      </span>
+    )
+  }
+  return (
+    <span className="mt-2 flex flex-col gap-2">
+      <input autoFocus value={valor} onChange={(e) => setValor(e.target.value)} className={inputCls} data-testid="input-localizacao"
+        placeholder="link do mapa que o cliente mandou, ou -15.6181, -55.9957"
+        onKeyDown={(e) => { if (e.key === 'Enter' && valor.trim()) salvar(valor) }} />
+      <span className="flex gap-2">
+        <button type="button" disabled={pendente || !valor.trim()} onClick={() => salvar(valor)} className={btn.primario} data-testid="salvar-localizacao">{pendente ? 'Salvando…' : 'Salvar'}</button>
+        <button type="button" onClick={() => setAberto(false)} className={btn.fantasma}>Cancelar</button>
+        {c.localizacao && <button type="button" disabled={pendente} onClick={() => salvar(null)} className={`${btn.fantasma} ml-auto`}>Tirar</button>}
+      </span>
+    </span>
+  )
+}
+
 function ConfirmarMarca({ c, cad }: { c: Chamado; cad: Pick<Cadastros, 'marcas' | 'sites'> }) {
   const router = useRouter()
   const toast = useToast()

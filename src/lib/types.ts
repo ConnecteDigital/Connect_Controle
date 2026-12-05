@@ -197,6 +197,8 @@ export interface Chamado extends Endereco {
   retorno?: boolean
   /** serviço original do retorno, se está no sistema */
   retorno_de?: string | null
+  /** link do mapa / coordenadas exatas do cliente (vai no romaneio no lugar da busca pelo endereço) */
+  localizacao?: string | null
   /** importado sem marca: aparece nas duas marcas da praça até confirmar */
   marca_a_confirmar?: boolean
   os_legado: string | null

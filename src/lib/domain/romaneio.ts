@@ -33,6 +33,8 @@ export interface DadosRomaneio {
   uf: string | null
   cep: string | null
   referencia: string | null
+  /** link do mapa / coordenadas que o cliente mandou — quando tem, é o que vai no romaneio */
+  localizacao?: string | null
   problema: string | null
   observacoes: string | null
   tecnico: string | null
@@ -70,8 +72,39 @@ export function enderecoCompleto(e: Pick<DadosRomaneio, 'logradouro' | 'numero_e
   return partes.join(', ') + (extra ? ` (${extra})` : '')
 }
 
-/** Link do Google Maps para o endereço (sem complemento/referência). */
-export function linkMapa(e: Pick<DadosRomaneio, 'logradouro' | 'numero_endereco' | 'bairro' | 'cidade' | 'uf' | 'cep'>): string | null {
+const COORDENADAS = /^\s*\(?\s*(-?\d{1,2}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*\)?\s*$/
+
+/**
+ * Localização exata que a atendente colou (o que o cliente mandou no WhatsApp):
+ * - coordenadas "-15.618144,-55.995762" → link do Google Maps no ponto;
+ * - qualquer link (maps.app.goo.gl, google.com/maps, waze...) → o próprio link.
+ * Devolve null se não for nenhum dos dois.
+ */
+export function linkDaLocalizacao(texto: string | null | undefined): string | null {
+  const t = (texto ?? '').trim()
+  if (!t) return null
+  const url = t.match(/https?:\/\/[^\s<>"']+/i)
+  if (url) return url[0].replace(/[).,;]+$/, '')
+  const c = t.match(COORDENADAS)
+  if (c) {
+    // "-15,618144 -55,995762" (vírgula decimal) também vale
+    const lat = Number(c[1].replace(',', '.'))
+    const lng = Number(c[2].replace(',', '.'))
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) {
+      return `https://maps.google.com/?q=${lat},${lng}`
+    }
+  }
+  return null
+}
+
+/**
+ * Link do mapa para o técnico. Se a atendente colou a localização exata,
+ * vai ela; senão, busca pelo endereço digitado (sem complemento/referência),
+ * que o Google às vezes erra (rua com número no nome, conjunto com quadra/casa...).
+ */
+export function linkMapa(e: Pick<DadosRomaneio, 'logradouro' | 'numero_endereco' | 'bairro' | 'cidade' | 'uf' | 'cep'> & { localizacao?: string | null }): string | null {
+  const exato = linkDaLocalizacao(e.localizacao)
+  if (exato) return exato
   const q = enderecoCompleto({ ...e, complemento: null, referencia: null })
   if (!e.logradouro && !e.cep) return null
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`
