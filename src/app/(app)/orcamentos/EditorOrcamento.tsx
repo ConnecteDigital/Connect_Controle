@@ -197,7 +197,7 @@ export function EditorOrcamento({ aberto, inicial, rascunho, hoje, contexto, pra
             </Campo>
             <Campo label="Forma de pagamento"><input className={inputCls} value={condicoes} onChange={(e) => setCondicoes(e.target.value)} /></Campo>
             <Campo label="Garantia"><input className={inputCls} value={garantia} onChange={(e) => setGarantia(e.target.value)} /></Campo>
-            <Campo label="Observações (vai no texto do WhatsApp)" className="col-span-2">
+            <Campo label="Observações (vai no PDF)" className="col-span-2">
               <textarea className={textareaCls} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} placeholder="Ex.: inclui caminhão de sucção; acesso pela garagem" />
             </Campo>
           </div>

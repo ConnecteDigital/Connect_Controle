@@ -19,7 +19,7 @@ import { formataTelefone } from '@/lib/domain/telefone'
    Sem 'use client' — serve para a página pública, a interna e a prévia.
    ===================================================================== */
 
-const CSS = `
+export const CSS_DOCUMENTO = `
 @page { size: A4; margin: 41pt 31pt 30pt 30pt; }
 .os-folha { container-type: inline-size; width: 100%; }
 .documento-os {
@@ -45,7 +45,7 @@ const CSS = `
 const DATA_HORA = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
 })
-const QTD = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
+export const QTD = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 
 /** "2026-11-30T17:32:10Z" → "30/11/2026 às 14:32" (horário de Brasília) */
 export function dataHoraAssinatura(iso: string): string {
@@ -59,7 +59,7 @@ export function numeroOs(numero: string): string {
 }
 
 /** "Cpf" para 11 dígitos, "Cnpj" para o resto — como no PDF. */
-function rotuloDocumento(doc: string): string {
+export function rotuloDocumento(doc: string): string {
   return doc.replace(/\D/g, '').length === 11 ? 'Cpf' : 'Cnpj'
 }
 
@@ -83,13 +83,13 @@ function textoPagamento(os: DocumentoOSDados): string[] {
 }
 
 /** n pontos do PDF */
-const u = (n: number) => `calc(var(--u) * ${n})`
-const T13: CSSProperties = { fontSize: u(13) }
-const T9: CSSProperties = { fontSize: u(9) }
-const T8: CSSProperties = { fontSize: u(8) }
-const LINHA = `max(1px, ${u(1)}) solid #000`
+export const u = (n: number) => `calc(var(--u) * ${n})`
+export const T13: CSSProperties = { fontSize: u(13) }
+export const T9: CSSProperties = { fontSize: u(9) }
+export const T8: CSSProperties = { fontSize: u(8) }
+export const LINHA = `max(1px, ${u(1)}) solid #000`
 
-function Celula({ children, alinhar = 'center', medio = false, cab = false, dir = 5 }: {
+export function Celula({ children, alinhar = 'center', medio = false, cab = false, dir = 5 }: {
   children: ReactNode; alinhar?: 'left' | 'center' | 'right'; medio?: boolean; cab?: boolean; dir?: number
 }) {
   const Tag = cab ? 'th' : 'td'
@@ -102,9 +102,44 @@ function Celula({ children, alinhar = 'center', medio = false, cab = false, dir 
   )
 }
 
+/** Logo × dados da empresa (topo da folha). */
+export function CabecalhoEmpresa() {
+  const e = EMISSOR_OS
+  return (
+    <header className="dos-bloco" style={{ display: 'grid', gridTemplateColumns: `${u(267.64)} 1fr`, height: u(105) }}>
+      <div style={{ paddingTop: u(10) }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- logo fixo da SOS */}
+        <img src={e.logo} alt="SOS Dedetizadora Desentupidora" style={{ width: u(95), height: u(95), display: 'block' }} />
+      </div>
+      <div>
+        <p className="m" style={T13}>{e.razao}</p>
+        <p style={T8}>{e.endereco}</p>
+        <p style={T8}>Cnpj: {e.cnpj}</p>
+        <p style={T8}>{e.telefones}</p>
+        <p style={T8}>{e.email}</p>
+        <p style={T8}>Site: {e.site}</p>
+      </div>
+    </header>
+  )
+}
+
+/** Assinatura fixa da empresa, com a razão social embaixo. */
+export function AssinaturaEmpresa() {
+  const e = EMISSOR_OS
+  return (
+    <div style={{ width: u(150), marginLeft: u(58.82), textAlign: 'center' }}>
+      <div style={{ height: u(70), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- assinatura fixa da empresa */}
+        <img src={e.assinatura} alt={`Assinatura de ${e.razao}`} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+      </div>
+      <div style={{ marginTop: u(9.5), borderTop: LINHA }} />
+      <p className="m" style={{ ...T9, marginTop: u(4.5), marginLeft: u(-40), marginRight: u(-40), whiteSpace: 'nowrap' }}>{e.razao}</p>
+    </div>
+  )
+}
+
 export function DocumentoOS({ os, className = '', id }: { os: DocumentoOSDados; className?: string; id?: string }) {
   const c = os.cabecalho
-  const e = EMISSOR_OS
   const responsavel = [os.responsavel.tecnico, os.responsavel.equipe].filter(Boolean).join(', ')
   const emissao = os.emitida_em ? dataHoraAssinatura(os.emitida_em).slice(0, 10) : dataBR(os.data_execucao)
   const ass = os.assinatura
@@ -112,25 +147,11 @@ export function DocumentoOS({ os, className = '', id }: { os: DocumentoOSDados; 
 
   return (
     <div className={`os-folha mx-auto max-w-[820px] ${className}`}>
-      <style href="documento-os" precedence="default">{CSS}</style>
+      <style href="documento-os" precedence="default">{CSS_DOCUMENTO}</style>
       <article id={id} className="documento-os shadow-[0_1px_3px_rgba(0,0,0,.12),0_10px_30px_-12px_rgba(0,0,0,.25)]"
         style={{ width: '100%', minHeight: u(841.89), padding: `${u(41)} ${u(31)} ${u(30)} ${u(30)}` }}>
 
-        {/* ------------------------------------------------ logo × empresa */}
-        <header className="dos-bloco" style={{ display: 'grid', gridTemplateColumns: `${u(267.64)} 1fr`, height: u(105) }}>
-          <div style={{ paddingTop: u(10) }}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- logo fixo da SOS */}
-            <img src={e.logo} alt="SOS Dedetizadora Desentupidora" style={{ width: u(95), height: u(95), display: 'block' }} />
-          </div>
-          <div>
-            <p className="m" style={T13}>{e.razao}</p>
-            <p style={T8}>{e.endereco}</p>
-            <p style={T8}>Cnpj: {e.cnpj}</p>
-            <p style={T8}>{e.telefones}</p>
-            <p style={T8}>{e.email}</p>
-            <p style={T8}>Site: {e.site}</p>
-          </div>
-        </header>
+        <CabecalhoEmpresa />
 
         <div style={{ marginTop: u(14), borderTop: LINHA }} />
 
@@ -210,14 +231,7 @@ export function DocumentoOS({ os, className = '', id }: { os: DocumentoOSDados; 
 
         {/* ------------------------------------------------ assinaturas: empresa (sempre, como no PDF antigo) × cliente (se assinou) */}
         <section className="dos-bloco" style={{ display: 'grid', gridTemplateColumns: `${u(267.64)} 1fr`, marginTop: u(20) }}>
-          <div style={{ width: u(150), marginLeft: u(58.82), textAlign: 'center' }}>
-            <div style={{ height: u(70), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- assinatura fixa da empresa */}
-              <img src={e.assinatura} alt={`Assinatura de ${e.razao}`} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
-            </div>
-            <div style={{ marginTop: u(9.5), borderTop: LINHA }} />
-            <p className="m" style={{ ...T9, marginTop: u(4.5), marginLeft: u(-40), marginRight: u(-40), whiteSpace: 'nowrap' }}>{e.razao}</p>
-          </div>
+          <AssinaturaEmpresa />
           {ass && (
             <div style={{ width: u(150), marginLeft: u(58.82), textAlign: 'center' }}>
               <div style={{ height: u(70), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

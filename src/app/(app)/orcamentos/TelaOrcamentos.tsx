@@ -4,8 +4,8 @@ import { useCallback, useMemo, useState, useTransition, type CSSProperties, type
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowUpRight, Check, Copy, Pencil, Plus, RotateCcw, Search, Send, X } from 'lucide-react'
-import { AreaPeek, Bolha, Etapas, FolhaLista, GrupoDia, Info, InfoGrade, IniciaisStatus, LinhaTempo, PeekCabecalho, PeekCorpo,
+import { ArrowUpRight, Check, Copy, FileText, Pencil, Plus, RotateCcw, Search, Send, X } from 'lucide-react'
+import { AreaPeek, Etapas, FolhaLista, GrupoDia, Info, InfoGrade, IniciaisStatus, LinhaTempo, PeekCabecalho, PeekCorpo,
   PeekSecao, Proximo, linhaLista, selecionarNaUrl } from '@/components/peek'
 import { Vazio, btn, chipFiltro, textareaCls } from '@/components/ui'
 import { FiltroPeriodo } from '@/components/FiltroPeriodo'
@@ -259,6 +259,7 @@ function PainelOrcamento({ o, hoje, pracaNome, marca, podeEditar, aoFechar, aoEd
   const st = statusEfetivo(o, hoje)
   const texto = textoOrcamento(o, marca)
   const link = linkWhatsapp(o.telefone, texto)
+  const pdf = `/orcamentos/${o.id}/imprimir`
   const editavel = podeEditar && (st === 'aberto' || st === 'enviado' || st === 'expirado')
   const final = st === 'aprovado' ? 'Aprovado' : st === 'recusado' ? 'Recusado' : st === 'expirado' ? 'Expirado' : 'Aprovado'
 
@@ -326,19 +327,21 @@ function PainelOrcamento({ o, hoje, pracaNome, marca, podeEditar, aoFechar, aoEd
                 ) : st === 'expirado' ? (
                   <p className="mt-2 text-[13px] text-soft">Passou da validade. Renove para mandar de novo com o mesmo preço.</p>
                 ) : null}
-                {(st === 'aberto' || st === 'enviado') && <Bolha>{texto}</Bolha>}
 
                 <div className="mt-3 flex gap-2">
                   {st === 'aberto' && (<>
-                    <a href={link} target="_blank" rel="noopener noreferrer" onClick={enviar} className={`${tinta} flex-1`}><Send size={15} /> Enviar no WhatsApp</a>
+                    <Link href={pdf} className={`${tinta} flex-1`} data-testid="gerar-pdf"><FileText size={15} /> Gerar PDF</Link>
                     {podeEditar && <button type="button" className={`${btn.secundario} flex-1`} disabled={pendente} onClick={aprovar}><Check size={15} /> Aprovar</button>}
                   </>)}
                   {st === 'enviado' && (<>
                     {podeEditar && <button type="button" className={`${tinta} flex-1`} disabled={pendente} onClick={aprovar}><Check size={15} /> Cliente aprovou</button>}
-                    <a href={link} target="_blank" rel="noopener noreferrer" className={`${btn.secundario} flex-1`}><Send size={15} /> Reenviar</a>
+                    <Link href={pdf} className={`${btn.secundario} flex-1`}><FileText size={15} /> PDF</Link>
                   </>)}
                   {st === 'aprovado' && o.chamado_id && (
                     <Link href={`/chamados?id=${o.chamado_id}`} className={`${tinta} flex-1`}>Abrir chamado <ArrowUpRight size={15} /></Link>
+                  )}
+                  {(st === 'aprovado' || st === 'recusado') && (
+                    <Link href={pdf} className={`${btn.secundario} ${st === 'aprovado' && o.chamado_id ? '' : 'flex-1'}`}><FileText size={15} /> PDF</Link>
                   )}
                   {st === 'expirado' && podeEditar && (<>
                     <button type="button" className={`${tinta} flex-1`} disabled={pendente}
@@ -355,7 +358,9 @@ function PainelOrcamento({ o, hoje, pracaNome, marca, podeEditar, aoFechar, aoEd
                   )}
                 </div>
                 {(st === 'aberto' || st === 'enviado' || st === 'expirado') && (
-                  <div className="mt-1.5 flex items-center justify-center gap-1">
+                  <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1">
+                    {st === 'expirado' && <Link href={pdf} className={`${btn.fantasma} ${btn.pequeno}`}><FileText size={13} /> Ver PDF</Link>}
+                    <a href={link} target="_blank" rel="noopener noreferrer" onClick={enviar} className={`${btn.fantasma} ${btn.pequeno}`}><Send size={13} /> Mandar em texto</a>
                     <button type="button" className={`${btn.fantasma} ${btn.pequeno}`} onClick={copiar}>
                       {copiado ? <Check size={13} /> : <Copy size={13} />} {copiado ? 'Copiado' : 'Copiar texto'}
                     </button>
