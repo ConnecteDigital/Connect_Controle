@@ -7,7 +7,7 @@ import {
 } from '@/lib/db/painel'
 import { hojeSP, lerPeriodo } from '@/lib/domain/periodo'
 import { dataBR } from '@/lib/domain/formato'
-import { Painel } from './Painel'
+import { Painel, type VisitaHoje } from './Painel'
 import { ddmm } from './formato'
 
 export const metadata: Metadata = { title: 'Painel' }
@@ -55,7 +55,12 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
     .eq('status', 'agendado').eq('agendado_data', amanha).is('excluido_em', null).limit(2000)
   if (marcaSel) qAmanha = qAmanha.eq('marca_id', marcaSel)
   if (!rede && pracaSel) qAmanha = qAmanha.eq('praca_id', pracaSel)
-  const [linhas, anteriores, serie, rkAtendente, rkTecnico, rkPraca, rkServico, linhasOntem, resAmanha] = await Promise.all([
+  // visitas marcadas para hoje (bloco "Hoje"), em qualquer situação
+  let qHoje = sb.from('chamados').select('praca_id, marca_id, status, agendado_hora, tecnico_id')
+    .eq('agendado_data', hoje).is('excluido_em', null).limit(2000)
+  if (marcaSel) qHoje = qHoje.eq('marca_id', marcaSel)
+  if (!rede && pracaSel) qHoje = qHoje.eq('praca_id', pracaSel)
+  const [linhas, anteriores, serie, rkAtendente, rkTecnico, rkPraca, rkServico, linhasOntem, resAmanha, resHoje] = await Promise.all([
     resumoPracas(sb, fRede),
     resumoPracas(sb, { ...fSel, inicio: cmp.inicio, fim: cmp.fim }).catch(() => null),
     // partes secundárias: se uma falhar, o painel abre sem ela em vez de dar erro
@@ -66,6 +71,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
     ranking(sb, 'servico', fSel).catch(() => []),
     per === 'hoje' ? resumoPracas(sb, { ...fRede, inicio: ontem, fim: ontem }).catch(() => null) : Promise.resolve(null),
     qAmanha,
+    qHoje,
   ])
   const visitasAmanha = resAmanha.data ?? []
   const ant = anteriores ? totalGeral(anteriores) : null
@@ -90,6 +96,7 @@ export default async function PainelPage({ searchParams }: { searchParams: Promi
       serie={serie ?? []}
       serieLabel={serieCurta ? 'Últimos 14 dias' : intervalo.label}
       ontem={linhasOntem}
+      agendaHoje={{ data: hoje, visitas: (resHoje.data ?? []) as VisitaHoje[] }}
       amanha={{ data: amanha, visitas: visitasAmanha as { praca_id: string; marca_id: string; agendado_hora: string | null; tecnico_id: string | null }[] }}
       rankings={{ atendente: rkAtendente, tecnico: rkTecnico, ...(rede ? { praca: rkPraca } : {}), servico: rkServico }}
     />
