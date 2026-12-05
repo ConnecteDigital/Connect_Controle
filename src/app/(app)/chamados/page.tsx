@@ -4,6 +4,7 @@ import { listarChamados, obterChamado } from '@/lib/db/chamados'
 import { hojeSP, lerPeriodo } from '@/lib/domain/periodo'
 import { ehSituacao } from '@/lib/domain/situacao'
 import { romaneioDoChamado } from '@/lib/romaneio-chamado'
+import { geoDoChamado } from '@/lib/geocodificar'
 import { podeOperar, podeVer, telaInicial, veRedeToda } from '@/lib/permissoes'
 import { basesComCor } from '@/lib/domain/bases'
 import { zonasDaPraca } from '@/lib/domain/zonas'
@@ -50,14 +51,20 @@ export default async function ChamadosPage({ searchParams }: { searchParams: Pro
   let detalhe: DadosPeek | null = null
   if (completo) {
     const c = completo.chamado
-    const cpf = c.cliente_id
-      ? (await sb.from('clientes').select('cpf_cnpj').eq('id', c.cliente_id).maybeSingle()).data?.cpf_cnpj ?? null
-      : null
+    // coordenadas pelo endereço digitado (para o link do romaneio): só de quem ainda vai ser atendido
+    const aindaVai = !!c.agendado_data || c.status === 'chamado' || c.status === 'orcamento'
+    const [cpf, geo] = await Promise.all([
+      c.cliente_id
+        ? sb.from('clientes').select('cpf_cnpj').eq('id', c.cliente_id).maybeSingle().then((r) => r.data?.cpf_cnpj ?? null)
+        : Promise.resolve(null),
+      aindaVai && !c.localizacao ? geoDoChamado(sb, c).catch(() => null) : Promise.resolve(null),
+    ])
     detalhe = {
       ...completo,
       cliente_cpf: cpf,
+      geo,
       podeExcluir: sessao.gestor || c.atendente_id === sessao.userId,
-      romaneio: c.agendado_data ? romaneioDoChamado(c, cad, sessao.empresa, sessao.profile.nome) : null,
+      romaneio: c.agendado_data ? romaneioDoChamado(c, cad, sessao.empresa, sessao.profile.nome, geo) : null,
     }
   }
 

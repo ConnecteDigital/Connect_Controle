@@ -21,6 +21,7 @@ import {
 import { OsEditor } from './[id]/OsEditor'
 import { EditarChamado } from './[id]/EditarChamado'
 import type { RomaneioPronto } from '@/lib/romaneio-chamado'
+import { geoUsavel, type GeoChamado } from '@/lib/domain/geo'
 import { atendePraca, type Cadastros } from '@/lib/db/cadastros'
 import type { ChamadoCompleto } from '@/lib/db/chamados'
 import type { Chamado, HistoricoChamado, StatusChamado } from '@/lib/types'
@@ -45,6 +46,8 @@ export interface DadosPeek extends ChamadoCompleto {
   podeExcluir: boolean
   /** CPF/CNPJ da ficha do cliente (para a OS) */
   cliente_cpf?: string | null
+  /** coordenadas que o sistema achou pelo endereço digitado */
+  geo?: GeoChamado | null
 }
 
 export interface PeekProps {
@@ -79,7 +82,8 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
   const motivo = cad.motivos.find((x) => x.id === c.motivo_id)
   const tecnicosPraca = cad.tecnicos.filter((t) => atendePraca(t, c.praca_id)).map((t) => ({ id: t.id, nome: t.nome }))
   const wa = c.telefone ? linkWhatsappCliente(c.telefone) : null
-  const mapa = linkMapa(c)
+  const geo = completo?.geo ?? null
+  const mapa = linkMapa(c, geo)
   const endereco = enderecoCompleto(c)
   const recusado = foiRecusado(c)
   const idx = recusado ? -1 : ETAPAS.indexOf(c.status)
@@ -132,8 +136,16 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
           <Info rotulo="O que entupiu">{c.problema || <span className="text-faint">não informado</span>}</Info>
           <Info rotulo="Endereço" largo>
             {endereco || <span className="text-faint">sem endereço</span>}
-            {mapa && <a href={mapa} target="_blank" rel="noopener" className="ml-1.5 inline-flex items-center gap-0.5 text-[12px] font-semibold text-primary-ink hover:underline" data-testid="link-mapa"><MapPin size={12} />{c.localizacao ? 'mapa (exato)' : 'mapa'}</a>}
-            {podeOperar && <LocalizacaoExata key={c.localizacao ?? ''} c={c} />}
+            {mapa && <a href={mapa} target="_blank" rel="noopener" className="ml-1.5 inline-flex items-center gap-0.5 text-[12px] font-semibold text-primary-ink hover:underline" data-testid="link-mapa"><MapPin size={12} />{c.localizacao || geo?.precisao === 'exato' ? 'mapa (exato)' : geoUsavel(geo) ? 'mapa (só a rua)' : 'mapa'}</a>}
+            {!c.localizacao && geo && !geoUsavel(geo) && (
+              <span className="mt-1 block text-[12px] font-medium text-[var(--warning)]" data-testid="aviso-mapa">
+                O Google não achou esse endereço com certeza — confira no mapa e cole a localização certa.
+              </span>
+            )}
+            {!c.localizacao && geo?.precisao === 'rua' && (
+              <span className="mt-1 block text-[12px] text-faint">Achou a rua, mas não o número: o link leva o técnico até a rua.</span>
+            )}
+            {podeOperar && <LocalizacaoExata key={c.localizacao ?? ''} c={c} destaque={!c.localizacao && !!geo && geo.precisao !== 'exato'} />}
           </Info>
           {c.observacoes && <Info rotulo="Observações" largo><span className="whitespace-pre-wrap font-normal">{c.observacoes}</span></Info>}
           <Info rotulo="Contato chegou" largo>
@@ -180,7 +192,7 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
  * Localização exata (o que o cliente mandou no WhatsApp). Sem ela o romaneio
  * leva uma busca pelo endereço, que o Google erra bastante.
  */
-function LocalizacaoExata({ c }: { c: Chamado }) {
+function LocalizacaoExata({ c, destaque }: { c: Chamado; destaque: boolean }) {
   const router = useRouter()
   const toast = useToast()
   const [pendente, start] = useTransition()
@@ -200,10 +212,12 @@ function LocalizacaoExata({ c }: { c: Chamado }) {
       <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px]">
         {c.localizacao
           ? <button type="button" onClick={() => setAberto(true)} className="font-medium text-soft hover:text-fg hover:underline">trocar localização</button>
-          : <button type="button" onClick={() => setAberto(true)} data-testid="colar-localizacao"
-              className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] px-2.5 py-1 font-semibold text-fg">
-              <MapPin size={12} /> colar localização exata do cliente
-            </button>}
+          : destaque
+            ? <button type="button" onClick={() => setAberto(true)} data-testid="colar-localizacao"
+                className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] px-2.5 py-1 font-semibold text-fg">
+                <MapPin size={12} /> colar localização certa
+              </button>
+            : <button type="button" onClick={() => setAberto(true)} data-testid="colar-localizacao" className="font-medium text-soft hover:text-fg hover:underline">corrigir localização</button>}
       </span>
     )
   }

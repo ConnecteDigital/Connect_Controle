@@ -2,6 +2,7 @@ import type { Cadastros } from '@/lib/db/cadastros'
 import type { Chamado, Empresa } from '@/lib/types'
 import { montaRomaneio, ROMANEIO_PADRAO } from '@/lib/domain/romaneio'
 import { linkWhatsappCompartilhar } from '@/lib/domain/telefone'
+import type { GeoChamado } from '@/lib/domain/geo'
 
 export interface RomaneioPronto {
   texto: string
@@ -11,7 +12,7 @@ export interface RomaneioPronto {
 }
 
 /** Romaneio do chamado já montado (sem ida ao servidor). */
-export function romaneioDoChamado(ch: Chamado, cad: Pick<Cadastros, 'marcas' | 'pracas' | 'tecnicos'>, empresa: Empresa, atendente: string): RomaneioPronto {
+export function romaneioDoChamado(ch: Chamado, cad: Pick<Cadastros, 'marcas' | 'pracas' | 'tecnicos'>, empresa: Empresa, atendente: string, geo?: GeoChamado | null): RomaneioPronto {
   const tecnico = cad.tecnicos.find((t) => t.id === ch.tecnico_id) ?? null
   const texto = montaRomaneio(
     {
@@ -37,6 +38,7 @@ export function romaneioDoChamado(ch: Chamado, cad: Pick<Cadastros, 'marcas' | '
       atendente: ch.atendente_nome ?? atendente,
     },
     (empresa.config.romaneio_modelo as string | undefined) || ROMANEIO_PADRAO,
+    geo,
   )
   return { texto, link: linkWhatsappCompartilhar(texto), grupo: tecnico?.grupo_whatsapp_url ?? null }
 }

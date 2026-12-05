@@ -91,20 +91,32 @@ export function linkDaLocalizacao(texto: string | null | undefined): string | nu
     const lat = Number(c[1].replace(',', '.'))
     const lng = Number(c[2].replace(',', '.'))
     if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) {
-      return `https://maps.google.com/?q=${lat},${lng}`
+      return linkCoordenada(lat, lng)
     }
   }
   return null
 }
 
+export function linkCoordenada(lat: number, lng: number): string {
+  return `https://maps.google.com/?q=${+lat.toFixed(6)},${+lng.toFixed(6)}`
+}
+
+type GeoMin = { lat: number | null; lng: number | null; precisao: string }
+/** Só dá para mandar o técnico pela coordenada se o Google achou pelo menos a rua certa. */
+export function geoUsavel<G extends GeoMin>(g: G | null | undefined): g is G & { lat: number; lng: number } {
+  return !!g && (g.precisao === 'exato' || g.precisao === 'rua') && g.lat != null && g.lng != null
+}
+
 /**
- * Link do mapa para o técnico. Se a atendente colou a localização exata,
- * vai ela; senão, busca pelo endereço digitado (sem complemento/referência),
- * que o Google às vezes erra (rua com número no nome, conjunto com quadra/casa...).
+ * Link do mapa para o técnico, em ordem:
+ * 1. localização que a atendente colou;
+ * 2. coordenada que o sistema achou pelo endereço digitado (casa ou rua certa);
+ * 3. busca pelo endereço (quando o Google não achou com segurança).
  */
-export function linkMapa(e: Pick<DadosRomaneio, 'logradouro' | 'numero_endereco' | 'bairro' | 'cidade' | 'uf' | 'cep'> & { localizacao?: string | null }): string | null {
+export function linkMapa(e: Pick<DadosRomaneio, 'logradouro' | 'numero_endereco' | 'bairro' | 'cidade' | 'uf' | 'cep'> & { localizacao?: string | null }, geo?: GeoMin | null): string | null {
   const exato = linkDaLocalizacao(e.localizacao)
   if (exato) return exato
+  if (geoUsavel(geo)) return linkCoordenada(geo.lat, geo.lng)
   const q = enderecoCompleto({ ...e, complemento: null, referencia: null })
   if (!e.logradouro && !e.cep) return null
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`
@@ -126,7 +138,7 @@ export function semCaixaAlta(t: string | null | undefined, tipo: 'nome' | 'frase
 }
 
 /** Monta o texto do romaneio; linhas que ficaram sem valor são removidas. */
-export function montaRomaneio(d: DadosRomaneio, modelo: string = ROMANEIO_PADRAO): string {
+export function montaRomaneio(d: DadosRomaneio, modelo: string = ROMANEIO_PADRAO, geo?: GeoMin | null): string {
   const texto = preencheModelo(modelo, {
     ficha: numeroFicha(d.numero),
     numero: d.numero,
@@ -138,7 +150,7 @@ export function montaRomaneio(d: DadosRomaneio, modelo: string = ROMANEIO_PADRAO
     cliente: semCaixaAlta(d.cliente, 'nome'),
     telefone: formataTelefone(d.telefone),
     endereco: enderecoCompleto(d),
-    link_mapa: linkMapa(d),
+    link_mapa: linkMapa(d, geo),
     problema: semCaixaAlta(d.problema, 'frase'),
     observacoes: d.observacoes,
     tecnico: d.tecnico,
