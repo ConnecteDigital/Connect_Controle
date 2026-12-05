@@ -46,6 +46,16 @@ export async function aprovarOrcamento(id: string): Promise<Resultado<string>> {
   })
 }
 
+export async function desfazerAprovacao(id: string): Promise<Resultado> {
+  return executa(async () => {
+    await operador()
+    await db.desfazerAprovacao(await createClient(), id)
+    revalidatePath(CAMINHO)
+    revalidatePath('/chamados')
+    return undefined
+  })
+}
+
 export async function recusarOrcamento(id: string, motivo: string | null): Promise<Resultado> {
   return executa(async () => {
     await operador()

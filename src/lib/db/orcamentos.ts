@@ -203,6 +203,29 @@ export async function aprovarOrcamento(sb: SupabaseClient, id: string): Promise<
   return data as string
 }
 
+/**
+ * Aprovou sem querer: volta para "aguardando resposta" (ou "aberto", se nunca
+ * foi enviado). Só dá se o chamado ainda não tem OS. O chamado que só tinha
+ * voltado para "chamado" por causa da aprovação volta para "orçamento".
+ */
+export async function desfazerAprovacao(sb: SupabaseClient, id: string): Promise<void> {
+  const o = await obterOrcamento(sb, id)
+  if (!o) throw new Error('Orçamento não encontrado.')
+  if (o.status !== 'aprovado') throw new Error('Esse orçamento não está aprovado.')
+  if (o.chamado_id) {
+    const [{ data: ch }, { count }] = await Promise.all([
+      sb.from('chamados').select('numero, status').eq('id', o.chamado_id).maybeSingle(),
+      sb.from('ordens_servico').select('id', { count: 'exact', head: true }).eq('chamado_id', o.chamado_id),
+    ])
+    if (ch?.status === 'executado' || (count ?? 0) > 0) throw new Error(`O chamado ${ch?.numero ?? ''} já tem OS — para desfazer, exclua a OS primeiro.`)
+    if (ch?.status === 'chamado') {
+      const { error } = await sb.from('chamados').update({ status: 'orcamento' }).eq('id', o.chamado_id).eq('status', 'chamado')
+      if (error) throw new Error(traduzErro(error.message))
+    }
+  }
+  await mudar(sb, id, { status: o.enviado_em ? 'enviado' : 'aberto', decidido_em: null })
+}
+
 export async function recusarOrcamento(sb: SupabaseClient, id: string, motivo: string | null): Promise<void> {
   await mudar(sb, id, { status: 'recusado', motivo_recusa: vazio(motivo) })
 }

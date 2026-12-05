@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRightLeft, Ban, CalendarClock, Check, Copy, FileText, MapPin, MessageCircle, Phone, RotateCcw, Send, Share2, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, Ban, CalendarClock, Check, Clock, Copy, FileText, MapPin, MessageCircle, Phone, RotateCcw, Send, Share2, Trash2 } from 'lucide-react'
 import { editarChamado, excluirChamado, moverChamado, mudarStatus, registrarRomaneio } from '@/app/actions/chamados'
 import { concluirRetorno } from '@/app/actions/retorno'
 import { STATUS_LABEL } from '@/lib/domain/status'
@@ -429,8 +429,10 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
           <p className="mt-1.5 text-[13px] text-soft">O cliente aprovou o serviço?</p>
         </Proximo>
       ) : (c.status === 'chamado' || c.status === 'orcamento') && !recusado && alvo !== 'agendado' ? (
-        <Proximo titulo="Próximo passo">
-          <p className="mt-1.5 text-[13px] text-soft">Marque a visita, ou diga logo se o cliente aprovou ou recusou.</p>
+        <Proximo titulo={c.status === 'orcamento' ? 'Orçamento enviado · aguardando resposta' : 'Próximo passo'}>
+          <p className="mt-1.5 text-[13px] text-soft">{c.status === 'orcamento'
+            ? 'Quando o cliente responder: aprovou, recusou, ou marque a visita.'
+            : 'Marque a visita, ou diga logo se o cliente aprovou ou recusou.'}</p>
           <button type="button" disabled={pendente} onClick={() => setAlvo('agendado')} className={`${btn.secundario} mt-3 w-full`} data-testid="acao-agendado">
             <CalendarClock size={15} /> Agendar visita
           </button>
@@ -513,6 +515,11 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
       <div className="flex flex-wrap items-center gap-1 px-3.5 pt-2.5">
         {!recusado && (c.status === 'chamado' || c.status === 'agendado' || c.status === 'no_local' || c.status === 'orcamento') && (
           <a href={`/orcamentos?novo=1&chamado=${c.id}`} className={acaoBaixa}><FileText size={15} /> Gerar orçamento</a>
+        )}
+        {!recusado && !temOs && (c.status === 'chamado' || c.status === 'agendado' || c.status === 'no_local') && (
+          <button type="button" className={acaoBaixa} disabled={pendente} data-testid="acao-aguardando-orcamento"
+            title="Orçamento já foi mandado e o cliente ainda não respondeu"
+            onClick={() => aplicar('orcamento')}><Clock size={15} /> Aguardando resposta</button>
         )}
         {c.status === 'agendado' && <button type="button" className={acaoBaixa} onClick={() => setAlvo('agendado')}><CalendarClock size={15} /> Reagendar</button>}
         {(c.status === 'executado' || temOs) && aoLancarRetorno && (

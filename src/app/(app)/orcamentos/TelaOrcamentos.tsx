@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, useTransition, type CSSProperties, type
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowUpRight, Check, Copy, FileText, Pencil, Plus, RotateCcw, Search, Send, X } from 'lucide-react'
+import { ArrowUpRight, Check, Clock, Copy, FileText, Undo2, Pencil, Plus, RotateCcw, Search, Send, X } from 'lucide-react'
 import { AreaPeek, Etapas, FolhaLista, GrupoDia, Info, InfoGrade, IniciaisStatus, LinhaTempo, PeekCabecalho, PeekCorpo,
   PeekSecao, Proximo, linhaLista, selecionarNaUrl } from '@/components/peek'
 import { Vazio, btn, chipFiltro, textareaCls } from '@/components/ui'
@@ -13,7 +13,7 @@ import { useToast } from '@/components/Toast'
 import { formataDinheiro } from '@/lib/domain/dinheiro'
 import { formataTelefone } from '@/lib/domain/telefone'
 import { COR_ORCAMENTO, ROTULO_ORCAMENTO, STATUS_ORCAMENTO, statusEfetivo, type Orcamento, type StatusOrcamento } from '@/lib/db/orcamentos'
-import { aprovarOrcamento, marcarOrcamentoEnviado, reabrirOrcamento, recusarOrcamento, renovarValidadeOrcamento } from '@/app/actions/orcamentos'
+import { aprovarOrcamento, desfazerAprovacao, marcarOrcamentoEnviado, reabrirOrcamento, recusarOrcamento, renovarValidadeOrcamento } from '@/app/actions/orcamentos'
 import type { Servico } from '@/lib/types'
 import { EditorOrcamento, type RascunhoOrcamento } from './EditorOrcamento'
 import {
@@ -357,9 +357,23 @@ function PainelOrcamento({ o, hoje, pracaNome, marca, podeEditar, aoFechar, aoEd
                     </button>
                   )}
                 </div>
+                {st === 'aprovado' && podeEditar && (
+                  <div className="mt-1.5 flex justify-center">
+                    <button type="button" className={`${btn.fantasma} ${btn.pequeno}`} disabled={pendente} data-testid="desfazer-aprovacao"
+                      onClick={() => roda(() => desfazerAprovacao(o.id), o.enviado_em ? 'Voltou para aguardando resposta' : 'Voltou para aberto')}>
+                      <Undo2 size={13} /> Aprovou sem querer? Desfazer
+                    </button>
+                  </div>
+                )}
                 {(st === 'aberto' || st === 'enviado' || st === 'expirado') && (
                   <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1">
                     {st === 'expirado' && <Link href={pdf} className={`${btn.fantasma} ${btn.pequeno}`}><FileText size={13} /> Ver PDF</Link>}
+                    {st === 'aberto' && podeEditar && (
+                      <button type="button" className={`${btn.fantasma} ${btn.pequeno}`} disabled={pendente} data-testid="marcar-enviado"
+                        onClick={() => roda(() => marcarOrcamentoEnviado(o.id), 'Aguardando resposta do cliente')}>
+                        <Clock size={13} /> Já mandei · aguardando resposta
+                      </button>
+                    )}
                     <a href={link} target="_blank" rel="noopener noreferrer" onClick={enviar} className={`${btn.fantasma} ${btn.pequeno}`}><Send size={13} /> Mandar em texto</a>
                     <button type="button" className={`${btn.fantasma} ${btn.pequeno}`} onClick={copiar}>
                       {copiado ? <Check size={13} /> : <Copy size={13} />} {copiado ? 'Copiado' : 'Copiar texto'}
