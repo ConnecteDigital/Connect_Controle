@@ -101,6 +101,7 @@ export async function POST(req: Request) {
     console.error('[ia/chamado] Gemini', resp.status, msg.slice(0, 300))
     if (resp.status === 429) return erro('A IA está no limite de uso agora. Espere um minuto ou preencha à mão.')
     if (resp.status === 400 && /api key/i.test(msg)) return erro('A chave da IA (GEMINI_API_KEY) está errada.')
+    if (resp.status === 402) return erro('A IA está sem crédito no Google (AI Studio > Billing). Preencha à mão por enquanto.')
     if (resp.status === 403) return erro('A chave da IA não tem permissão (confira o projeto/faturamento no Google).')
     return erro(`A IA deu erro (${resp.status}). Preencha à mão.`)
   }
