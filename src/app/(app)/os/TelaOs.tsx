@@ -249,7 +249,7 @@ function LinhaOs({ o, selecionada, aoClicar, onde, zona }: { o: OsLista; selecio
         <span className="block truncate text-[12px] text-soft">
           <span className="num">{horaFaturada(o)}</span>
           {onde && <> · {onde}</>}
-          <span className="md:hidden">{o.tecnico_nome ? ` · ${o.tecnico_nome}` : ''}</span>
+          <span className="md:hidden">{o.tecnico_nome || o.equipe ? ` · ${o.tecnico_nome ?? o.equipe}` : ''}</span>
           <span className="num hidden md:inline">{!onde && o.chamado.telefone ? ` · ${formataTelefone(o.chamado.telefone)}` : ''}</span>
         </span>
       </span>
@@ -258,7 +258,9 @@ function LinhaOs({ o, selecionada, aoClicar, onde, zona }: { o: OsLista; selecio
         <span className="block truncate text-[12px] text-soft">{[o.chamado.bairro || o.chamado.cidade, o.chamado.problema].filter(Boolean).join(' · ') || '—'}</span>
       </span>
       <span className="hidden min-w-0 text-[12.5px] md:block">
-        <span className="block truncate font-medium">{o.tecnico_nome ?? <span className="font-normal text-faint">sem técnico</span>}</span>
+        <span className="block truncate font-medium">{o.tecnico_nome ?? (o.equipe?.trim()
+          ? <span title="Escrito só na equipe: escolha o técnico responsável na OS">{o.equipe}<span className="ml-1 font-normal text-faint">(equipe)</span></span>
+          : <span className="font-normal text-faint">sem técnico</span>)}</span>
         {o.comissao_valor > 0 && <span className="num block truncate text-[11.5px] text-faint">comissão {dinheiroCurto(o.comissao_valor)}</span>}
       </span>
       <span className="hidden text-right md:block">

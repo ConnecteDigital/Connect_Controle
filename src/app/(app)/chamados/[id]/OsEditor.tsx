@@ -214,6 +214,9 @@ export function OsEditor(p: Props) {
   const outros = p.tecnicos.filter((t) => t.id !== tecnicoId)
   const naEquipe = (nome: string) => equipe.split(',').map((x) => x.trim()).filter(Boolean).includes(nome)
   function alternarEquipe(nome: string) {
+    // sem responsável ainda: o primeiro que ela toca é o técnico responsável (não vai para a equipe)
+    const tec = p.tecnicos.find((t) => t.nome === nome)
+    if (!tecnicoId && tec) { setTecnicoId(tec.id); return }
     const lista = equipe.split(',').map((x) => x.trim()).filter(Boolean)
     setEquipe((naEquipe(nome) ? lista.filter((x) => x !== nome) : [...lista, nome]).join(', '))
   }
@@ -223,6 +226,21 @@ export function OsEditor(p: Props) {
     if (!itens.length) return setErro('Adicione pelo menos um serviço.')
     if (itens.some((i) => !(num(i.valor) > 0) && !/taxa/i.test(i.descricao))) return setErro('Informe o valor de cada serviço.')
     if (pagamentos.some((x) => x.pendente && num(x.valor) > 0 && !x.vencimento)) return setErro('Informe a data de vencimento da parte a receber.')
+    // técnico escrito só na equipe ("Leonardo", "Técnico Mayck"): vira o responsável
+    let tecFinal = tecnicoId
+    let equipeFinal = equipe.trim()
+    if (!tecFinal && equipeFinal) {
+      const nomes = equipeFinal.split(',').map((x) => x.trim()).filter(Boolean)
+      const limpa = (x: string) => x.replace(/^t[eé]cnico\s+/i, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+      const achou = p.tecnicos.find((t) => limpa(t.nome) === limpa(nomes[0]))
+      if (achou) {
+        tecFinal = achou.id
+        equipeFinal = nomes.slice(1).join(', ')
+        setTecnicoId(achou.id)
+        setEquipe(equipeFinal)
+      }
+    }
+    if (!tecFinal) return setErro('Escolha o técnico responsável (sem ele a OS fica "sem técnico" e sem comissão). Se ele não aparece na lista, o gestor ativa em Técnicos.')
     start(async () => {
       if (p.cliente.id && cpf.trim() !== (p.cliente.cpf_cnpj ?? '')) {
         const rc = await editarCliente(p.cliente.id, { cpf_cnpj: cpf.trim() || null })
@@ -231,8 +249,8 @@ export function OsEditor(p: Props) {
       const r = await salvarOrdemServico({
         chamado_id: p.chamadoId,
         data_execucao: data,
-        tecnico_id: tecnicoId || null,
-        equipe: equipe.trim() || null,
+        tecnico_id: tecFinal || null,
+        equipe: equipeFinal || null,
         desconto: num(desconto),
         pagamentos: pagamentos.filter((x) => num(x.valor) > 0).map((x) => ({
           metodo: x.metodo, valor: num(x.valor),
@@ -422,7 +440,7 @@ export function OsEditor(p: Props) {
             <Campo label="Desconto"><input value={desconto} inputMode="decimal" placeholder="R$" onChange={(e) => setDesconto(e.target.value)} className={`${inputCls} num`} /></Campo>
             <Campo label="Garantia"><input value={garantia} onChange={(e) => setGarantia(e.target.value)} placeholder="ex.: 90 dias" className={inputCls} /></Campo>
             <div className="col-span-2 sm:col-span-4">
-              <p className="mb-1.5 text-[12px] font-medium text-soft">Equipe (também foram)</p>
+              <p className="mb-1.5 text-[12px] font-medium text-soft">{tecnicoId ? 'Equipe (também foram)' : 'Quem fez o serviço? Toque no técnico responsável'}</p>
               <div className="flex flex-wrap gap-1.5">
                 {outros.map((t) => (
                   <button key={t.id} type="button" onClick={() => alternarEquipe(t.nome)}
