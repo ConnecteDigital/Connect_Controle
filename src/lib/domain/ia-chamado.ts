@@ -16,6 +16,8 @@ export interface ContextoIA {
   problemas: string[]
   tecnicos: string[]
   motivos: string[]
+  /** zonas da base (Rio: Zona Sul, Norte…) */
+  zonas?: string[]
 }
 
 /** Resposta crua da IA (tudo opcional: ela pode não ter ouvido). */
@@ -40,6 +42,7 @@ export interface RespostaIA {
   canal?: string | null
   observacoes?: string | null
   praca_mencionada?: string | null
+  zona?: string | null
   resumo?: string | null
 }
 
@@ -73,6 +76,7 @@ export const ESQUEMA_IA = {
     canal: { type: 'string', enum: ['whatsapp', 'ligacao'], description: 'como o cliente entrou em contato' },
     observacoes: s('detalhes úteis para o técnico que não couberam nos outros campos'),
     praca_mencionada: s('cidade/região que o cliente falou, se for diferente da base'),
+    zona: s('nome EXATO da zona da lista, se foi dita'),
     resumo: s('uma frase curta resumindo o pedido'),
   },
 }
@@ -102,12 +106,14 @@ ${lista(ctx.tecnicos)}
 
 Motivos de recusa (use o nome EXATO):
 ${lista(ctx.motivos)}
-
+${ctx.zonas?.length ? `\nZonas desta base (use o nome EXATO):\n${lista(ctx.zonas)}\n` : ''}
 Regras:
 - Preencha só o que foi dito. Não invente nada. O que não foi dito fica de fora do JSON.
 - Situação: "agendado" se marcou dia/hora da visita; "aprovado" se o cliente fechou o serviço e ele já vai ser feito; "orcamento" se só pediu preço; "recusado" se não fechou (escolha o motivo); senão "chamado".
 - Datas relativas ("amanhã", "sexta", "depois de amanhã") viram AAAA-MM-DD a partir de hoje. "De manhã" sem hora = 09:00; "à tarde" = 14:00; "à noite" = 19:00.
 - Telefone e CEP só com dígitos. Número por extenso vira algarismo ("quinze" = 15).
+- Telefone: escreva EXATAMENTE os dígitos ditos, na ordem. NUNCA acrescente DDD que não foi falado e nunca deduza o DDD pela cidade ou pela base. Os 2 primeiros dígitos de um número de 10 ou 11 dígitos já são o DDD.
+- Horário relativo ("daqui a 3 horas", "em meia hora") vira hora cheia arredondada para o múltiplo de 15 minutos mais próximo.
 - Endereço: separe rua, número, complemento e bairro. Não repita o número dentro da rua.
 - Problema fora da lista vai em problema_outro (curto).
 - Nas observações, só o que ajuda o técnico (ex.: "cliente só está em casa depois das 14h", "já tentou soda cáustica"). Sem repetir o que já está nos outros campos.
@@ -151,6 +157,18 @@ function horaValida(v: string | null): string | null {
   return h < 24 && min < 60 ? `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}` : null
 }
 
+/**
+ * Telefone que a IA devolveu → dígitos com DDD. Se ela grudou um DDD a mais
+ * na frente (ex.: 21 + 73 99905-9858), fica com o número de verdade (o final).
+ */
+export function telefoneDaIA(v: string | null): { tel: string | null; semDdd: boolean } {
+  let d = (v ?? '').replace(/\D/g, '').replace(/^0+/, '')
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2)
+  if (d.length > 11) d = d[d.length - 9] === '9' ? d.slice(-11) : d.slice(-10)
+  if (d.length < 8) return { tel: null, semDdd: false }
+  return { tel: d, semDdd: d.length <= 9 }
+}
+
 export interface SugestaoIA {
   nome: string | null
   telefone: string | null
@@ -170,6 +188,7 @@ export interface SugestaoIA {
   agHora: string | null
   tecnicoId: string | null
   motivoId: string | null
+  regiaoId: string | null
   canal: 'whatsapp' | 'ligacao' | null
   resumo: string | null
   /** o que a atendente precisa olhar com atenção */
@@ -185,6 +204,7 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
   problemas: string[]
   tecnicos: { id: string; nome: string }[]
   motivos: { id: string; nome: string }[]
+  zonas?: { id: string; nome: string }[]
 }): SugestaoIA {
   const avisos: string[] = []
 
@@ -219,13 +239,20 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
     avisos.push(`A cidade "${cidade}" não é desta base (${ctx.praca}). Confira a base.`)
   }
 
+  const fone = telefoneDaIA(texto(r.telefone, 30))
+  if (fone.semDdd) avisos.push('O telefone veio sem DDD. Confira o número.')
+  const nomeZona = texto(r.zona, 40)
+  const zona = ctx.zonas?.length && nomeZona
+    ? achaPorNome(ctx.zonas, nomeZona) ?? achaPorNome(ctx.zonas.map((z) => ({ ...z, nome: z.nome.replace(/^zona /i, '') })), nomeZona.replace(/^zona /i, ''))
+    : null
+
   const dig = (v: unknown, max: number) => (texto(v)?.replace(/\D/g, '').slice(0, max) || null)
   const cep = dig(r.cep, 8)
   const uf = texto(r.uf, 2)?.toUpperCase() ?? null
 
   const sug: SugestaoIA = {
     nome: texto(r.nome, 120),
-    telefone: dig(r.telefone, 13),
+    telefone: fone.tel,
     cep: cep && cep.length === 8 ? cep : null,
     logradouro: texto(r.logradouro, 160),
     numero: texto(r.numero, 20),
@@ -241,12 +268,13 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
     agHora,
     tecnicoId: tec?.id ?? null,
     motivoId: motivo?.id ?? null,
+    regiaoId: zona?.id ?? null,
     canal: r.canal === 'whatsapp' || r.canal === 'ligacao' ? r.canal : null,
     resumo: texto(r.resumo, 200),
     avisos,
     preenchidos: 0,
   }
-  sug.preenchidos = (['nome', 'telefone', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'referencia', 'observacoes', 'problema', 'agData', 'tecnicoId', 'motivoId'] as const)
+  sug.preenchidos = (['nome', 'telefone', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'referencia', 'observacoes', 'problema', 'agData', 'tecnicoId', 'motivoId', 'regiaoId'] as const)
     .filter((k) => sug[k]).length
   return sug
 }

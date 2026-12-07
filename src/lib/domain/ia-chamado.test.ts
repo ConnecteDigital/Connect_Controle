@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { achaPorNome, diaDaSemana, instrucaoIA, normalizaSugestao, textoDaResposta } from './ia-chamado'
+import { achaPorNome, diaDaSemana, instrucaoIA, normalizaSugestao, telefoneDaIA, textoDaResposta } from './ia-chamado'
+import { escolheCep, numeroNaFaixa, nomeDaRua } from './cep'
 import { codificaWav } from '../audio-wav'
 
 const ctx = {
@@ -19,7 +20,7 @@ describe('IA do chamado', () => {
       situacao: 'agendado', agendado_data: '2026-12-08', agendado_hora: '9:00', tecnico: 'joão',
       canal: 'whatsapp',
     }, ctx)
-    expect(s.telefone).toBe('5565999990000')
+    expect(s.telefone).toBe('65999990000')
     expect(s.cep).toBe('78000000')
     expect(s.uf).toBe('MT')
     expect(s.problema).toBe('Pia da cozinha, Vaso sanitário, cano da área')
@@ -90,5 +91,47 @@ describe('IA do chamado', () => {
     expect(v.getUint16(22, true)).toBe(1)
     expect(v.getUint32(24, true)).toBe(16000)
     expect(v.getInt16(44 + 6, true)).toBe(0x7fff)
+  })
+
+  it('telefone: não aceita DDD inventado', () => {
+    expect(telefoneDaIA('2173999059858').tel).toBe('73999059858')
+    expect(telefoneDaIA('+55 73 99905-9858').tel).toBe('73999059858')
+    expect(telefoneDaIA('021 3333-4444').tel).toBe('2133334444')
+    expect(telefoneDaIA('99905-9858')).toEqual({ tel: '999059858', semDdd: true })
+    expect(normalizaSugestao({ telefone: '999059858' }, ctx).avisos.join(' ')).toMatch(/DDD/)
+  })
+
+  it('zona dita no áudio', () => {
+    const zonas = [{ id: 'z1', nome: 'Zona Sul' }, { id: 'z2', nome: 'Zona Norte' }, { id: 'z3', nome: 'Baixada' }]
+    expect(normalizaSugestao({ zona: 'Zona Sul' }, { ...ctx, zonas }).regiaoId).toBe('z1')
+    expect(normalizaSugestao({ zona: 'norte' }, { ...ctx, zonas }).regiaoId).toBe('z2')
+    expect(normalizaSugestao({ zona: 'Leste' }, { ...ctx, zonas }).regiaoId).toBeNull()
+  })
+})
+
+describe('CEP pelo endereço', () => {
+  const barata = [
+    ['22011-001', 'até 245 - lado ímpar'], ['22011-900', '194'], ['22051-002', 'de 572 ao fim - lado par'],
+    ['22051-001', 'de 573 ao fim - lado ímpar'], ['22040-002', 'de 208 a 570 - lado par'],
+    ['22040-001', 'de 247 a 571 - lado ímpar'], ['22011-002', 'até 206 - lado par'],
+  ].map(([cep, complemento]) => ({ cep, complemento, logradouro: 'Rua Barata Ribeiro', bairro: 'Copacabana', localidade: 'Rio de Janeiro', uf: 'RJ' }))
+
+  it('lê as faixas de numeração', () => {
+    expect(numeroNaFaixa('até 245 - lado ímpar', 101)).toBe(true)
+    expect(numeroNaFaixa('até 245 - lado ímpar', 100)).toBe(false)
+    expect(numeroNaFaixa('de 208 a 570 - lado par', 300)).toBe(true)
+    expect(numeroNaFaixa('de 573 ao fim - lado ímpar', 9001)).toBe(true)
+    expect(numeroNaFaixa('', 5)).toBe(true)
+    expect(nomeDaRua('Av. Jerônimo Monteiro')).toBe('jeronimo monteiro')
+  })
+
+  it('escolhe o CEP certo pela rua e número', () => {
+    expect(escolheCep(barata, { logradouro: 'Barata Ribeiro', numero: '300' })).toBe('22040-002')
+    expect(escolheCep(barata, { logradouro: 'Rua Barata Ribeiro', numero: '574', bairro: 'Copacabana' })).toBe('22051-002')
+    expect(escolheCep(barata, { logradouro: 'Rua Barata Ribeiro', numero: '194' })).toBe('22011-002')
+    expect(escolheCep(barata, { logradouro: 'Rua Barata Ribeiro' })).toBeNull() // sem número: dúvida
+    const unico = [{ cep: '45345-000', logradouro: '', complemento: '', bairro: '', localidade: 'Jaguaquara', uf: 'BA' }]
+    expect(escolheCep(unico, { logradouro: 'Rua do Cruzeiro', numero: '176' })).toBe('45345-000')
+    expect(escolheCep([], { logradouro: 'Rua X' })).toBeNull()
   })
 })

@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, MessageCircle, Phone, Sparkles, X } from 'lucide-react'
 import { criarChamado, fichaPorTelefone } from '@/app/actions/chamados'
 import { documentoValido, mascaraCpfCnpj } from '@/lib/domain/documento'
-import { consultarCep } from '@/app/actions/clientes'
+import { cepDoEndereco, consultarCep } from '@/app/actions/clientes'
 import { mascaraTelefone, telefoneBuscavel, normalizaTelefone } from '@/lib/domain/telefone'
 import { mascaraCep, limpaCep } from '@/lib/domain/cep'
 import { turnoDe, TURNO_LABEL } from '@/lib/domain/turno'
@@ -107,7 +107,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   }
   const [referencia, setReferencia] = useState('')
   const [localizacao, setLocalizacao] = useState('')
-  const [cepStatus, setCepStatus] = useState<'ok' | 'erro' | 'buscando' | null>(null)
+  const [cepStatus, setCepStatus] = useState<'ok' | 'erro' | 'buscando' | 'endereco' | 'naoAchou' | null>(null)
 
   const [data, setData] = useState(() => hojeSP())
   const [hora, setHora] = useState(() => horaSP())
@@ -172,13 +172,14 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     problemas: dados.problemas.filter((p) => p !== 'Outro'),
     tecnicos: tecnicos.map((t) => t.nome),
     motivos: dados.motivosRecusa.map((m) => m.nome),
+    zonas: zonas.map((z) => z.nome),
   }
   const [ia, setIa] = useState<SugestaoIA | null>(null)
 
   function aplicarIA(r: RespostaIA) {
     const s = normalizaSugestao(r, {
       praca: dados.pracaNome, cidades: cidadesPraca, problemas: dados.problemas,
-      tecnicos, motivos: dados.motivosRecusa,
+      tecnicos, motivos: dados.motivosRecusa, zonas,
     })
     setIa(s)
     if (s.telefone) setTelefone(mascaraTelefone(s.telefone))
@@ -198,8 +199,23 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     if (s.agHora) setAgHora(s.agHora)
     if (s.tecnicoId) setTecnicoId(s.tecnicoId)
     if (s.motivoId) setMotivoId(s.motivoId)
+    if (s.regiaoId) setRegiaoId(s.regiaoId)
     // CEP por último: a busca completa rua/bairro/cidade oficiais
     if (s.cep) void aoMudarCep(s.cep)
+    else if (s.logradouro && (s.cidade || cidade)) {
+      void acharCep({ logradouro: s.logradouro, numero: s.numero ?? numero, bairro: s.bairro ?? bairro, cidade: s.cidade ?? cidade, uf: s.uf ?? uf })
+    }
+  }
+
+  /** Sem CEP: procura pela rua + número + bairro + cidade (Correios/ViaCEP). */
+  async function acharCep(e: { logradouro: string; numero: string; bairro: string; cidade: string; uf: string }) {
+    if (!e.logradouro.trim() || !e.cidade.trim() || !e.uf.trim()) return
+    setCepStatus('buscando')
+    const r = await cepDoEndereco(e)
+    if (r.ok && r.data) {
+      setCep((v) => v || r.data!)
+      setCepStatus('endereco')
+    } else setCepStatus('naoAchou')
   }
 
   async function aoMudarCep(valor: string) {
@@ -414,12 +430,18 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
 
       <Secao titulo="Endereço do serviço">
         <div className="grid grid-cols-[1fr_96px] gap-3 sm:grid-cols-[120px_1fr_90px]">
-          <Campo label={cepStatus === 'buscando' ? 'CEP · buscando' : cepStatus === 'erro' ? 'CEP · não achei' : 'CEP'}>
+          <Campo label={cepStatus === 'buscando' ? 'CEP · buscando' : cepStatus === 'erro' ? 'CEP · não achei' : cepStatus === 'endereco' ? 'CEP · pela rua' : cepStatus === 'naoAchou' ? 'CEP · não achei' : 'CEP'}>
             <input data-testid="cep" inputMode="numeric" value={cep} onChange={(e) => aoMudarCep(e.target.value)} placeholder="00000-000" className={`${inputCls} num`} />
           </Campo>
           <Campo label="Rua" className="order-3 col-span-2 sm:order-none sm:col-span-1"><input value={logradouro} onChange={(e) => setLogradouro(e.target.value)} className={inputCls} /></Campo>
           <Campo label="Nº"><input id={`${idForm}-numero`} data-testid="numero" value={numero} onChange={(e) => setNumero(e.target.value)} className={inputCls} /></Campo>
         </div>
+        {!limpaCep(cep) && logradouro.trim() && cidade.trim() && uf.trim() && cepStatus !== 'buscando' && (
+          <button type="button" onClick={() => acharCep({ logradouro, numero, bairro, cidade, uf })} data-testid="achar-cep"
+            className="mt-1.5 text-[12px] text-primary-ink underline-offset-2 hover:underline">
+            {cepStatus === 'naoAchou' ? 'Não achei o CEP só pela rua. Tentar de novo' : 'Sem CEP? Achar pelo endereço'}
+          </button>
+        )}
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_1fr_64px]">
           <Campo label="Complemento"><input value={complemento} onChange={(e) => setComplemento(e.target.value)} placeholder="ap, bloco" className={inputCls} /></Campo>
           <Campo label="Bairro"><input data-testid="bairro" value={bairro} onChange={(e) => setBairro(e.target.value)} className={inputCls} /></Campo>

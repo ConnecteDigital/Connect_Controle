@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { exigeSessao } from '@/lib/sessao'
 import * as db from '@/lib/db/clientes'
-import { buscaCep, type EnderecoCep } from '@/lib/domain/cep'
+import { buscaCep, cepPorEndereco, type EnderecoCep } from '@/lib/domain/cep'
 import type { Cliente } from '@/lib/types'
 import { executa, type Resultado } from './resultado'
 
@@ -42,5 +42,13 @@ export async function consultarCep(cep: string): Promise<Resultado<EnderecoCep |
   return executa(async () => {
     await exigeSessao()
     return buscaCep(cep)
+  })
+}
+
+/** Endereço digitado/ditado sem CEP → CEP pelos Correios (ViaCEP). Só responde quando não há dúvida. */
+export async function cepDoEndereco(e: { logradouro: string; numero?: string | null; bairro?: string | null; cidade: string; uf: string }): Promise<Resultado<string | null>> {
+  return executa(async () => {
+    await exigeSessao()
+    return cepPorEndereco(e)
   })
 }
