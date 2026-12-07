@@ -7,6 +7,7 @@ import { paraWav16k } from '@/lib/audio-wav'
 import { LIMITE_AUDIO_BYTES, LIMITE_AUDIO_SEG, LIMITE_TEXTO_IA } from '@/lib/domain/ia-chamado'
 
 type Modo = 'parado' | 'gravando' | 'colar' | 'lendo'
+export type OrigemIA = 'gravacao' | 'texto' | 'arquivo'
 
 const EH_AUDIO = /\.(ogg|oga|opus|mp3|m4a|mp4|aac|wav|webm|flac)$/i
 const ehAudio = (f: File) => f.type.startsWith('audio/') || EH_AUDIO.test(f.name)
@@ -19,7 +20,7 @@ const ehAudio = (f: File) => f.type.startsWith('audio/') || EH_AUDIO.test(f.name
 export function PreencherComIA<R>({ endpoint, contexto, aoPreencher, textos, arquivos = false, variante = 'faixa' }: {
   endpoint: string
   contexto: unknown
-  aoPreencher: (r: R) => void
+  aoPreencher: (r: R, origem: OrigemIA) => void
   textos: { gravando: string; colar: string; botaoColar: string }
   /** mostra "Enviar áudio" (arquivos do WhatsApp) e aceita arrastar */
   arquivos?: boolean
@@ -50,7 +51,7 @@ export function PreencherComIA<R>({ endpoint, contexto, aoPreencher, textos, arq
     gravador.current?.stream.getTracks().forEach((t) => t.stop())
   }, [])
 
-  async function enviar(dados: FormData) {
+  async function enviar(dados: FormData, origem: OrigemIA) {
     const voltar: Modo = dados.has('texto') ? 'colar' : 'parado'
     setModo('lendo')
     setErro(null)
@@ -63,7 +64,7 @@ export function PreencherComIA<R>({ endpoint, contexto, aoPreencher, textos, arq
         setModo(voltar)
         return
       }
-      aoPreencher(j.data)
+      aoPreencher(j.data, origem)
       setTexto('')
       setModo('parado')
     } catch {
@@ -103,7 +104,7 @@ export function PreencherComIA<R>({ endpoint, contexto, aoPreencher, textos, arq
       }
       const fd = new FormData()
       fd.append('audio', wav, 'gravacao.wav')
-      await enviar(fd)
+      await enviar(fd, 'gravacao')
     }
     gravador.current = rec
     setSegundos(0)
@@ -125,14 +126,14 @@ export function PreencherComIA<R>({ endpoint, contexto, aoPreencher, textos, arq
     // na ordem do nome (o WhatsApp numera pela hora)
     fs.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => fd.append('audio', f, f.name))
     if (texto.trim()) fd.set('texto', texto)
-    void enviar(fd)
+    void enviar(fd, 'arquivo')
   }
 
   function lerTexto() {
     if (!texto.trim()) return setErro('Cole o texto primeiro.')
     const fd = new FormData()
     fd.set('texto', texto)
-    void enviar(fd)
+    void enviar(fd, 'texto')
   }
 
   const mmss = `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`

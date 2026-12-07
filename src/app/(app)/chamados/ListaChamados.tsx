@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { Check, MapPin, MessageCircle, Phone, RotateCcw, Search, Send, X } from 'lucide-react'
+import { Check, MapPin, MessageCircle, Phone, RotateCcw, Search, Send, Sparkles, X } from 'lucide-react'
 import { diaIso } from '@/lib/domain/turno'
 import { dataBR } from '@/lib/domain/romaneio'
 import { SITUACOES_CHAMADO, foiRecusado, motivoRecusa, situacaoDe, type SituacaoChamado } from '@/lib/domain/situacao'
@@ -73,6 +73,8 @@ function agrupar(chamados: Chamado[], porVisita: boolean, hoje: string, enviado:
 const INICIO_AGENDA = '2026-12-01'
 
 export interface ListaProps {
+  /** gestor: mostra o selo "IA" nos chamados feitos com a IA */
+  verIa?: boolean
   todos: Chamado[]
   per: ChavePeriodo
   de?: string
@@ -109,7 +111,7 @@ export interface ListaProps {
   agendadosProximos?: Chamado[]
 }
 
-export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede, zonas = [], zonaSel = null, porCidade = false, cidadeSel = null, contexto = null, retornoInicial = null, agendadosProximos = [] }: ListaProps) {
+export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pracaNome, marcaNome, cad, detalhe, selecionado, destaqueRomaneio, abrirOs, podeOperar, hoje, rede, zonas = [], zonaSel = null, porCidade = false, cidadeSel = null, contexto = null, retornoInicial = null, agendadosProximos = [], verIa = false }: ListaProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [, start] = useTransition()
@@ -333,6 +335,12 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                         )}
                         {rede && rede.marcaSel === null && <span className="size-1.5 shrink-0 rounded-full" style={{ background: corMarca(c.marca_id) }} title={cad.marcas.find((m) => m.id === c.marca_id)?.nome_curto} />}
                         <span className="truncate">{c.nome_contato || 'Sem nome'}</span>
+                        {verIa && c.via_ia && (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[color-mix(in_srgb,var(--primary)_14%,transparent)] px-1.5 py-px text-[10.5px] font-bold text-primary-ink"
+                            title={`Feito com IA (${c.via_ia === 'gravacao' ? 'gravação' : c.via_ia === 'texto' ? 'conversa colada' : 'arquivo de áudio'}) · ${c.atendente_nome ?? ''}`} data-testid="selo-ia">
+                            <Sparkles size={10} strokeWidth={2.6} />IA
+                          </span>
+                        )}
                         {c.retorno && (
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--st-no_local)_14%,transparent)] px-1.5 py-px text-[10.5px] font-bold text-[var(--st-no_local)]">
                             <RotateCcw size={10} strokeWidth={2.6} />Retorno

@@ -199,6 +199,8 @@ export interface Chamado extends Endereco {
   retorno_de?: string | null
   /** link do mapa / coordenadas exatas do cliente (vai no romaneio no lugar da busca pelo endereço) */
   localizacao?: string | null
+  /** preenchido com a IA: gravação, conversa colada ou arquivo de áudio */
+  via_ia?: 'gravacao' | 'texto' | 'arquivo' | null
   /** importado sem marca: aparece nas duas marcas da praça até confirmar */
   marca_a_confirmar?: boolean
   os_legado: string | null

@@ -38,7 +38,7 @@ export async function fichaPorTelefone(telefone: string): Promise<Resultado<Fich
 
 const ERRO_LOCALIZACAO = 'Localização não reconhecida: cole o link do mapa (Google Maps/WhatsApp) ou as coordenadas, tipo -15.6181, -55.9957.'
 
-export async function criarChamado(novo: NovoChamado, extra: { cpf_cnpj?: string | null; regiao_id?: string | null; localizacao?: string | null } = {}): Promise<Resultado<Chamado>> {
+export async function criarChamado(novo: NovoChamado, extra: { cpf_cnpj?: string | null; regiao_id?: string | null; localizacao?: string | null; via_ia?: 'gravacao' | 'texto' | 'arquivo' | null } = {}): Promise<Resultado<Chamado>> {
   return executa(async () => {
     await exigeSessao()
     if (novo.status === 'executado') throw new Error('Para marcar como executado, crie o chamado e preencha a OS.')
@@ -49,6 +49,8 @@ export async function criarChamado(novo: NovoChamado, extra: { cpf_cnpj?: string
     const sb = await createClient()
     let ch = await db.criarChamado(sb, novo)
     if (localizacao) ch = await db.atualizarChamado(sb, ch.id, { localizacao })
+    // feito com a IA: marca para o gestor acompanhar o uso
+    if (extra.via_ia && ['gravacao', 'texto', 'arquivo'].includes(extra.via_ia)) ch = await db.atualizarChamado(sb, ch.id, { via_ia: extra.via_ia })
     // zona escolhida na mão (Rio): fica fixa, não recalcula pelo bairro
     if (extra.regiao_id && extra.regiao_id !== ch.regiao_id) {
       ch = await db.atualizarChamado(sb, ch.id, { regiao_id: extra.regiao_id, regiao_manual: true })

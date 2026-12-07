@@ -14,7 +14,7 @@ import { turnoDe, TURNO_LABEL } from '@/lib/domain/turno'
 import { haQuanto } from '@/lib/domain/formato'
 import { hojeSP, horaSP } from '@/lib/domain/periodo'
 import { Campo, StatusPill, inputCls, textareaCls, btn, Kbd } from '@/components/ui'
-import { PreencherComIA } from '@/components/chamado/PreencherComIA'
+import { PreencherComIA, type OrigemIA } from '@/components/chamado/PreencherComIA'
 import { normalizaSugestao, type ContextoIA, type RespostaIA, type SugestaoIA } from '@/lib/domain/ia-chamado'
 import type { Canal, Chamado, Contexto, FichaTelefone, HorarioComercial, StatusChamado, Turno } from '@/lib/types'
 
@@ -187,8 +187,10 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     zonas: zonas.map((z) => z.nome),
   }
   const [ia, setIa] = useState<SugestaoIA | null>(null)
+  const [viaIa, setViaIa] = useState<OrigemIA | null>(null)
 
-  function aplicarIA(r: RespostaIA) {
+  function aplicarIA(r: RespostaIA, origem: OrigemIA) {
+    setViaIa(origem)
     const s = normalizaSugestao(r, {
       praca: dados.pracaNome, cidades: cidadesPraca, problemas: dados.problemas,
       tecnicos, motivos: dados.motivosRecusa, zonas,
@@ -275,7 +277,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         motivo_id: situacao === 'recusado' && motivoId ? motivoId : null,
         motivo_obs: situacao === 'recusado' && motivoObs.trim() ? motivoObs.trim() : null,
         observacoes: obs.trim() || null,
-      }, { cpf_cnpj: cpf.trim() || null, localizacao: localizacao.trim() || null, regiao_id: zonas.some((z) => z.id === regiaoId) ? regiaoId : null })
+      }, { cpf_cnpj: cpf.trim() || null, localizacao: localizacao.trim() || null, via_ia: viaIa, regiao_id: zonas.some((z) => z.id === regiaoId) ? regiaoId : null })
       if (!r.ok) return setErro(r.erro)
       aoSalvar(r.data, situacao)
     })
