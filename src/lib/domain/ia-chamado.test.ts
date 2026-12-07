@@ -160,3 +160,25 @@ describe('CEP pelo endereço', () => {
     expect(escolheCep([], { logradouro: 'Rua X' })).toBeNull()
   })
 })
+
+describe('empresa, CNPJ e estado (testes de 07/12)', () => {
+  it('CNPJ ditado sem o 0001 ganha o 0001 quando os dígitos batem', async () => {
+    const { documentoDaIA } = await import('./ia-chamado')
+    expect(documentoDaIA('5516184550')).toBe('55161845000150')
+    expect(documentoDaIA('55.161.845/0001-50')).toBe('55161845000150')
+    expect(documentoDaIA('1234567890')).toBe('1234567890') // não bate: volta para a atendente corrigir
+    expect(documentoDaIA('123')).toBeNull()
+  })
+  it('estado no lugar da cidade vira UF', async () => {
+    const { ufDoEstado, normalizaSugestao } = await import('./ia-chamado')
+    expect(ufDoEstado('Bahia')).toBe('BA')
+    expect(ufDoEstado('ba')).toBe('BA')
+    expect(ufDoEstado('Jequié')).toBeNull()
+    const ctx = { praca: 'Rio de Janeiro', cidades: null, problemas: [], tecnicos: [], motivos: [] }
+    const s = normalizaSugestao({ cidade: 'Bahia', cpf_cnpj: '5516184550', nome: 'Connect Digital LTDA' }, ctx)
+    expect([s.cidade, s.uf, s.cpf, s.nome]).toEqual([null, 'BA', '55161845000150', 'Connect Digital LTDA'])
+    expect(s.avisos.some((a) => a.includes('CPF'))).toBe(false)
+    const rj = normalizaSugestao({ cidade: 'Rio de Janeiro' }, ctx)
+    expect(rj.cidade).toBe('Rio de Janeiro')
+  })
+})

@@ -59,7 +59,7 @@ const s = (descricao: string) => ({ type: 'string', description: descricao })
 export const ESQUEMA_IA = {
   type: 'object',
   properties: {
-    nome: s('nome do cliente'),
+    nome: s('nome do cliente: a pessoa OU a empresa (razão social completa, ex.: "Connect Digital LTDA")'),
     telefone: s('telefone/WhatsApp do cliente, só dígitos com DDD'),
     cep: s('CEP, só dígitos'),
     logradouro: s('rua/avenida, sem o número'),
@@ -123,9 +123,42 @@ Regras:
 - Nas observações, só o que ajuda o técnico (ex.: "cliente só está em casa depois das 14h", "já tentou soda cáustica"). Sem repetir o que já está nos outros campos.
 - praca_mencionada só quando foi dita EXPLICITAMENTE uma cidade ou estado de fora da base. Zona (sul, norte, oeste, baixada) e bairro NÃO são praça.
 - Zona: se falou "zona sul", "zona norte", "zona oeste" ou "baixada", preencha zona com o nome da lista.
-- CPF/CNPJ: se foi dito, preencha cpf_cnpj só com os dígitos, na ordem em que foram ditos.
-- Cidade: só preencha se foi dita. Não deduza.
+- Nome: o cliente pode ser uma pessoa ou uma EMPRESA. "O nome é...", "o cliente é...", "a empresa é...", "é da empresa..." indicam o nome. Empresa vai com o nome completo como foi dito, com LTDA, ME, EIRELI, S/A etc. (ex.: "Connect Digital LTDA"). Se falou a empresa e também a pessoa de contato, nome = empresa e o contato vai nas observações ("falar com Fulano").
+- CPF/CNPJ: se foi dito, junte TODOS os dígitos ditos, na ordem, mesmo ditados em pedaços. Ignore "ponto", "barra", "traço", "hífen" (no áudio "barra" pode aparecer como "contra" ou "para"). "zero zero zero um" = 0001. CPF tem 11 dígitos; CNPJ tem 14 (quase sempre com 0001 depois da barra). Não invente dígito que não foi dito.
+- Cidade: só preencha se foi dita. Não deduza. Estado (Bahia, Rio de Janeiro, Mato Grosso, BA, RJ...) NÃO é cidade: vai em uf, com a sigla.
 - Se for uma conversa do WhatsApp, quem fala é o cliente e a atendente; pegue os dados do cliente.`
+}
+
+const ESTADOS: Record<string, string> = {
+  acre: 'AC', alagoas: 'AL', amapa: 'AP', amazonas: 'AM', bahia: 'BA', ceara: 'CE', 'distrito federal': 'DF',
+  'espirito santo': 'ES', goias: 'GO', maranhao: 'MA', 'mato grosso': 'MT', 'mato grosso do sul': 'MS',
+  'minas gerais': 'MG', para: 'PA', paraiba: 'PB', parana: 'PR', pernambuco: 'PE', piaui: 'PI',
+  'rio de janeiro': 'RJ', 'rio grande do norte': 'RN', 'rio grande do sul': 'RS', rondonia: 'RO', roraima: 'RR',
+  'santa catarina': 'SC', 'sao paulo': 'SP', sergipe: 'SE', tocantins: 'TO',
+}
+/** Estados cujo nome também é o da capital: "Rio de Janeiro" dito como cidade continua cidade. */
+const CAPITAL_MESMO_NOME = new Set(['RJ', 'SP'])
+
+/** "Bahia", "BA", "estado da Bahia" → "BA"; senão null. */
+export function ufDoEstado(v: string): string | null {
+  const t = semAcento(v).replace(/^(estado d[aoe] |d[aoe] )/, '').trim()
+  if (/^[a-z]{2}$/.test(t)) return Object.values(ESTADOS).includes(t.toUpperCase()) ? t.toUpperCase() : null
+  return ESTADOS[t] ?? null
+}
+
+/**
+ * CPF/CNPJ que a IA ouviu → só dígitos. CNPJ ditado sem o "0001" (10 dígitos)
+ * ganha o 0001 se aí os dígitos verificadores batem. Número errado volta
+ * assim mesmo, para a atendente ver e corrigir.
+ */
+export function documentoDaIA(v: string | null): string | null {
+  const d = v?.replace(/\D/g, '') ?? ''
+  if (d.length < 8 || d.length > 14) return null
+  if (d.length === 10) {
+    const cnpj = `${d.slice(0, 8)}0001${d.slice(8)}`
+    if (documentoValido(cnpj)) return cnpj
+  }
+  return d
 }
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -255,6 +288,9 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
 
   // cidade: só a dita; se não foi, deduz quando é óbvio (base de uma cidade só, ou zona da capital)
   let cidade = texto(r.cidade, 80)
+  // estado no lugar da cidade ("Bahia"): vira UF. "Rio de Janeiro"/"São Paulo" também são cidade, ficam.
+  const ufDaCidade = cidade ? ufDoEstado(cidade) : null
+  if (ufDaCidade && !CAPITAL_MESMO_NOME.has(ufDaCidade)) cidade = null
   let cidadeDeduzida = false
   const base = ctx.cidadesBase ?? []
   if (!cidade && base.length === 1) { cidade = base[0]; cidadeDeduzida = true }
@@ -273,13 +309,13 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
   const fone = telefoneDaIA(texto(r.telefone, 30))
   if (fone.semDdd) avisos.push('O telefone veio sem DDD. Confira o número.')
 
-  const docDig = texto(r.cpf_cnpj, 30)?.replace(/\D/g, '') ?? ''
-  const cpf = docDig.length === 11 || docDig.length === 14 ? docDig : null
-  if (docDig && (!cpf || !documentoValido(cpf))) avisos.push('O CPF/CNPJ que a IA ouviu não confere. Confira os números.')
+  const cpf = documentoDaIA(texto(r.cpf_cnpj, 40))
+  if (cpf && !documentoValido(cpf)) avisos.push('O CPF/CNPJ que a IA ouviu não confere. Confira os números.')
 
   const dig = (v: unknown, max: number) => (texto(v)?.replace(/\D/g, '').slice(0, max) || null)
   const cep = dig(r.cep, 8)
-  const uf = texto(r.uf, 2)?.toUpperCase() ?? null
+  const ufDita = texto(r.uf, 40)
+  const uf = (ufDita && ufDoEstado(ufDita)) ?? ufDaCidade ?? null
 
   const sug: SugestaoIA = {
     cpf,

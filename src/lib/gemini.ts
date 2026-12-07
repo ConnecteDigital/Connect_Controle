@@ -81,7 +81,7 @@ export async function chamarGemini(o: { instrucao: string; schema: object; entra
         system_instruction: o.instrucao,
         input: o.entrada,
         response_format: { type: 'text', mime_type: 'application/json', schema: o.schema },
-        generation_config: { thinking_level: 'minimal' },
+        generation_config: { thinking_level: 'low' },
         // não guardar a conversa do cliente no Google
         store: false,
       }),
