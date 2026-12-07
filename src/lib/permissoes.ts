@@ -6,7 +6,7 @@ import type { Papel } from '@/lib/types'
  */
 export type Modulo =
   | 'inicio' | 'chamados' | 'agenda' | 'orcamentos' | 'clientes' | 'os'
-  | 'financeiro' | 'comissoes' | 'notas' | 'relatorios' | 'painel' | 'tecnicos' | 'configuracoes'
+  | 'financeiro' | 'comissoes' | 'notas' | 'relatorios' | 'painel' | 'tecnicos' | 'configuracoes' | 'ia'
 
 export const PAPEL_LABEL: Record<Papel, string> = {
   master: 'Master',
@@ -18,7 +18,7 @@ export const PAPEL_LABEL: Record<Papel, string> = {
 
 /** A ordem importa: os 7 primeiros vão na pílula do topo, o resto em "Mais". */
 const ACESSO: Record<Papel, Modulo[]> = {
-  master: ['inicio', 'chamados', 'agenda', 'orcamentos', 'os', 'financeiro', 'painel', 'relatorios', 'clientes', 'comissoes', 'notas', 'tecnicos', 'configuracoes'],
+  master: ['inicio', 'chamados', 'agenda', 'orcamentos', 'os', 'financeiro', 'painel', 'relatorios', 'clientes', 'comissoes', 'notas', 'tecnicos', 'configuracoes', 'ia'],
   atendente: ['inicio', 'chamados', 'agenda', 'orcamentos', 'os', 'clientes'],
   // financeiro: contas, baixa de comissão dos técnicos e notas (sem dashboard de desempenho)
   financeiro: ['financeiro', 'comissoes', 'os', 'notas'],

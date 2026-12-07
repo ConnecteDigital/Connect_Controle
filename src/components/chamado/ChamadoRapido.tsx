@@ -16,6 +16,7 @@ import { hojeSP, horaSP } from '@/lib/domain/periodo'
 import { Campo, StatusPill, inputCls, textareaCls, btn, Kbd } from '@/components/ui'
 import { PreencherComIA, type OrigemIA } from '@/components/chamado/PreencherComIA'
 import { normalizaSugestao, type ContextoIA, type RespostaIA, type SugestaoIA } from '@/lib/domain/ia-chamado'
+import type { Campos } from '@/lib/domain/ia-uso'
 import type { Canal, Chamado, Contexto, FichaTelefone, HorarioComercial, StatusChamado, Turno } from '@/lib/types'
 
 export interface DadosChamadoRapido {
@@ -188,9 +189,34 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   }
   const [ia, setIa] = useState<SugestaoIA | null>(null)
   const [viaIa, setViaIa] = useState<OrigemIA | null>(null)
+  // uso da IA: o formulário logo depois da IA (e da busca do CEP) x o que foi salvo
+  const usoIa = useRef<{ id: string; sugerido: Campos | null } | null>(null)
+  const capturarIa = useRef(false)
 
-  function aplicarIA(r: RespostaIA, origem: OrigemIA) {
+  /** O formulário num formato simples, para comparar o que a IA pôs com o que foi salvo. */
+  function camposDoForm(): Campos {
+    const v = (x: string) => x.trim() || null
+    return {
+      telefone: normalizaTelefone(telefone) || null, nome: v(nome), cpf: cpf.replace(/\D/g, '') || null,
+      cep: limpaCep(cep) || null, logradouro: v(logradouro), numero: v(numero), complemento: v(complemento),
+      bairro: v(bairro), cidade: v(cidade), uf: v(uf), referencia: v(referencia),
+      zona: zonas.find((z) => z.id === regiaoId)?.nome ?? null,
+      problema: v(problema), observacoes: v(obs), canal, situacao,
+      agendado: situacao === 'agendado' ? `${agData} ${agHora}`.trim() : null,
+      tecnico: situacao === 'agendado' ? tecnicos.find((t) => t.id === tecnicoId)?.nome ?? null : null,
+      motivo: situacao === 'recusado' ? dados.motivosRecusa.find((m) => m.id === motivoId)?.nome ?? null : null,
+    }
+  }
+  useEffect(() => {
+    if (!capturarIa.current || cepStatus === 'buscando') return
+    if (usoIa.current) usoIa.current.sugerido = camposDoForm()
+    capturarIa.current = false
+  })
+
+  function aplicarIA(r: RespostaIA, origem: OrigemIA, usoId: string | null) {
     setViaIa(origem)
+    usoIa.current = usoId ? { id: usoId, sugerido: null } : null
+    capturarIa.current = true
     const s = normalizaSugestao(r, {
       praca: dados.pracaNome, cidades: cidadesPraca, problemas: dados.problemas,
       tecnicos, motivos: dados.motivosRecusa, zonas,
@@ -277,7 +303,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         motivo_id: situacao === 'recusado' && motivoId ? motivoId : null,
         motivo_obs: situacao === 'recusado' && motivoObs.trim() ? motivoObs.trim() : null,
         observacoes: obs.trim() || null,
-      }, { cpf_cnpj: cpf.trim() || null, localizacao: localizacao.trim() || null, via_ia: viaIa, regiao_id: zonas.some((z) => z.id === regiaoId) ? regiaoId : null })
+      }, { cpf_cnpj: cpf.trim() || null, localizacao: localizacao.trim() || null, via_ia: viaIa, ia_uso: usoIa.current ? { id: usoIa.current.id, sugerido: usoIa.current.sugerido, final: camposDoForm() } : null, regiao_id: zonas.some((z) => z.id === regiaoId) ? regiaoId : null })
       if (!r.ok) return setErro(r.erro)
       aoSalvar(r.data, situacao)
     })

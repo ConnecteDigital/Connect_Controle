@@ -7,6 +7,7 @@ import { gravarContexto, gravarTodasMarcas } from '@/lib/contexto'
 import { atendePraca, carregarCadastros, cadastrosDoUsuario, contextoValido } from '@/lib/db/cadastros'
 import * as db from '@/lib/db/chamados'
 import { salvarOs, type OsEntrada } from '@/lib/db/os'
+import { ligarUsoIA, type UsoIAEntrada } from '@/lib/db/ia-uso'
 import { validaMudanca } from '@/lib/domain/status'
 import { linkDaLocalizacao } from '@/lib/domain/romaneio'
 import type { Chamado, Contexto, FichaTelefone, NovoChamado, OrdemServico, StatusChamado } from '@/lib/types'
@@ -38,7 +39,7 @@ export async function fichaPorTelefone(telefone: string): Promise<Resultado<Fich
 
 const ERRO_LOCALIZACAO = 'Localização não reconhecida: cole o link do mapa (Google Maps/WhatsApp) ou as coordenadas, tipo -15.6181, -55.9957.'
 
-export async function criarChamado(novo: NovoChamado, extra: { cpf_cnpj?: string | null; regiao_id?: string | null; localizacao?: string | null; via_ia?: 'gravacao' | 'texto' | 'arquivo' | null } = {}): Promise<Resultado<Chamado>> {
+export async function criarChamado(novo: NovoChamado, extra: { cpf_cnpj?: string | null; regiao_id?: string | null; localizacao?: string | null; via_ia?: 'gravacao' | 'texto' | 'arquivo' | null; ia_uso?: UsoIAEntrada | null } = {}): Promise<Resultado<Chamado>> {
   return executa(async () => {
     await exigeSessao()
     if (novo.status === 'executado') throw new Error('Para marcar como executado, crie o chamado e preencha a OS.')
@@ -51,6 +52,7 @@ export async function criarChamado(novo: NovoChamado, extra: { cpf_cnpj?: string
     if (localizacao) ch = await db.atualizarChamado(sb, ch.id, { localizacao })
     // feito com a IA: marca para o gestor acompanhar o uso
     if (extra.via_ia && ['gravacao', 'texto', 'arquivo'].includes(extra.via_ia)) ch = await db.atualizarChamado(sb, ch.id, { via_ia: extra.via_ia })
+    await ligarUsoIA(sb, extra.ia_uso, ch.id)
     // zona escolhida na mão (Rio): fica fixa, não recalcula pelo bairro
     if (extra.regiao_id && extra.regiao_id !== ch.regiao_id) {
       ch = await db.atualizarChamado(sb, ch.id, { regiao_id: extra.regiao_id, regiao_manual: true })
@@ -168,10 +170,12 @@ export async function registrarRomaneio(id: string): Promise<Resultado> {
 }
 
 /** Cria/atualiza a OS; o chamado vira executado. */
-export async function salvarOrdemServico(e: OsEntrada): Promise<Resultado<OrdemServico>> {
+export async function salvarOrdemServico(e: OsEntrada, iaUso?: UsoIAEntrada | null): Promise<Resultado<OrdemServico>> {
   return executa(async () => {
     await exigeSessao()
-    const os = await salvarOs(await createClient(), e)
+    const sb = await createClient()
+    const os = await salvarOs(sb, e)
+    await ligarUsoIA(sb, iaUso, e.chamado_id)
     revalidatePath(CAMINHO)
     revalidatePath(`${CAMINHO}/${e.chamado_id}`)
     return os

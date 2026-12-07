@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'motion/react'
 import {
   BarChart3, CalendarDays, Check, ChevronDown, FileText, Home, LayoutGrid, ListChecks, LogOut, MapPin, Moon, Plus, Receipt,
-  Search, Settings, Sun, Users, Wallet, Wrench, HandCoins, UserCog,
+  Search, Settings, Sun, Users, Wallet, Wrench, HandCoins, UserCog, Sparkles,
 } from 'lucide-react'
 import { trocarContexto } from '@/app/actions/chamados'
 import { sair } from '@/app/actions/auth'
@@ -51,6 +51,7 @@ export const MODULOS: Record<Modulo, { href: string; label: string; curto?: stri
   clientes: { href: '/clientes', label: 'Clientes', icone: Users },
   tecnicos: { href: '/tecnicos', label: 'Técnicos', icone: UserCog },
   configuracoes: { href: '/configuracoes', label: 'Configurações', icone: Settings },
+  ia: { href: '/ia', label: 'Uso da IA', icone: Sparkles },
 }
 /** Telas com o próprio botão laranja de criar: o "+ Novo" do topo some (N continua abrindo). */
 const TELAS_COM_BOTAO_PROPRIO = ['/financeiro', '/comissoes', '/notas', '/orcamentos']

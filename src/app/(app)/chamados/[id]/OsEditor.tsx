@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, FileText, Plus, Send, Sparkles, X } from 'lucide-react'
 import Link from 'next/link'
@@ -17,6 +17,8 @@ import { PeekSecao } from '@/components/peek'
 import { FotosChamado } from '@/components/os/FotosChamado'
 import { PreencherComIA } from '@/components/chamado/PreencherComIA'
 import { normalizaOS, type ContextoOS, type RespostaOS, type SugestaoOS } from '@/lib/domain/ia-os'
+import type { Campos } from '@/lib/domain/ia-uso'
+import type { OrigemIA } from '@/components/chamado/PreencherComIA'
 import type { MetodoPagamento, OrdemServico, OsItem, Servico } from '@/lib/types'
 
 const METODOS: { v: MetodoPagamento; l: string }[] = [
@@ -131,7 +133,34 @@ export function OsEditor(p: Props) {
     dataPrevista: p.dataPadrao,
   }
   const [ia, setIa] = useState<SugestaoOS | null>(null)
-  function aplicarIA(r: RespostaOS) {
+  // uso da IA: a OS logo depois da IA x o que foi salvo
+  const usoIa = useRef<{ id: string; sugerido: Campos | null } | null>(null)
+  const capturarIa = useRef(false)
+  function camposDaOs(): Campos {
+    const din = (v: number) => formataDinheiro(v)
+    const servicos = itens.map((i) => {
+      const nome = i.servico_id ? p.servicos.find((x) => x.id === i.servico_id)?.nome ?? i.descricao : i.descricao
+      const extras = Object.values(i.campos).filter(Boolean).join(', ')
+      return `${nome}${extras ? ` (${extras})` : ''} ${i.quantidade || '?'} ${i.unidade} ${din(num(i.valor))}`
+    }).sort().join('; ')
+    const pags = pagamentos.filter((x) => num(x.valor) > 0)
+      .map((x) => `${METODOS.find((m) => m.v === x.metodo)?.l ?? x.metodo} ${din(num(x.valor))}${x.metodo === 'cartao_credito' ? ` ${x.parcelas || 1}x` : ''}${x.pendente ? ` a receber ${x.vencimento}` : ''}`)
+      .sort().join('; ')
+    return {
+      servicos: servicos || null, total: din(Math.max(itens.reduce((t, i) => t + qtd(i.quantidade) * num(i.valor), 0) - num(desconto), 0)), desconto: num(desconto) ? din(num(desconto)) : null,
+      data: data || null, tecnico: p.tecnicos.find((t) => t.id === tecnicoId)?.nome ?? null,
+      equipe: equipe.split(',').map((x) => x.trim()).filter(Boolean).sort().join(', ') || null,
+      pagamentos: pags || null, garantia: garantia.trim() || null, obs_pagamento: dadosPagamento.trim() || null,
+    }
+  }
+  useEffect(() => {
+    if (!capturarIa.current) return
+    if (usoIa.current) usoIa.current.sugerido = camposDaOs()
+    capturarIa.current = false
+  })
+  function aplicarIA(r: RespostaOS, _origem: OrigemIA, usoId: string | null) {
+    usoIa.current = usoId ? { id: usoId, sugerido: null } : null
+    capturarIa.current = true
     const s = normalizaOS(r, { servicos: catalogo, tecnicos: p.tecnicos, equipamentos: EQUIPAMENTOS })
     setIa(s)
     if (s.itens.length) {
@@ -214,7 +243,7 @@ export function OsEditor(p: Props) {
         dados_pagamento: dadosPagamento.trim() || null,
         garantia: garantia || null,
         itens: itens.map((i) => ({ servico_id: i.servico_id, descricao: i.descricao, quantidade: qtd(i.quantidade), unidade: i.unidade, valor_unitario: num(i.valor) })),
-      })
+      }, usoIa.current ? { id: usoIa.current.id, sugerido: usoIa.current.sugerido, final: camposDaOs() } : null)
       if (!r.ok) setErro(r.erro)
       else {
         setAberto(false)

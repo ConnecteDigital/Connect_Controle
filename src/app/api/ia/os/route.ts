@@ -1,8 +1,8 @@
 import { hojeSP } from '@/lib/domain/periodo'
 import { ESQUEMA_OS, instrucaoOS, type ContextoOS } from '@/lib/domain/ia-os'
-import { chamarGemini, entradaDoForm, exigeIA, respostaErro } from '@/lib/gemini'
+import { entradaDoForm, exigeIA, origemDoForm, responderIA, respostaErro } from '@/lib/gemini'
 
-/** Preencher a OS com IA: áudio/mensagem do técnico → serviços, valores e pagamento. Não grava nada. */
+/** Preencher a OS com IA: áudio/mensagem do técnico → serviços, valores e pagamento. Só anota o uso da IA. */
 export const maxDuration = 60
 
 const txt = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -46,6 +46,5 @@ export async function POST(req: Request) {
   })
   if (!e.ok) return respostaErro(e.erro, 400)
 
-  const r = await chamarGemini({ instrucao: instrucaoOS(ctx, hojeSP()), schema: ESQUEMA_OS, entrada: e.entrada, origem: 'os' })
-  return r.ok ? Response.json({ ok: true, data: r.dados }) : respostaErro(r.erro)
+  return responderIA({ tipo: 'os', origem: origemDoForm(fd), instrucao: instrucaoOS(ctx, hojeSP()), schema: ESQUEMA_OS, entrada: e.entrada })
 }

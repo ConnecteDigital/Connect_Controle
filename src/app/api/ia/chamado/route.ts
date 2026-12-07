@@ -1,10 +1,10 @@
 import { hojeSP, horaSP } from '@/lib/domain/periodo'
 import { ESQUEMA_IA, instrucaoIA, type ContextoIA } from '@/lib/domain/ia-chamado'
-import { chamarGemini, entradaDoForm, exigeIA, respostaErro } from '@/lib/gemini'
+import { entradaDoForm, exigeIA, origemDoForm, responderIA, respostaErro } from '@/lib/gemini'
 
 /**
  * Preencher chamado com IA: recebe o áudio ou a conversa colada, manda para
- * o Gemini e devolve os campos sugeridos. Não grava nada: quem salva é a atendente.
+ * o Gemini e devolve os campos sugeridos. Quem salva o chamado é a atendente; aqui só fica anotado o uso da IA.
  * Route handler (e não server action) porque o áudio passa de 1 MB.
  */
 export const maxDuration = 60
@@ -50,6 +50,5 @@ export async function POST(req: Request) {
   })
   if (!e.ok) return respostaErro(e.erro, 400)
 
-  const r = await chamarGemini({ instrucao: instrucaoIA(ctx, hojeSP(), horaSP()), schema: ESQUEMA_IA, entrada: e.entrada, origem: 'chamado' })
-  return r.ok ? Response.json({ ok: true, data: r.dados }) : respostaErro(r.erro)
+  return responderIA({ tipo: 'chamado', origem: origemDoForm(fd), instrucao: instrucaoIA(ctx, hojeSP(), horaSP()), schema: ESQUEMA_IA, entrada: e.entrada })
 }

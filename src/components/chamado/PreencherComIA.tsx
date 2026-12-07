@@ -20,7 +20,7 @@ const ehAudio = (f: File) => f.type.startsWith('audio/') || EH_AUDIO.test(f.name
 export function PreencherComIA<R>({ endpoint, contexto, aoPreencher, textos, arquivos = false, variante = 'faixa' }: {
   endpoint: string
   contexto: unknown
-  aoPreencher: (r: R, origem: OrigemIA) => void
+  aoPreencher: (r: R, origem: OrigemIA, usoId: string | null) => void
   textos: { gravando: string; colar: string; botaoColar: string }
   /** mostra "Enviar áudio" (arquivos do WhatsApp) e aceita arrastar */
   arquivos?: boolean
@@ -57,14 +57,15 @@ export function PreencherComIA<R>({ endpoint, contexto, aoPreencher, textos, arq
     setErro(null)
     dados.set('contexto', JSON.stringify(contexto))
     try {
+      dados.set('origem', origem)
       const r = await fetch(endpoint, { method: 'POST', body: dados })
-      const j = await r.json().catch(() => null) as { ok: boolean; data?: R; erro?: string } | null
+      const j = await r.json().catch(() => null) as { ok: boolean; data?: R; erro?: string; uso_id?: string | null } | null
       if (!j?.ok || !j.data) {
         setErro(j?.erro ?? (r.status === 413 ? 'Arquivo grande demais. Mande menos áudios por vez.' : 'A IA não respondeu. Tente de novo.'))
         setModo(voltar)
         return
       }
-      aoPreencher(j.data, origem)
+      aoPreencher(j.data, origem, j.uso_id ?? null)
       setTexto('')
       setModo('parado')
     } catch {
