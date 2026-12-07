@@ -62,7 +62,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
   linhas: Linha[]
   contexto: Contexto
   usuario: { nome: string; papel: Papel }
-  cadastros: Pick<DadosChamadoRapido, 'problemas' | 'tecnicos' | 'motivosRecusa' | 'regioes' | 'pracasPorCidade'>
+  cadastros: Pick<DadosChamadoRapido, 'problemas' | 'tecnicos' | 'motivosRecusa' | 'regioes' | 'pracasPorCidade' | 'cidadesDasPracas'>
   horario: HorarioComercial
   novoAbertoInicial?: boolean
   /** "Todas" no seletor de marca: SOS + Rápido juntos nas listas */

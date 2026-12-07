@@ -101,6 +101,31 @@ describe('IA do chamado', () => {
     expect(normalizaSugestao({ telefone: '999059858' }, ctx).avisos.join(' ')).toMatch(/DDD/)
   })
 
+  it('CPF/CNPJ dito no áudio', () => {
+    expect(normalizaSugestao({ cpf_cnpj: '529.982.247-25' }, ctx).cpf).toBe('52998224725')
+    const errado = normalizaSugestao({ cpf_cnpj: '12345678900' }, ctx)
+    expect(errado.cpf).toBe('12345678900')
+    expect(errado.avisos.join(' ')).toMatch(/CPF\/CNPJ/)
+  })
+
+  it('Rio: zona da capital completa a cidade; zona não vira "outra praça"', () => {
+    const zonas = [{ id: 'z1', nome: 'Zona Sul' }, { id: 'z3', nome: 'Zona Oeste' }, { id: 'z4', nome: 'Baixada' }]
+    const rio = { ...ctx, praca: 'Rio de Janeiro', zonas, cidadesBase: ['Rio de Janeiro', 'Niterói', 'Nova Iguaçu'] }
+    const s = normalizaSugestao({ logradouro: 'Rua do Cruzeiro', bairro: 'Cruzeiro', zona: 'Zona Oeste', praca_mencionada: 'Zona Oeste' }, rio)
+    expect(s.regiaoId).toBe('z3')
+    expect(s.cidade).toBe('Rio de Janeiro')
+    expect(s.cidadeDeduzida).toBe(true)
+    expect(s.avisos).toEqual([])
+    // a IA esqueceu o campo zona, mas escreveu no resumo
+    expect(normalizaSugestao({ resumo: 'Pia entupida na zona oeste' }, rio).regiaoId).toBe('z3')
+    // Baixada não diz a cidade: avisa
+    const bx = normalizaSugestao({ logradouro: 'Rua A', zona: 'Baixada' }, rio)
+    expect(bx.cidade).toBeNull()
+    expect(bx.avisos.join(' ')).toMatch(/cidade não foi dita/)
+    // base de uma cidade só
+    expect(normalizaSugestao({ logradouro: 'Rua do Imperador' }, { ...ctx, praca: 'Petrópolis', cidadesBase: ['Petrópolis'] }).cidade).toBe('Petrópolis')
+  })
+
   it('zona dita no áudio', () => {
     const zonas = [{ id: 'z1', nome: 'Zona Sul' }, { id: 'z2', nome: 'Zona Norte' }, { id: 'z3', nome: 'Baixada' }]
     expect(normalizaSugestao({ zona: 'Zona Sul' }, { ...ctx, zonas }).regiaoId).toBe('z1')

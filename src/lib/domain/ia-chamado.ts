@@ -1,3 +1,5 @@
+import { documentoValido } from './documento'
+
 /**
  * IA (Gemini) que lê um áudio da atendente ou a conversa colada do WhatsApp
  * e sugere o preenchimento do Novo chamado. Ela só SUGERE: a atendente
@@ -43,6 +45,7 @@ export interface RespostaIA {
   observacoes?: string | null
   praca_mencionada?: string | null
   zona?: string | null
+  cpf_cnpj?: string | null
   resumo?: string | null
 }
 
@@ -76,7 +79,8 @@ export const ESQUEMA_IA = {
     canal: { type: 'string', enum: ['whatsapp', 'ligacao'], description: 'como o cliente entrou em contato' },
     observacoes: s('detalhes úteis para o técnico que não couberam nos outros campos'),
     praca_mencionada: s('cidade/região que o cliente falou, se for diferente da base'),
-    zona: s('nome EXATO da zona da lista, se foi dita'),
+    zona: s('nome EXATO da zona da lista, se foi dita (ex.: "zona oeste" = Zona Oeste)'),
+    cpf_cnpj: s('CPF (11 dígitos) ou CNPJ (14 dígitos) do cliente, só dígitos'),
     resumo: s('uma frase curta resumindo o pedido'),
   },
 }
@@ -117,7 +121,10 @@ Regras:
 - Endereço: separe rua, número, complemento e bairro. Não repita o número dentro da rua.
 - Problema fora da lista vai em problema_outro (curto).
 - Nas observações, só o que ajuda o técnico (ex.: "cliente só está em casa depois das 14h", "já tentou soda cáustica"). Sem repetir o que já está nos outros campos.
-- Se o cliente falou de uma cidade que não é da base, coloque em praca_mencionada.
+- praca_mencionada só quando foi dita EXPLICITAMENTE uma cidade ou estado de fora da base. Zona (sul, norte, oeste, baixada) e bairro NÃO são praça.
+- Zona: se falou "zona sul", "zona norte", "zona oeste" ou "baixada", preencha zona com o nome da lista.
+- CPF/CNPJ: se foi dito, preencha cpf_cnpj só com os dígitos, na ordem em que foram ditos.
+- Cidade: só preencha se foi dita. Não deduza.
 - Se for uma conversa do WhatsApp, quem fala é o cliente e a atendente; pegue os dados do cliente.`
 }
 
@@ -170,6 +177,9 @@ export function telefoneDaIA(v: string | null): { tel: string | null; semDdd: bo
 }
 
 export interface SugestaoIA {
+  cpf: string | null
+  /** a cidade não foi dita: o sistema deduziu pela base/zona */
+  cidadeDeduzida: boolean
   nome: string | null
   telefone: string | null
   cep: string | null
@@ -205,6 +215,8 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
   tecnicos: { id: string; nome: string }[]
   motivos: { id: string; nome: string }[]
   zonas?: { id: string; nome: string }[]
+  /** todas as cidades da base (para deduzir a cidade quando não foi dita) */
+  cidadesBase?: string[]
 }): SugestaoIA {
   const avisos: string[] = []
 
@@ -230,27 +242,48 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
   const motivo = achaPorNome(ctx.motivos, nomeMotivo)
   if (situacao === 'recusado' && !motivo) avisos.push('Não fechou: escolha o motivo da recusa.')
 
-  const cidade = texto(r.cidade, 80)
+  // zona: o que a IA marcou ou, se ela esqueceu, "zona oeste" escrito em algum campo
+  const semZona = (x: string) => x.replace(/^zona /i, '')
+  const nomeZona = texto(r.zona, 40)
+  let zona = ctx.zonas?.length && nomeZona
+    ? achaPorNome(ctx.zonas, nomeZona) ?? achaPorNome(ctx.zonas.map((z) => ({ ...z, nome: semZona(z.nome) })), semZona(nomeZona))
+    : null
+  if (!zona && ctx.zonas?.length) {
+    const tudo = semAcento([r.praca_mencionada, r.bairro, r.referencia, r.observacoes, r.resumo].filter((x) => typeof x === 'string').join(' | '))
+    zona = ctx.zonas.find((z) => tudo.includes(semAcento(z.nome))) ?? null
+  }
+
+  // cidade: só a dita; se não foi, deduz quando é óbvio (base de uma cidade só, ou zona da capital)
+  let cidade = texto(r.cidade, 80)
+  let cidadeDeduzida = false
+  const base = ctx.cidadesBase ?? []
+  if (!cidade && base.length === 1) { cidade = base[0]; cidadeDeduzida = true }
+  else if (!cidade && zona && /^zona /i.test(zona.nome) && base.some((c) => semAcento(c) === semAcento(ctx.praca))) { cidade = ctx.praca; cidadeDeduzida = true }
+
   const mencionada = texto(r.praca_mencionada, 80)
+  const ehZonaOuBairro = (m: string) => (ctx.zonas ?? []).some((z) => semAcento(semZona(z.nome)) === semAcento(semZona(m))) || (!!r.bairro && semAcento(String(r.bairro)) === semAcento(m))
   const foraDaBase = (c: string | null) => !!c && !!ctx.cidades?.length && !ctx.cidades.some((x) => semAcento(x) === semAcento(c))
-  if (mencionada && semAcento(mencionada) !== semAcento(ctx.praca) && (foraDaBase(mencionada) || !ctx.cidades?.length)) {
+  if (mencionada && !ehZonaOuBairro(mencionada) && semAcento(mencionada) !== semAcento(ctx.praca) && (foraDaBase(mencionada) || !ctx.cidades?.length)) {
     avisos.push(`O cliente falou de "${mencionada}". Confira se a base certa é ${ctx.praca}.`)
   } else if (foraDaBase(cidade)) {
     avisos.push(`A cidade "${cidade}" não é desta base (${ctx.praca}). Confira a base.`)
   }
+  if (!cidade && texto(r.logradouro)) avisos.push('A cidade não foi dita: escolha a cidade para o sistema achar o CEP.')
 
   const fone = telefoneDaIA(texto(r.telefone, 30))
   if (fone.semDdd) avisos.push('O telefone veio sem DDD. Confira o número.')
-  const nomeZona = texto(r.zona, 40)
-  const zona = ctx.zonas?.length && nomeZona
-    ? achaPorNome(ctx.zonas, nomeZona) ?? achaPorNome(ctx.zonas.map((z) => ({ ...z, nome: z.nome.replace(/^zona /i, '') })), nomeZona.replace(/^zona /i, ''))
-    : null
+
+  const docDig = texto(r.cpf_cnpj, 30)?.replace(/\D/g, '') ?? ''
+  const cpf = docDig.length === 11 || docDig.length === 14 ? docDig : null
+  if (docDig && (!cpf || !documentoValido(cpf))) avisos.push('O CPF/CNPJ que a IA ouviu não confere. Confira os números.')
 
   const dig = (v: unknown, max: number) => (texto(v)?.replace(/\D/g, '').slice(0, max) || null)
   const cep = dig(r.cep, 8)
   const uf = texto(r.uf, 2)?.toUpperCase() ?? null
 
   const sug: SugestaoIA = {
+    cpf,
+    cidadeDeduzida,
     nome: texto(r.nome, 120),
     telefone: fone.tel,
     cep: cep && cep.length === 8 ? cep : null,
@@ -274,7 +307,7 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
     avisos,
     preenchidos: 0,
   }
-  sug.preenchidos = (['nome', 'telefone', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'referencia', 'observacoes', 'problema', 'agData', 'tecnicoId', 'motivoId', 'regiaoId'] as const)
+  sug.preenchidos = (['nome', 'telefone', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'referencia', 'observacoes', 'problema', 'agData', 'tecnicoId', 'motivoId', 'regiaoId', 'cpf'] as const)
     .filter((k) => sug[k]).length
   return sug
 }

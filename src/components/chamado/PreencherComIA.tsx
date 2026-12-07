@@ -157,7 +157,7 @@ export function PreencherComIA<R>({ endpoint, contexto, aoPreencher, textos, arq
                 <FileAudio size={14} /> Enviar áudio do WhatsApp
               </button>
             )}
-            <button type="button" onClick={gravar} className={`${btn.secundario} ${btn.pequeno} gap-1.5`} data-testid="ia-gravar">
+            <button type="button" onClick={gravar} className={`${btn.secundario} ${btn.pequeno} gap-1.5 !bg-positive font-semibold !text-surface hover:opacity-90`} data-testid="ia-gravar">
               <Mic size={14} /> Gravar
             </button>
             <button type="button" onClick={() => { setErro(null); setModo('colar') }} className={`${btn.secundario} ${btn.pequeno} gap-1.5`} data-testid="ia-colar">

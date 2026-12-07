@@ -31,6 +31,8 @@ export interface DadosChamadoRapido {
   regioes: { id: string; nome: string; praca_id: string }[]
   /** praças que cobrem várias cidades (ES): o chamado pede a cidade */
   pracasPorCidade: { id: string; cidades: string[] }[]
+  /** todas as cidades de cada praça (a IA deduz a cidade quando não foi dita) */
+  cidadesDasPracas?: { id: string; cidades: string[] }[]
   horario: HorarioComercial
 }
 
@@ -190,6 +192,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     const s = normalizaSugestao(r, {
       praca: dados.pracaNome, cidades: cidadesPraca, problemas: dados.problemas,
       tecnicos, motivos: dados.motivosRecusa, zonas,
+      cidadesBase: dados.cidadesDasPracas?.find((x) => x.id === dados.contexto.praca_id)?.cidades ?? cidadesPraca ?? [],
     })
     setIa(s)
     if (s.telefone) setTelefone(mascaraTelefone(s.telefone))
@@ -198,7 +201,9 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     if (s.numero) setNumero(s.numero)
     if (s.complemento) setComplemento(s.complemento)
     if (s.bairro) setBairro(s.bairro)
-    if (s.cidade) setCidade(s.cidade)
+    // cidade deduzida (base/zona) não passa por cima da que a atendente escolheu
+    if (s.cidade && (!s.cidadeDeduzida || !cidade.trim())) setCidade(s.cidade)
+    if (s.cpf) setCpf(mascaraCpfCnpj(s.cpf))
     if (s.uf) setUf(s.uf)
     if (s.referencia) setReferencia(s.referencia)
     if (s.problema) setProblema(s.problema)
@@ -213,7 +218,8 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     // CEP por último: a busca completa rua/bairro/cidade oficiais
     if (s.cep) void aoMudarCep(s.cep)
     else if (s.logradouro && (s.cidade || cidade)) {
-      void acharCep({ logradouro: s.logradouro, numero: s.numero ?? numero, bairro: s.bairro ?? bairro, cidade: s.cidade ?? cidade, uf: s.uf ?? uf })
+      const cid = s.cidadeDeduzida && cidade.trim() ? cidade : (s.cidade ?? cidade)
+      void acharCep({ logradouro: s.logradouro, numero: s.numero ?? numero, bairro: s.bairro ?? bairro, cidade: cid, uf: s.uf ?? uf })
     }
   }
 
@@ -289,7 +295,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
 
   return (
     <form id={idForm} onSubmit={(e) => { e.preventDefault(); salvar() }} className="flex flex-col">
-      <PreencherComIA<RespostaIA> endpoint="/api/ia/chamado" contexto={contextoIA} aoPreencher={aplicarIA} arquivos
+      <PreencherComIA<RespostaIA> endpoint="/api/ia/chamado" contexto={contextoIA} aoPreencher={aplicarIA}
         textos={{
           gravando: 'Fale nome, telefone, endereço com número e bairro, o problema e se ficou agendado (dia, hora e técnico).',
           colar: 'Cole aqui a conversa do WhatsApp com o cliente (Ctrl+V)…',
