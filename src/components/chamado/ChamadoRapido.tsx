@@ -136,6 +136,12 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
 
   const tecnicos = dados.tecnicos.filter((t) => atendePraca(t, dados.contexto.praca_id))
 
+  // já tem endereço no formulário? (lido na hora em que a ficha do telefone chega)
+  const temEndereco = useRef(false)
+  useEffect(() => {
+    temEndereco.current = [cep, logradouro, numero, bairro, complemento, referencia].some((v) => v.trim() !== '')
+  }, [cep, logradouro, numero, bairro, complemento, referencia])
+
   // ficha pelo telefone: cliente, negativado, chamados recentes na rede toda
   useEffect(() => {
     if (!telefoneBuscavel(telefone)) return
@@ -150,14 +156,18 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
       setClienteId(c?.id ?? null)
       if (c) {
         setNome((v) => v || c.nome)
-        setCep((v) => v || (c.cep ?? ''))
-        setLogradouro((v) => v || (c.logradouro ?? ''))
-        setNumero((v) => v || (c.numero ?? ''))
-        setComplemento((v) => v || (c.complemento ?? ''))
-        setBairro((v) => v || (c.bairro ?? ''))
-        setCidade((v) => v || (c.cidade ?? ''))
-        setUf((v) => v || (c.uf ?? ''))
-        setReferencia((v) => v || (c.referencia ?? ''))
+        // endereço do cadastro entra inteiro ou não entra: se já tem um
+        // endereço no formulário (digitado ou da IA), não mistura com o antigo
+        if (!temEndereco.current) {
+          setCep(c.cep ?? '')
+          setLogradouro(c.logradouro ?? '')
+          setNumero(c.numero ?? '')
+          setComplemento(c.complemento ?? '')
+          setBairro(c.bairro ?? '')
+          setCidade((v) => v || (c.cidade ?? ''))
+          setUf((v) => c.uf || v)
+          setReferencia(c.referencia ?? '')
+        }
         setCpf((v) => v || (c.cpf_cnpj ? mascaraCpfCnpj(c.cpf_cnpj) : ''))
       }
     }, 300)
