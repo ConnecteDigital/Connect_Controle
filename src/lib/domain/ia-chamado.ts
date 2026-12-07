@@ -1,0 +1,274 @@
+/**
+ * IA (Gemini) que lê um áudio da atendente ou a conversa colada do WhatsApp
+ * e sugere o preenchimento do Novo chamado. Ela só SUGERE: a atendente
+ * confere e salva. Aqui fica o que é puro (prompt, esquema, limpeza da
+ * resposta) para dar para testar sem chamar o Google.
+ */
+
+export type SituacaoIA = 'chamado' | 'orcamento' | 'agendado' | 'aprovado' | 'recusado'
+const SITUACOES_IA: SituacaoIA[] = ['chamado', 'orcamento', 'agendado', 'aprovado', 'recusado']
+
+/** O que o formulário manda junto (nomes, não ids: a IA só enxerga nomes). */
+export interface ContextoIA {
+  praca: string
+  marca: string
+  cidades: string[] | null
+  problemas: string[]
+  tecnicos: string[]
+  motivos: string[]
+}
+
+/** Resposta crua da IA (tudo opcional: ela pode não ter ouvido). */
+export interface RespostaIA {
+  nome?: string | null
+  telefone?: string | null
+  cep?: string | null
+  logradouro?: string | null
+  numero?: string | null
+  complemento?: string | null
+  bairro?: string | null
+  cidade?: string | null
+  uf?: string | null
+  referencia?: string | null
+  problemas?: string[] | null
+  problema_outro?: string | null
+  situacao?: string | null
+  agendado_data?: string | null
+  agendado_hora?: string | null
+  tecnico?: string | null
+  motivo_recusa?: string | null
+  canal?: string | null
+  observacoes?: string | null
+  praca_mencionada?: string | null
+  resumo?: string | null
+}
+
+export const LIMITE_TEXTO_IA = 8000
+export const LIMITE_AUDIO_SEG = 90
+export const LIMITE_AUDIO_BYTES = 4 * 1024 * 1024
+
+const s = (descricao: string) => ({ type: 'string', description: descricao })
+
+/** JSON Schema da resposta (response_format da Interactions API). Nada é obrigatório: o que não foi dito fica de fora. */
+export const ESQUEMA_IA = {
+  type: 'object',
+  properties: {
+    nome: s('nome do cliente'),
+    telefone: s('telefone/WhatsApp do cliente, só dígitos com DDD'),
+    cep: s('CEP, só dígitos'),
+    logradouro: s('rua/avenida, sem o número'),
+    numero: s('número da casa/prédio'),
+    complemento: s('apartamento, bloco, casa, lote, quadra'),
+    bairro: s('bairro'),
+    cidade: s('cidade'),
+    uf: s('sigla do estado, 2 letras'),
+    referencia: s('ponto de referência'),
+    problemas: { type: 'array', items: { type: 'string' }, description: 'itens EXATOS da lista de problemas' },
+    problema_outro: s('problema que não está na lista, em poucas palavras'),
+    situacao: { type: 'string', enum: SITUACOES_IA, description: 'situação do chamado' },
+    agendado_data: s('data da visita, AAAA-MM-DD'),
+    agendado_hora: s('hora da visita, HH:MM (24h)'),
+    tecnico: s('nome EXATO do técnico da lista'),
+    motivo_recusa: s('nome EXATO do motivo da lista, se não fechou'),
+    canal: { type: 'string', enum: ['whatsapp', 'ligacao'], description: 'como o cliente entrou em contato' },
+    observacoes: s('detalhes úteis para o técnico que não couberam nos outros campos'),
+    praca_mencionada: s('cidade/região que o cliente falou, se for diferente da base'),
+    resumo: s('uma frase curta resumindo o pedido'),
+  },
+}
+
+const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
+
+export function diaDaSemana(data: string): string {
+  const [y, m, d] = data.split('-').map(Number)
+  return DIAS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
+}
+
+const lista = (xs: string[]) => (xs.length ? xs.map((x) => `- ${x}`).join('\n') : '(nenhum)')
+
+/** Instrução de sistema: quem é a IA, o que tem em cada lista, as regras. */
+export function instrucaoIA(ctx: ContextoIA, hoje: string, hora: string): string {
+  return `Você ajuda a atendente de uma desentupidora (${ctx.marca}) a preencher um chamado.
+Você recebe um áudio da atendente ditando o chamado OU a conversa do WhatsApp com o cliente, e devolve os campos em JSON.
+
+Hoje é ${diaDaSemana(hoje)}, ${hoje}, agora são ${hora} (horário de Brasília).
+Base (praça) atual: ${ctx.praca}.${ctx.cidades?.length ? `\nCidades atendidas por essa base: ${ctx.cidades.join(', ')}.` : ''}
+
+Lista de problemas (use os nomes EXATOS; pode marcar mais de um):
+${lista(ctx.problemas)}
+
+Técnicos desta base (use o nome EXATO):
+${lista(ctx.tecnicos)}
+
+Motivos de recusa (use o nome EXATO):
+${lista(ctx.motivos)}
+
+Regras:
+- Preencha só o que foi dito. Não invente nada. O que não foi dito fica de fora do JSON.
+- Situação: "agendado" se marcou dia/hora da visita; "aprovado" se o cliente fechou o serviço e ele já vai ser feito; "orcamento" se só pediu preço; "recusado" se não fechou (escolha o motivo); senão "chamado".
+- Datas relativas ("amanhã", "sexta", "depois de amanhã") viram AAAA-MM-DD a partir de hoje. "De manhã" sem hora = 09:00; "à tarde" = 14:00; "à noite" = 19:00.
+- Telefone e CEP só com dígitos. Número por extenso vira algarismo ("quinze" = 15).
+- Endereço: separe rua, número, complemento e bairro. Não repita o número dentro da rua.
+- Problema fora da lista vai em problema_outro (curto).
+- Nas observações, só o que ajuda o técnico (ex.: "cliente só está em casa depois das 14h", "já tentou soda cáustica"). Sem repetir o que já está nos outros campos.
+- Se o cliente falou de uma cidade que não é da base, coloque em praca_mencionada.
+- Se for uma conversa do WhatsApp, quem fala é o cliente e a atendente; pegue os dados do cliente.`
+}
+
+const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
+function texto(v: unknown, max = 200): string | null {
+  if (typeof v !== 'string') return null
+  const t = v.trim()
+  if (!t || /^(null|n\/a|nao informado|não informado|-)$/i.test(t)) return null
+  return t.slice(0, max)
+}
+
+/** Acha pelo nome: igual (sem acento) ou, se só um bate, pelo primeiro nome. */
+export function achaPorNome<T extends { nome: string }>(itens: T[], nome: string | null): T | null {
+  if (!nome) return null
+  const alvo = semAcento(nome)
+  const igual = itens.find((i) => semAcento(i.nome) === alvo)
+  if (igual) return igual
+  const contem = itens.filter((i) => semAcento(i.nome).includes(alvo) || alvo.includes(semAcento(i.nome)))
+  if (contem.length === 1) return contem[0]
+  const primeiro = alvo.split(' ')[0]
+  const peloPrimeiro = itens.filter((i) => semAcento(i.nome).split(' ')[0] === primeiro)
+  return peloPrimeiro.length === 1 ? peloPrimeiro[0] : null
+}
+
+function dataValida(v: string | null): string | null {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null
+  const [y, m, d] = v.split('-').map(Number)
+  const t = new Date(Date.UTC(y, m - 1, d))
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? v : null
+}
+
+function horaValida(v: string | null): string | null {
+  const m = v?.match(/^(\d{1,2})[:h](\d{2})?/)
+  if (!m) return null
+  const h = Number(m[1]), min = Number(m[2] ?? 0)
+  return h < 24 && min < 60 ? `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}` : null
+}
+
+export interface SugestaoIA {
+  nome: string | null
+  telefone: string | null
+  cep: string | null
+  logradouro: string | null
+  numero: string | null
+  complemento: string | null
+  bairro: string | null
+  cidade: string | null
+  uf: string | null
+  referencia: string | null
+  observacoes: string | null
+  /** "Pia da cozinha, Vaso sanitário" (já no formato do campo problema) */
+  problema: string | null
+  situacao: SituacaoIA | null
+  agData: string | null
+  agHora: string | null
+  tecnicoId: string | null
+  motivoId: string | null
+  canal: 'whatsapp' | 'ligacao' | null
+  resumo: string | null
+  /** o que a atendente precisa olhar com atenção */
+  avisos: string[]
+  /** quantos campos vieram preenchidos */
+  preenchidos: number
+}
+
+/** Limpa a resposta da IA e troca nomes por ids do formulário. */
+export function normalizaSugestao(r: RespostaIA, ctx: {
+  praca: string
+  cidades: string[] | null
+  problemas: string[]
+  tecnicos: { id: string; nome: string }[]
+  motivos: { id: string; nome: string }[]
+}): SugestaoIA {
+  const avisos: string[] = []
+
+  const probs: string[] = []
+  for (const p of Array.isArray(r.problemas) ? r.problemas : []) {
+    const achou = ctx.problemas.find((x) => semAcento(x) === semAcento(String(p)))
+    if (achou && !probs.includes(achou)) probs.push(achou)
+    else if (!achou && texto(p)) probs.push(texto(p, 60)!)
+  }
+  const outro = texto(r.problema_outro, 80)
+  if (outro && !probs.some((p) => semAcento(p) === semAcento(outro))) probs.push(outro)
+
+  const situacao = SITUACOES_IA.includes(r.situacao as SituacaoIA) ? (r.situacao as SituacaoIA) : null
+  const agData = dataValida(texto(r.agendado_data, 10))
+  const agHora = horaValida(texto(r.agendado_hora, 5))
+  if (situacao === 'agendado' && !agData) avisos.push('A IA entendeu que é agendado, mas não pegou a data. Preencha a data.')
+
+  const nomeTec = texto(r.tecnico, 60)
+  const tec = achaPorNome(ctx.tecnicos, nomeTec)
+  if (nomeTec && !tec) avisos.push(`Técnico "${nomeTec}" não está na lista desta base. Escolha o técnico.`)
+
+  const nomeMotivo = texto(r.motivo_recusa, 80)
+  const motivo = achaPorNome(ctx.motivos, nomeMotivo)
+  if (situacao === 'recusado' && !motivo) avisos.push('Não fechou: escolha o motivo da recusa.')
+
+  const cidade = texto(r.cidade, 80)
+  const mencionada = texto(r.praca_mencionada, 80)
+  const foraDaBase = (c: string | null) => !!c && !!ctx.cidades?.length && !ctx.cidades.some((x) => semAcento(x) === semAcento(c))
+  if (mencionada && semAcento(mencionada) !== semAcento(ctx.praca) && (foraDaBase(mencionada) || !ctx.cidades?.length)) {
+    avisos.push(`O cliente falou de "${mencionada}". Confira se a base certa é ${ctx.praca}.`)
+  } else if (foraDaBase(cidade)) {
+    avisos.push(`A cidade "${cidade}" não é desta base (${ctx.praca}). Confira a base.`)
+  }
+
+  const dig = (v: unknown, max: number) => (texto(v)?.replace(/\D/g, '').slice(0, max) || null)
+  const cep = dig(r.cep, 8)
+  const uf = texto(r.uf, 2)?.toUpperCase() ?? null
+
+  const sug: SugestaoIA = {
+    nome: texto(r.nome, 120),
+    telefone: dig(r.telefone, 13),
+    cep: cep && cep.length === 8 ? cep : null,
+    logradouro: texto(r.logradouro, 160),
+    numero: texto(r.numero, 20),
+    complemento: texto(r.complemento, 80),
+    bairro: texto(r.bairro, 80),
+    cidade,
+    uf: uf && /^[A-Z]{2}$/.test(uf) ? uf : null,
+    referencia: texto(r.referencia, 160),
+    observacoes: texto(r.observacoes, 600),
+    problema: probs.length ? probs.join(', ') : null,
+    situacao,
+    agData,
+    agHora,
+    tecnicoId: tec?.id ?? null,
+    motivoId: motivo?.id ?? null,
+    canal: r.canal === 'whatsapp' || r.canal === 'ligacao' ? r.canal : null,
+    resumo: texto(r.resumo, 200),
+    avisos,
+    preenchidos: 0,
+  }
+  sug.preenchidos = (['nome', 'telefone', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'referencia', 'observacoes', 'problema', 'agData', 'tecnicoId', 'motivoId'] as const)
+    .filter((k) => sug[k]).length
+  return sug
+}
+
+/** Tira o JSON da resposta da Interactions API (steps → model_output → text). */
+export function textoDaResposta(json: unknown): { ok: true; dados: RespostaIA } | { ok: false; erro: string } {
+  type Parte = { type?: string; text?: string }
+  const j = json as { status?: string; output_text?: string; steps?: { type?: string; content?: Parte[] }[] }
+  if (j?.status && j.status !== 'completed') return { ok: false, erro: 'A IA não terminou de responder. Tente de novo.' }
+  const bruto = (typeof j?.output_text === 'string' ? j.output_text : (j?.steps ?? [])
+    .filter((st) => st.type === 'model_output')
+    .flatMap((st) => st.content ?? [])
+    .filter((c) => c.type === 'text' && typeof c.text === 'string')
+    .map((c) => c.text)
+    .join('')).trim()
+  if (!bruto) return { ok: false, erro: 'A IA não respondeu nada. Tente de novo.' }
+  try {
+    const limpo = bruto.replace(/^```(?:json)?\s*/i, '').replace(/```$/, '')
+    const dados = JSON.parse(limpo)
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados)) throw new Error('formato')
+    return { ok: true, dados: dados as RespostaIA }
+  } catch {
+    return { ok: false, erro: 'A IA respondeu num formato estranho. Tente de novo.' }
+  }
+}

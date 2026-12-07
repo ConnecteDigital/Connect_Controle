@@ -4,7 +4,7 @@ import { atendePraca } from '@/lib/db/cadastros'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, MessageCircle, Phone } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, MessageCircle, Phone, Sparkles, X } from 'lucide-react'
 import { criarChamado, fichaPorTelefone } from '@/app/actions/chamados'
 import { documentoValido, mascaraCpfCnpj } from '@/lib/domain/documento'
 import { consultarCep } from '@/app/actions/clientes'
@@ -14,6 +14,8 @@ import { turnoDe, TURNO_LABEL } from '@/lib/domain/turno'
 import { haQuanto } from '@/lib/domain/formato'
 import { hojeSP, horaSP } from '@/lib/domain/periodo'
 import { Campo, StatusPill, inputCls, textareaCls, btn, Kbd } from '@/components/ui'
+import { PreencherComIA } from '@/components/chamado/PreencherComIA'
+import { normalizaSugestao, type ContextoIA, type RespostaIA, type SugestaoIA } from '@/lib/domain/ia-chamado'
 import type { Canal, Chamado, Contexto, FichaTelefone, HorarioComercial, StatusChamado, Turno } from '@/lib/types'
 
 export interface DadosChamadoRapido {
@@ -162,6 +164,44 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     return () => clearTimeout(t)
   }, [telefone])
 
+  // IA: o que ela enxerga do formulário (nomes) e como a resposta volta para os campos
+  const contextoIA: ContextoIA = {
+    praca: dados.pracaNome,
+    marca: dados.marcaNome,
+    cidades: cidadesPraca,
+    problemas: dados.problemas.filter((p) => p !== 'Outro'),
+    tecnicos: tecnicos.map((t) => t.nome),
+    motivos: dados.motivosRecusa.map((m) => m.nome),
+  }
+  const [ia, setIa] = useState<SugestaoIA | null>(null)
+
+  function aplicarIA(r: RespostaIA) {
+    const s = normalizaSugestao(r, {
+      praca: dados.pracaNome, cidades: cidadesPraca, problemas: dados.problemas,
+      tecnicos, motivos: dados.motivosRecusa,
+    })
+    setIa(s)
+    if (s.telefone) setTelefone(mascaraTelefone(s.telefone))
+    if (s.nome) setNome(s.nome)
+    if (s.logradouro) setLogradouro(s.logradouro)
+    if (s.numero) setNumero(s.numero)
+    if (s.complemento) setComplemento(s.complemento)
+    if (s.bairro) setBairro(s.bairro)
+    if (s.cidade) setCidade(s.cidade)
+    if (s.uf) setUf(s.uf)
+    if (s.referencia) setReferencia(s.referencia)
+    if (s.problema) setProblema(s.problema)
+    if (s.observacoes) setObs(s.observacoes)
+    if (s.canal) setCanal(s.canal)
+    if (s.situacao) setSituacao(s.situacao)
+    if (s.agData) setAgData(s.agData)
+    if (s.agHora) setAgHora(s.agHora)
+    if (s.tecnicoId) setTecnicoId(s.tecnicoId)
+    if (s.motivoId) setMotivoId(s.motivoId)
+    // CEP por último: a busca completa rua/bairro/cidade oficiais
+    if (s.cep) void aoMudarCep(s.cep)
+  }
+
   async function aoMudarCep(valor: string) {
     const m = mascaraCep(valor)
     setCep(m)
@@ -223,6 +263,26 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
 
   return (
     <form id={idForm} onSubmit={(e) => { e.preventDefault(); salvar() }} className="flex flex-col">
+      <PreencherComIA contexto={contextoIA} aoPreencher={aplicarIA} />
+      {ia && (
+        <div className="mx-5 mt-3 rounded-lg border border-line bg-surface p-3 text-[13px]" data-testid="ia-resultado">
+          <div className="flex items-start gap-2">
+            <Sparkles size={15} className="mt-0.5 shrink-0 text-primary-ink" />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">
+                {ia.preenchidos ? `A IA preencheu ${ia.preenchidos} ${ia.preenchidos === 1 ? 'campo' : 'campos'}. Confira tudo antes de salvar.` : 'A IA não achou dados de chamado nisso.'}
+              </p>
+              {ia.resumo && <p className="mt-0.5 text-soft">{ia.resumo}</p>}
+              {ia.avisos.length > 0 && (
+                <ul className="mt-1.5 flex flex-col gap-0.5 text-[12.5px] text-[color-mix(in_srgb,var(--warning)_75%,var(--fg))]" data-testid="ia-avisos">
+                  {ia.avisos.map((a) => <li key={a} className="flex gap-1.5"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{a}</li>)}
+                </ul>
+              )}
+            </div>
+            <button type="button" onClick={() => setIa(null)} className="text-faint hover:text-fg" aria-label="Fechar aviso da IA"><X size={14} /></button>
+          </div>
+        </div>
+      )}
       <Secao titulo="Situação">
         <div className="grid grid-cols-3 gap-1 rounded-2xl bg-chip p-1 sm:grid-cols-5">
           {SITUACOES.map((x) => (
