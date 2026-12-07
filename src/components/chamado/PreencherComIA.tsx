@@ -1,29 +1,39 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ClipboardPaste, Loader2, Mic, Sparkles, Square, X } from 'lucide-react'
+import { ClipboardPaste, FileAudio, Loader2, Mic, Sparkles, Square, X } from 'lucide-react'
 import { btn, textareaCls } from '@/components/ui'
 import { paraWav16k } from '@/lib/audio-wav'
-import { LIMITE_AUDIO_SEG, LIMITE_TEXTO_IA, type ContextoIA, type RespostaIA } from '@/lib/domain/ia-chamado'
+import { LIMITE_AUDIO_BYTES, LIMITE_AUDIO_SEG, LIMITE_TEXTO_IA } from '@/lib/domain/ia-chamado'
 
 type Modo = 'parado' | 'gravando' | 'colar' | 'lendo'
 
+const EH_AUDIO = /\.(ogg|oga|opus|mp3|m4a|mp4|aac|wav|webm|flac)$/i
+const ehAudio = (f: File) => f.type.startsWith('audio/') || EH_AUDIO.test(f.name)
+
 /**
- * Barra "Preencher com IA" do Novo chamado: grava um áudio da atendente
- * ou recebe a conversa colada do WhatsApp e devolve os campos sugeridos.
- * Nunca salva sozinha.
+ * Barra "Preencher com IA": grava um áudio, recebe arquivos de áudio
+ * (os do grupo do WhatsApp, arrastando ou escolhendo) ou o texto colado,
+ * e devolve o JSON que a IA montou. Nunca salva sozinha.
  */
-export function PreencherComIA({ contexto, aoPreencher }: {
-  contexto: ContextoIA
-  aoPreencher: (r: RespostaIA) => void
+export function PreencherComIA<R>({ endpoint, contexto, aoPreencher, textos, arquivos = false, variante = 'faixa' }: {
+  endpoint: string
+  contexto: unknown
+  aoPreencher: (r: R) => void
+  textos: { gravando: string; colar: string; botaoColar: string }
+  /** mostra "Enviar áudio" (arquivos do WhatsApp) e aceita arrastar */
+  arquivos?: boolean
+  variante?: 'faixa' | 'cartao'
 }) {
   const [modo, setModo] = useState<Modo>('parado')
   const [erro, setErro] = useState<string | null>(null)
   const [texto, setTexto] = useState('')
   const [segundos, setSegundos] = useState(0)
+  const [arrastando, setArrastando] = useState(false)
   const gravador = useRef<MediaRecorder | null>(null)
   const pedacos = useRef<Blob[]>([])
   const cancelado = useRef(false)
+  const inputArquivo = useRef<HTMLInputElement>(null)
 
   // relógio da gravação + corte no limite
   useEffect(() => {
@@ -41,15 +51,16 @@ export function PreencherComIA({ contexto, aoPreencher }: {
   }, [])
 
   async function enviar(dados: FormData) {
+    const voltar: Modo = dados.has('texto') ? 'colar' : 'parado'
     setModo('lendo')
     setErro(null)
     dados.set('contexto', JSON.stringify(contexto))
     try {
-      const r = await fetch('/api/ia/chamado', { method: 'POST', body: dados })
-      const j = await r.json().catch(() => null) as { ok: boolean; data?: RespostaIA; erro?: string } | null
+      const r = await fetch(endpoint, { method: 'POST', body: dados })
+      const j = await r.json().catch(() => null) as { ok: boolean; data?: R; erro?: string } | null
       if (!j?.ok || !j.data) {
-        setErro(j?.erro ?? 'A IA não respondeu. Tente de novo.')
-        setModo(dados.has('texto') ? 'colar' : 'parado')
+        setErro(j?.erro ?? (r.status === 413 ? 'Arquivo grande demais. Mande menos áudios por vez.' : 'A IA não respondeu. Tente de novo.'))
+        setModo(voltar)
         return
       }
       aoPreencher(j.data)
@@ -57,14 +68,14 @@ export function PreencherComIA({ contexto, aoPreencher }: {
       setModo('parado')
     } catch {
       setErro('Sem conexão com a IA. Tente de novo.')
-      setModo(dados.has('texto') ? 'colar' : 'parado')
+      setModo(voltar)
     }
   }
 
   async function gravar() {
     setErro(null)
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      return setErro('Este navegador não grava áudio. Use "Colar conversa".')
+      return setErro('Este navegador não grava áudio. Use "Colar".')
     }
     let stream: MediaStream
     try {
@@ -88,10 +99,10 @@ export function PreencherComIA({ contexto, aoPreencher }: {
         wav = await paraWav16k(bruto)
       } catch {
         setModo('parado')
-        return setErro('Não consegui ler o áudio gravado. Tente de novo ou use "Colar conversa".')
+        return setErro('Não consegui ler o áudio gravado. Tente de novo ou use "Colar".')
       }
       const fd = new FormData()
-      fd.set('audio', wav, 'chamado.wav')
+      fd.append('audio', wav, 'gravacao.wav')
       await enviar(fd)
     }
     gravador.current = rec
@@ -105,17 +116,35 @@ export function PreencherComIA({ contexto, aoPreencher }: {
     gravador.current?.stop()
   }
 
+  function mandarArquivos(lista: FileList | File[] | null) {
+    setErro(null)
+    const fs = Array.from(lista ?? []).filter(ehAudio)
+    if (!fs.length) return setErro('Isso não é um áudio. Baixe o áudio do WhatsApp (.ogg) e mande aqui.')
+    if (fs.reduce((s, f) => s + f.size, 0) > LIMITE_AUDIO_BYTES) return setErro('Áudios grandes demais (passa de 4 MB). Mande menos por vez.')
+    const fd = new FormData()
+    // na ordem do nome (o WhatsApp numera pela hora)
+    fs.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => fd.append('audio', f, f.name))
+    if (texto.trim()) fd.set('texto', texto)
+    void enviar(fd)
+  }
+
   function lerTexto() {
-    if (!texto.trim()) return setErro('Cole a conversa primeiro.')
+    if (!texto.trim()) return setErro('Cole o texto primeiro.')
     const fd = new FormData()
     fd.set('texto', texto)
     void enviar(fd)
   }
 
   const mmss = `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`
+  const caixa = variante === 'faixa'
+    ? 'border-b border-line bg-[color-mix(in_srgb,var(--primary)_5%,transparent)] px-5 py-3'
+    : 'rounded-[20px] bg-[color-mix(in_srgb,var(--primary)_6%,transparent)] p-4 shadow-[inset_0_0_0_1px_var(--border)]'
 
   return (
-    <section className="border-b border-line bg-[color-mix(in_srgb,var(--primary)_5%,transparent)] px-5 py-3" data-testid="ia-chamado">
+    <section className={`${caixa} ${arrastando ? 'outline-2 outline-dashed outline-primary' : ''}`} data-testid="ia-barra"
+      onDragOver={arquivos ? (e) => { e.preventDefault(); setArrastando(true) } : undefined}
+      onDragLeave={arquivos ? () => setArrastando(false) : undefined}
+      onDrop={arquivos ? (e) => { e.preventDefault(); setArrastando(false); if (modo === 'parado' || modo === 'colar') mandarArquivos(e.dataTransfer.files) } : undefined}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto inline-flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-soft">
           <Sparkles size={14} className="text-primary-ink" /> Preencher com IA
@@ -123,11 +152,16 @@ export function PreencherComIA({ contexto, aoPreencher }: {
 
         {modo === 'parado' && (
           <>
+            {arquivos && (
+              <button type="button" onClick={() => inputArquivo.current?.click()} className={`${btn.secundario} ${btn.pequeno} gap-1.5`} data-testid="ia-arquivo">
+                <FileAudio size={14} /> Enviar áudio do WhatsApp
+              </button>
+            )}
             <button type="button" onClick={gravar} className={`${btn.secundario} ${btn.pequeno} gap-1.5`} data-testid="ia-gravar">
-              <Mic size={14} /> Gravar áudio
+              <Mic size={14} /> Gravar
             </button>
             <button type="button" onClick={() => { setErro(null); setModo('colar') }} className={`${btn.secundario} ${btn.pequeno} gap-1.5`} data-testid="ia-colar">
-              <ClipboardPaste size={14} /> Colar conversa
+              <ClipboardPaste size={14} /> {textos.botaoColar}
             </button>
           </>
         )}
@@ -154,14 +188,20 @@ export function PreencherComIA({ contexto, aoPreencher }: {
         )}
       </div>
 
-      {modo === 'gravando' && (
-        <p className="mt-1.5 text-[12px] text-faint">Fale nome, telefone, endereço com número e bairro, o problema e se ficou agendado (dia, hora e técnico).</p>
+      {arquivos && (
+        <input ref={inputArquivo} type="file" accept="audio/*,.ogg,.opus,.oga,.m4a,.mp3" multiple hidden data-testid="ia-arquivo-input"
+          onChange={(e) => { mandarArquivos(e.target.files); e.target.value = '' }} />
       )}
+
+      {modo === 'parado' && arquivos && (
+        <p className="mt-1.5 text-[12px] text-faint">No WhatsApp Web, baixe o áudio do técnico e arraste aqui (pode ser mais de um).</p>
+      )}
+      {modo === 'gravando' && <p className="mt-1.5 text-[12px] text-faint">{textos.gravando}</p>}
 
       {modo === 'colar' && (
         <div className="mt-2">
           <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={5} maxLength={LIMITE_TEXTO_IA} autoFocus
-            placeholder="Cole aqui a conversa do WhatsApp com o cliente (Ctrl+V)…" className={textareaCls} data-testid="ia-texto" />
+            placeholder={textos.colar} className={textareaCls} data-testid="ia-texto" />
           <div className="mt-2 flex justify-end">
             <button type="button" onClick={lerTexto} className={`${btn.primario} ${btn.pequeno} gap-1.5`} data-testid="ia-ler">
               <Sparkles size={14} /> Preencher

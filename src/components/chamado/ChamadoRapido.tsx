@@ -289,7 +289,12 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
 
   return (
     <form id={idForm} onSubmit={(e) => { e.preventDefault(); salvar() }} className="flex flex-col">
-      <PreencherComIA contexto={contextoIA} aoPreencher={aplicarIA} />
+      <PreencherComIA<RespostaIA> endpoint="/api/ia/chamado" contexto={contextoIA} aoPreencher={aplicarIA} arquivos
+        textos={{
+          gravando: 'Fale nome, telefone, endereço com número e bairro, o problema e se ficou agendado (dia, hora e técnico).',
+          colar: 'Cole aqui a conversa do WhatsApp com o cliente (Ctrl+V)…',
+          botaoColar: 'Colar conversa',
+        }} />
       {ia && (
         <div className="mx-5 mt-3 rounded-lg border border-line bg-surface p-3 text-[13px]" data-testid="ia-resultado">
           <div className="flex items-start gap-2">

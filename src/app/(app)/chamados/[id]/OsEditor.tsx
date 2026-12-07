@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, FileText, Plus, Send, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, Plus, Send, Sparkles, X } from 'lucide-react'
 import Link from 'next/link'
 import { salvarOrdemServico } from '@/app/actions/chamados'
 import { editarCliente } from '@/app/actions/clientes'
@@ -15,6 +15,8 @@ import { Campo, btn, inputCls, textareaCls } from '@/components/ui'
 import { Gaveta } from '@/components/Gaveta'
 import { PeekSecao } from '@/components/peek'
 import { FotosChamado } from '@/components/os/FotosChamado'
+import { PreencherComIA } from '@/components/chamado/PreencherComIA'
+import { normalizaOS, type ContextoOS, type RespostaOS, type SugestaoOS } from '@/lib/domain/ia-os'
 import type { MetodoPagamento, OrdemServico, OsItem, Servico } from '@/lib/types'
 
 const METODOS: { v: MetodoPagamento; l: string }[] = [
@@ -118,6 +120,45 @@ export function OsEditor(p: Props) {
   const [dadosPagamento, setDadosPagamento] = useState(p.os?.dados_pagamento ?? '')
   const [garantia, setGarantia] = useState(p.os?.garantia ?? '90 dias')
   const [cpf, setCpf] = useState(p.cliente.cpf_cnpj ?? '')
+
+  // IA: áudio/mensagem do técnico (grupo do WhatsApp) → serviços, valores e pagamento
+  const contextoIA: ContextoOS = {
+    servicos: catalogo.map((s) => ({ nome: nomeServico(s.nome), campos: s.campos })),
+    tecnicos: p.tecnicos.map((t) => t.nome),
+    equipamentos: EQUIPAMENTOS,
+    problema: p.problema,
+    cliente: p.cliente.nome,
+    dataPrevista: p.dataPadrao,
+  }
+  const [ia, setIa] = useState<SugestaoOS | null>(null)
+  function aplicarIA(r: RespostaOS) {
+    const s = normalizaOS(r, { servicos: catalogo, tecnicos: p.tecnicos, equipamentos: EQUIPAMENTOS })
+    setIa(s)
+    if (s.itens.length) {
+      setItens(s.itens.map((x) => {
+        const sv = x.servicoId ? p.servicos.find((y) => y.id === x.servicoId) : null
+        if (!sv) {
+          return { servico_id: null, campos: {}, descricao: x.descricao ?? '', manual: true,
+            quantidade: x.porMetro && x.metros ? virgula(x.metros) : '1', unidade: x.porMetro ? 'M' : 'UN', valor: x.valor ? virgula(x.valor) : '' }
+        }
+        const base = novoItem(sv)
+        const campos = { ...base.campos }
+        if (x.local && 'local' in campos) campos.local = x.local.toLowerCase()
+        if (x.equipamento && 'equipamento' in campos) campos.equipamento = x.equipamento
+        const n: ItemEdit = { ...base, campos, unidade: x.porMetro ? 'M' : base.unidade,
+          quantidade: x.porMetro ? (x.metros ? virgula(x.metros) : '') : '1', valor: x.valor ? virgula(x.valor) : base.valor }
+        n.descricao = textoAuto(n)
+        return n
+      }))
+    }
+    if (s.data) setData(s.data)
+    if (s.tecnicoId) setTecnicoId(s.tecnicoId)
+    if (s.equipe.length) setEquipe(s.equipe.join(', '))
+    if (s.desconto) setDesconto(virgula(s.desconto))
+    if (s.pagamentos.length) setPagamentos(s.pagamentos.map((x) => ({ ...x, valor: virgula(x.valor) })))
+    if (s.garantia) setGarantia(s.garantia)
+    if (s.obsPagamento) setDadosPagamento(s.obsPagamento)
+  }
 
   const subtotal = itens.reduce((s, i) => s + qtd(i.quantidade) * num(i.valor), 0)
   const total = Math.max(subtotal - num(desconto), 0)
@@ -236,6 +277,29 @@ export function OsEditor(p: Props) {
           </div>
         }>
         <div className="flex flex-col gap-5 p-6">
+          <PreencherComIA<RespostaOS> endpoint="/api/ia/os" contexto={contextoIA} aoPreencher={aplicarIA} arquivos variante="cartao"
+            textos={{
+              gravando: 'Fale o que foi feito, metros, valor, como o cliente pagou, quem foi o técnico e a equipe.',
+              colar: 'Cole aqui a mensagem que o técnico mandou no grupo…',
+              botaoColar: 'Colar mensagem',
+            }} />
+          {ia && (
+            <div className="rounded-2xl bg-surface-2 p-3.5 text-[13px] shadow-[inset_0_0_0_1px_var(--border)]" data-testid="ia-resultado">
+              <div className="flex items-start gap-2">
+                <Sparkles size={15} className="mt-0.5 shrink-0 text-primary-ink" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{ia.preenchidos ? 'A IA preencheu a OS. Confira serviços, valores e pagamento antes de finalizar.' : 'A IA não achou dados de serviço nisso.'}</p>
+                  {ia.resumo && <p className="mt-0.5 text-soft">{ia.resumo}</p>}
+                  {ia.avisos.length > 0 && (
+                    <ul className="mt-1.5 flex flex-col gap-0.5 text-[12.5px] text-[color-mix(in_srgb,var(--warning)_75%,var(--fg))]" data-testid="ia-avisos">
+                      {ia.avisos.map((a) => <li key={a} className="flex gap-1.5"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{a}</li>)}
+                    </ul>
+                  )}
+                </div>
+                <button type="button" onClick={() => setIa(null)} className="text-faint hover:text-fg" aria-label="Fechar aviso da IA"><X size={14} /></button>
+              </div>
+            </div>
+          )}
           {/* cliente (como no topo do documento) */}
           <section className="grid gap-3 rounded-[20px] bg-surface-2 p-4 shadow-[inset_0_0_0_1px_var(--border)] sm:grid-cols-[minmax(0,1fr)_220px]">
             <div className="min-w-0 text-[13px]">
