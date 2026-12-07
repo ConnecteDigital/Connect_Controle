@@ -76,7 +76,7 @@ export const ESQUEMA_IA = {
     agendado_hora: s('hora da visita, HH:MM (24h)'),
     tecnico: s('nome EXATO do técnico da lista'),
     motivo_recusa: s('nome EXATO do motivo da lista, se não fechou'),
-    canal: { type: 'string', enum: ['whatsapp', 'ligacao'], description: 'como o cliente entrou em contato' },
+    canal: { type: 'string', enum: ['whatsapp', 'ligacao'], description: 'só se foi DITO como o cliente entrou em contato ("ligou", "pelo WhatsApp")' },
     observacoes: s('detalhes úteis para o técnico que não couberam nos outros campos'),
     praca_mencionada: s('cidade/região que o cliente falou, se for diferente da base'),
     zona: s('nome EXATO da zona da lista, se foi dita (ex.: "zona oeste" = Zona Oeste)'),
@@ -118,7 +118,10 @@ Regras:
 - Telefone e CEP só com dígitos. Número por extenso vira algarismo ("quinze" = 15).
 - Telefone: escreva EXATAMENTE os dígitos ditos, na ordem. NUNCA acrescente DDD que não foi falado e nunca deduza o DDD pela cidade ou pela base. Os 2 primeiros dígitos de um número de 10 ou 11 dígitos já são o DDD.
 - Horário relativo ("daqui a 3 horas", "em meia hora") vira hora cheia arredondada para o múltiplo de 15 minutos mais próximo.
-- Endereço: separe rua, número, complemento e bairro. Não repita o número dentro da rua.
+- Endereço: separe rua, número, complemento e bairro. Não repita o número dentro da rua. Escreva nomes de rua, bairro e cidade como foram ditos: não acrescente palavras (se disse "Rua Prefeito Andrade", não escreva "Rua Prefeito João Andrade").
+- Estado (uf): use o estado que foi DITO. Nunca troque o estado para combinar com a cidade que você entendeu. Se a cidade que você entendeu não existe nesse estado, escreva a cidade mais parecida com o som que existe NESSE estado.
+- Canal: só preencha se foi dito como o cliente entrou em contato ("ligou", "chamou no WhatsApp"). A atendente gravando o áudio NÃO quer dizer que foi ligação.
+- Serviço: se o que foi dito bate com um item da lista, mesmo com outras palavras junto ("ralo externo muito alagado" = Ralo externo), use o item da lista em problemas e o detalhe ("muito alagado") vai nas observações. problema_outro é só para o que NÃO está na lista.
 - Problema fora da lista vai em problema_outro (curto).
 - Nas observações, só o que ajuda o técnico (ex.: "cliente só está em casa depois das 14h", "já tentou soda cáustica"). Sem repetir o que já está nos outros campos.
 - praca_mencionada só quando foi dita EXPLICITAMENTE uma cidade ou estado de fora da base. Zona (sul, norte, oeste, baixada) e bairro NÃO são praça.
@@ -136,6 +139,13 @@ const ESTADOS: Record<string, string> = {
   'rio de janeiro': 'RJ', 'rio grande do norte': 'RN', 'rio grande do sul': 'RS', rondonia: 'RO', roraima: 'RR',
   'santa catarina': 'SC', 'sao paulo': 'SP', sergipe: 'SE', tocantins: 'TO',
 }
+const UF_DO_DDD: Record<string, string> = Object.fromEntries(Object.entries({
+  SP: '11 12 13 14 15 16 17 18 19', RJ: '21 22 24', ES: '27 28', MG: '31 32 33 34 35 37 38', PR: '41 42 43 44 45 46',
+  SC: '47 48 49', RS: '51 53 54 55', DF: '61', GO: '62 64', TO: '63', MT: '65 66', MS: '67', AC: '68', RO: '69',
+  BA: '71 73 74 75 77', SE: '79', PE: '81 87', AL: '82', PB: '83', RN: '84', CE: '85 88', PI: '86 89',
+  PA: '91 93 94', AM: '92 97', RR: '95', AP: '96', MA: '98 99',
+}).flatMap(([uf, ddds]) => ddds.split(' ').map((d) => [d, uf])))
+
 /** Estados cujo nome também é o da capital: "Rio de Janeiro" dito como cidade continua cidade. */
 const CAPITAL_MESMO_NOME = new Set(['RJ', 'SP'])
 
@@ -154,11 +164,37 @@ export function ufDoEstado(v: string): string | null {
 export function documentoDaIA(v: string | null): string | null {
   const d = v?.replace(/\D/g, '') ?? ''
   if (d.length < 8 || d.length > 14) return null
-  if (d.length === 10) {
-    const cnpj = `${d.slice(0, 8)}0001${d.slice(8)}`
+  if (d.length === 10 || (d.length === 14 && !documentoValido(d))) {
+    // CNPJ de matriz: raiz (8) + 0001 + verificadores (2); "1000", "0000" etc. são o 0001 mal ouvido
+    const cnpj = `${d.slice(0, 8)}0001${d.slice(-2)}`
     if (documentoValido(cnpj)) return cnpj
   }
   return d
+}
+
+/** Sem acento e sem letra repetida ("rallo" = "ralo"), para achar item da lista dentro de um texto. */
+const solto = (t: string) => semAcento(t).replace(/[^a-z0-9 ]/g, ' ').replace(/(.)\1+/g, '$1').replace(/\s+/g, ' ').trim()
+
+/** Item da lista que aparece dentro do texto (o mais comprido); "Outro" não conta. */
+export function itemNoTexto(itens: string[], t: string): string | null {
+  const alvo = ` ${solto(t)} `
+  return itens
+    .filter((x) => solto(x) !== 'outro' && alvo.includes(` ${solto(x)} `))
+    .sort((a, b) => b.length - a.length)[0] ?? null
+}
+
+/** O que sobra do texto tirando o item ("rallo externo muito alagado" − Ralo externo = "muito alagado"). */
+function restoDoTexto(t: string, item: string): string | null {
+  const palavras = new Set(solto(item).split(' '))
+  const resto = t.split(/\s+/).filter((w) => !palavras.has(solto(w))).join(' ').replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '')
+  return resto.length >= 3 ? resto : null
+}
+
+function juntaObs(obs: string | null, extras: string[]): string | null {
+  const novos = extras.filter((x) => !obs || !semAcento(obs).includes(semAcento(x)))
+  if (!novos.length) return obs
+  const txt = novos.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join('. ')
+  return obs ? `${obs}. ${txt}` : txt
 }
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -254,13 +290,22 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
   const avisos: string[] = []
 
   const probs: string[] = []
+  const detalhes: string[] = []
+  // "rallo externo muito alagado" → "Ralo externo" da lista + "muito alagado" nas observações
+  const doTexto = (t: string) => {
+    const item = itemNoTexto(ctx.problemas, t)
+    if (!item) { if (!probs.some((p) => semAcento(p) === semAcento(t))) probs.push(t); return }
+    if (!probs.includes(item)) probs.push(item)
+    const resto = restoDoTexto(t, item)
+    if (resto) detalhes.push(resto)
+  }
   for (const p of Array.isArray(r.problemas) ? r.problemas : []) {
     const achou = ctx.problemas.find((x) => semAcento(x) === semAcento(String(p)))
     if (achou && !probs.includes(achou)) probs.push(achou)
-    else if (!achou && texto(p)) probs.push(texto(p, 60)!)
+    else if (!achou && texto(p)) doTexto(texto(p, 60)!)
   }
   const outro = texto(r.problema_outro, 80)
-  if (outro && !probs.some((p) => semAcento(p) === semAcento(outro))) probs.push(outro)
+  if (outro) doTexto(outro)
 
   const situacao = SITUACOES_IA.includes(r.situacao as SituacaoIA) ? (r.situacao as SituacaoIA) : null
   const agData = dataValida(texto(r.agendado_data, 10))
@@ -316,6 +361,11 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
   const cep = dig(r.cep, 8)
   const ufDita = texto(r.uf, 40)
   const uf = (ufDita && ufDoEstado(ufDita)) ?? ufDaCidade ?? null
+  // DDD de um estado e cidade em outro: a IA pode ter ouvido a cidade errada
+  const ufFone = fone.tel && !fone.semDdd ? UF_DO_DDD[fone.tel.slice(0, 2)] : undefined
+  if (uf && ufFone && uf !== ufFone && !(ufFone === 'DF' && uf === 'GO')) {
+    avisos.push(`O telefone é DDD ${fone.tel!.slice(0, 2)} (${ufFone}), mas a cidade ficou em ${uf}${cidade ? ` (${cidade})` : ''}. Confira a cidade.`)
+  }
 
   const sug: SugestaoIA = {
     cpf,
@@ -330,7 +380,7 @@ export function normalizaSugestao(r: RespostaIA, ctx: {
     cidade,
     uf: uf && /^[A-Z]{2}$/.test(uf) ? uf : null,
     referencia: texto(r.referencia, 160),
-    observacoes: texto(r.observacoes, 600),
+    observacoes: juntaObs(texto(r.observacoes, 600), detalhes),
     problema: probs.length ? probs.join(', ') : null,
     situacao,
     agData,

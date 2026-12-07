@@ -182,3 +182,30 @@ describe('empresa, CNPJ e estado (testes de 07/12)', () => {
     expect(rj.cidade).toBe('Rio de Janeiro')
   })
 })
+
+describe('teste de 07/12 (Jaguaquara)', () => {
+  const ctx = { praca: 'Rio de Janeiro', cidades: null, problemas: ['Pia da cozinha', 'Ralo externo', 'Ralo do box', 'Outro'], tecnicos: [], motivos: [] }
+  it('CNPJ com o 0001 mal ouvido ("0000") é consertado quando os dígitos batem', async () => {
+    const { documentoDaIA } = await import('./ia-chamado')
+    expect(documentoDaIA('55161845000050')).toBe('55161845000150')
+    expect(documentoDaIA('55161845100050')).toBe('55161845000150')
+  })
+  it('serviço da lista dentro do texto: item na lista e o resto nas observações', async () => {
+    const { normalizaSugestao, itemNoTexto } = await import('./ia-chamado')
+    expect(itemNoTexto(ctx.problemas, 'rallo externo muito alagado')).toBe('Ralo externo')
+    expect(itemNoTexto(ctx.problemas, 'ralo')).toBeNull()
+    const s = normalizaSugestao({ problema_outro: 'rallo externo muito alagado' }, ctx)
+    expect(s.problema).toBe('Ralo externo')
+    expect(s.observacoes).toBe('Muito alagado')
+    const s2 = normalizaSugestao({ problemas: ['Pia da cozinha'], problema_outro: 'vazamento no teto', observacoes: 'Tudo alagado' }, ctx)
+    expect(s2.problema).toBe('Pia da cozinha, vazamento no teto')
+    expect(s2.observacoes).toBe('Tudo alagado')
+  })
+  it('avisa quando o DDD é de um estado e a cidade de outro', async () => {
+    const { normalizaSugestao } = await import('./ia-chamado')
+    const s = normalizaSugestao({ telefone: '73999059858', cidade: 'Jacaraú', uf: 'PB' }, ctx)
+    expect(s.avisos.some((a) => a.includes('DDD 73 (BA)'))).toBe(true)
+    const ok = normalizaSugestao({ telefone: '73999059858', cidade: 'Jaguaquara', uf: 'BA' }, ctx)
+    expect(ok.avisos.some((a) => a.includes('DDD'))).toBe(false)
+  })
+})
