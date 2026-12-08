@@ -111,6 +111,13 @@ describe('romaneio (formato das atendentes)', () => {
     expect(t[4]).not.toContain('AP%20203')
     expect(t[5]).toBe('Empresa: Rápido')
   })
+  it('Rio: a zona vai no topo, antes da ficha', () => {
+    const t = montaRomaneio({ ...base, zona: 'Zona Oeste' }).split('\n')
+    expect(t[0]).toBe('🗺️ *ZONA OESTE*')
+    expect(t[1]).toBe('🗃️N° da ficha: 3716')
+    expect(montaRomaneio({ ...base, zona: null })).not.toContain('🗺️')
+    expect(montaRomaneio({ ...base, zona: 'Zona Sul' }, 'Ficha {ficha} · {zona}')).toBe('Ficha 3716 · ZONA SUL')
+  })
   it('tira a caixa alta só de quem veio tudo maiúsculo', () => {
     expect(semCaixaAlta('MARIA DAS GRAÇAS DE SOUZA', 'nome')).toBe('Maria das Graças de Souza')
     expect(semCaixaAlta('PIA DA COZINHA, RALO', 'frase')).toBe('Pia da cozinha, ralo')

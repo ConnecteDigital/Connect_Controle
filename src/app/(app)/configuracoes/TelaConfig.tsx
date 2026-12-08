@@ -390,7 +390,7 @@ function mascaraHora(v: string): string {
   const d = v.replace(/\D/g, '').slice(0, 4)
   return d.length <= 2 ? d : `${d.slice(0, 2)}:${d.slice(2)}`
 }
-const CAMPOS = ['ficha', 'cliente', 'telefone', 'problema', 'endereco', 'link_mapa', 'empresa', 'praca', 'data', 'hora', 'tecnico', 'atendente', 'observacoes']
+const CAMPOS = ['ficha', 'cliente', 'telefone', 'problema', 'endereco', 'link_mapa', 'empresa', 'praca', 'data', 'hora', 'tecnico', 'atendente', 'observacoes', 'zona']
 
 function AbaHorario({ horario, modelo, hoje, marca, praca }: { horario: HorarioComercial; modelo: string | null; hoje: string; marca: string; praca: string }) {
   const toast = useToast()

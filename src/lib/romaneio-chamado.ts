@@ -13,7 +13,7 @@ export interface RomaneioPronto {
 }
 
 /** Romaneio do chamado já montado (sem ida ao servidor). */
-export function romaneioDoChamado(ch: Chamado, cad: Pick<Cadastros, 'marcas' | 'pracas' | 'tecnicos'>, empresa: Empresa, atendente: string, geo?: GeoChamado | null): RomaneioPronto {
+export function romaneioDoChamado(ch: Chamado, cad: Pick<Cadastros, 'marcas' | 'pracas' | 'tecnicos'> & Partial<Pick<Cadastros, 'regioes'>>, empresa: Empresa, atendente: string, geo?: GeoChamado | null): RomaneioPronto {
   const tecnico = cad.tecnicos.find((t) => t.id === ch.tecnico_id) ?? null
   const texto = montaRomaneio(
     {
@@ -37,6 +37,8 @@ export function romaneioDoChamado(ch: Chamado, cad: Pick<Cadastros, 'marcas' | '
       observacoes: ch.observacoes,
       tecnico: nomesTecnicos(cad.tecnicos, ch.tecnico_id, ch.tecnico2_id),
       atendente: ch.atendente_nome ?? atendente,
+      // Rio: a zona vai no topo do romaneio
+      zona: ch.regiao_id ? cad.regioes?.find((r) => r.id === ch.regiao_id)?.nome ?? null : null,
     },
     (empresa.config.romaneio_modelo as string | undefined) || ROMANEIO_PADRAO,
     geo,

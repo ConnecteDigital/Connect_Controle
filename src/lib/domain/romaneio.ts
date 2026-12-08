@@ -6,7 +6,9 @@ import { formataTelefone } from './telefone'
  * atendentes já mandam hoje. Pode ser trocado em empresas.config.romaneio_modelo.
  * Campos disponíveis: {ficha} {numero} {cliente} {telefone} {problema}
  * {endereco} {link_mapa} {empresa} {marca} {praca} {data} {hora} {tecnico}
- * {atendente} {observacoes}
+ * {atendente} {observacoes} {zona}
+ * Praça com zonas (Rio): a zona vai na primeira linha ("🗺️ *ZONA OESTE*"),
+ * a não ser que o modelo já use {zona}.
  */
 export const ROMANEIO_PADRAO = [
   '🗃️N° da ficha: {ficha}',
@@ -39,6 +41,8 @@ export interface DadosRomaneio {
   observacoes: string | null
   tecnico: string | null
   atendente: string | null
+  /** zona do chamado (só praças com zonas, ex.: Rio) */
+  zona?: string | null
 }
 
 export function dataBR(iso: string | null): string {
@@ -139,7 +143,10 @@ export function semCaixaAlta(t: string | null | undefined, tipo: 'nome' | 'frase
 
 /** Monta o texto do romaneio; linhas que ficaram sem valor são removidas. */
 export function montaRomaneio(d: DadosRomaneio, modelo: string = ROMANEIO_PADRAO, geo?: GeoMin | null): string {
+  const zona = d.zona?.trim() || ''
+  if (zona && !modelo.includes('{zona}')) modelo = `🗺️ *{zona}*\n${modelo}`
   const texto = preencheModelo(modelo, {
+    zona: zona.toUpperCase(),
     ficha: numeroFicha(d.numero),
     numero: d.numero,
     empresa: d.marca,
