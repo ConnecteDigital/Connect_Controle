@@ -55,6 +55,17 @@ describe('DPS', () => {
     expect(xml).toContain('<cTribNac>071301</cTribNac><cNBS>118032100</cNBS><xDescServ>')
   })
 
+  it('leiaute 1.02: versão nova e indDest depois do tomador', () => {
+    const { xml } = montaDps({ ...base, leiaute: 'v102', tomador: { doc: '529.982.247-25', nome: 'Maria' } })
+    expect(xml).toContain('versao="1.02"')
+    expect(xml).toContain('<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>')
+    expect(xml).toContain('</toma><indDest>0</indDest><serv>')
+    const s = montaDps({ ...base, leiaute: 'v102s' }).xml
+    expect(s).toContain('versao="1.02"')
+    expect(s).not.toContain('indDest')
+    expect(montaDps(base).xml).toContain('versao="1.01"')
+  })
+
   it('sem documento não manda tomador', () => {
     const { xml } = montaDps({ ...base, tomador: { doc: '', nome: 'Fulano' } })
     expect(xml).not.toContain('<toma>')

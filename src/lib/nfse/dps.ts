@@ -1,5 +1,5 @@
 /**
- * DPS (Declaração de Prestação de Serviço) da NFS-e Nacional, leiaute 1.01.
+ * DPS (Declaração de Prestação de Serviço) da NFS-e Nacional, leiautes 1.01 e 1.02.
  * Só monta o XML (sem assinar e sem enviar): é puro e testável.
  *
  * Regras que a Sefin aplica e que valem aqui (ME/EPP do Simples):
@@ -9,8 +9,14 @@
  */
 
 export type Ambiente = 'homologacao' | 'producao'
-/** "novo": finNFSe em infDPS e cNBS antes de xDescServ (esquemas de 2026-10-20). */
-export type Leiaute = 'antigo' | 'novo'
+/**
+ * Variações do leiaute que a Sefin já aceitou (a Receita mudou o esquema várias vezes):
+ * - antigo: 1.01 original;
+ * - novo: 1.01 com finNFSe em infDPS e cNBS antes de xDescServ (esquemas de 2026-10-20);
+ * - v102: versao="1.02" (NT 009, produção restrita desde 07/12/2026) + indDest depois de toma;
+ * - v102s: versao="1.02" sem indDest.
+ */
+export type Leiaute = 'antigo' | 'novo' | 'v102' | 'v102s'
 
 export interface EnderecoTomador {
   ibge: string
@@ -107,7 +113,8 @@ const grupo = (tag: string, filhos: No[], attrs = '') => {
 
 export function montaDps(d: DadosDps): { id: string; xml: string } {
   const id = idDps(d.prestador.ibge, d.prestador.cnpj, d.serie, d.numero)
-  const novo = d.leiaute === 'novo'
+  const v102 = d.leiaute === 'v102' || d.leiaute === 'v102s'
+  const novo = d.leiaute === 'novo' || v102
   const t = d.tomador
   const doc = so(t?.doc)
   const end = t?.endereco
@@ -150,6 +157,7 @@ export function montaDps(d: DadosDps): { id: string; xml: string } {
       ]),
     ]),
     toma,
+    d.leiaute === 'v102' ? el('indDest', 0) : null,
     grupo('serv', [
       grupo('locPrest', [el('cLocPrestacao', so(d.servico.localIbge))]),
       grupo('cServ', [
@@ -172,6 +180,6 @@ export function montaDps(d: DadosDps): { id: string; xml: string } {
     ]),
   ], ` Id="${id}"`)
 
-  const xml = `<?xml version="1.0" encoding="UTF-8"?><DPS xmlns="${NAMESPACE}" versao="1.01">${infDps}</DPS>`
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><DPS xmlns="${NAMESPACE}" versao="${v102 ? '1.02' : '1.01'}">${infDps}</DPS>`
   return { id, xml }
 }

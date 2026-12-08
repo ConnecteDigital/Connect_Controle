@@ -123,8 +123,8 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
     if (eIni) throw new Error(eIni.message)
     const nota = ini as { id: string; serie: string; numero_dps: number }
 
-    // produção restrita já usa o leiaute novo; se a Receita recusar o esquema, tenta o outro
-    const ordem: Leiaute[] = ambiente === 'homologacao' ? ['novo', 'antigo'] : ['antigo', 'novo']
+    // produção restrita já exige a 1.02; produção ainda está na 1.01. Se a Receita recusar o esquema, tenta a próxima
+    const ordem: Leiaute[] = ambiente === 'homologacao' ? ['v102', 'v102s', 'novo', 'antigo'] : ['antigo', 'novo', 'v102', 'v102s']
     let ultimo = ''
     for (const leiaute of ordem) {
       const agora = new Date(Date.now() - 60_000)
@@ -161,8 +161,9 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
         atualiza()
         return { id: nota.id, numero: r.nfse.numero, ambiente }
       }
-      ultimo = r.mensagem
-      // E1235 = falha no esquema XML: tenta o outro leiaute uma vez
+      // mostra o erro da variação mais provável, a não ser que seja só a versão do leiaute
+      if (!ultimo || ultimo.includes("'versao'")) ultimo = r.mensagem
+      // E1235 = falha no esquema XML: tenta a próxima variação
       if (!r.erros.some((x) => x.codigo === 'E1235')) break
     }
     await gravaErro(sb, nota.id, 'erro', ultimo)
