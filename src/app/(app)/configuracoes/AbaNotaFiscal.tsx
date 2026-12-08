@@ -166,7 +166,7 @@ function Prestador({ config }: { config: ConfigNota }) {
       <Linha rotulo="Simples Nacional">ME/EPP · apuração pelo SN</Linha>
       <Linha rotulo="Serviço"><span className="num">07.13.01</span> · dedetização, higienização…</Linha>
       <Linha rotulo="NBS"><span className="num">1.1803.21.00</span></Linha>
-      <Linha rotulo="ISS retido">Empresa (CNPJ) da cidade do serviço, ou como a prefeitura mandar</Linha>
+      <Linha rotulo="ISS retido">Cliente empresa (CNPJ), ou como a prefeitura mandar</Linha>
       <Linha rotulo="Série da DPS"><span className="num">{config.serie}</span> <span className="text-faint">(o emissor do gov usa 70000)</span></Linha>
     </Cartao>
   )

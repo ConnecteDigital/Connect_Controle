@@ -82,12 +82,10 @@ describe('regras', () => {
     expect(tipoDoc('123')).toBe('invalido')
   })
 
-  it('ISS retido para CNPJ da cidade do serviço', () => {
-    expect(issRetido('11222333000181', '3506003', '3506003')).toBe(true)
-    expect(issRetido('11444777000161', '3304557', '3506003')).toBe(false)
-    expect(issRetido('11444777000161', '3136702', '3136702')).toBe(true)
-    expect(issRetido('52998224725', '3506003', '3506003')).toBe(false)
-    expect(issRetido('11222333000181', '3506003', '')).toBe(false)
+  it('ISS retido para cliente empresa', () => {
+    expect(issRetido('11222333000181')).toBe(true)
+    expect(issRetido('52998224725')).toBe(false)
+    expect(issRetido('')).toBe(false)
   })
 
   it('valores', () => {

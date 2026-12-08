@@ -9,7 +9,7 @@ import { Info, InfoGrade, PeekCabecalho, PeekCorpo, PeekSecao } from '@/componen
 import { btn, Campo, inputCls, textareaCls } from '@/components/ui'
 import { formataDinheiro } from '@/lib/domain/dinheiro'
 import { mascaraCep } from '@/lib/domain/cep'
-import { mascaraDoc, soDigitos, tipoDoc, valoresDaNota } from '@/lib/nfse/regras'
+import { issRetido, mascaraDoc, soDigitos, tipoDoc, valoresDaNota } from '@/lib/nfse/regras'
 import type { OsNota } from '@/lib/db/financeiro'
 import type { FormNota, NotaEmitida, OsParaNota } from '@/lib/db/notas'
 import { Pilula } from '@/app/(app)/financeiro/comum'
@@ -66,7 +66,6 @@ export function PeekNota({ os, config, aoFechar }: { os: OsNota; config: ResumoC
 /* ------------------------------------------------------------------ conferir e emitir */
 
 const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO']
-const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toUpperCase().trim()
 
 function mascaraDocDigitando(v: string): string {
   const d = soDigitos(v).slice(0, 14)
@@ -85,8 +84,8 @@ export function Formulario({ dados, config, aoEmitir }: { dados: Dados; config: 
   const tipo = tipoDoc(t.doc)
   const setT = (k: keyof FormNota['tomador'], v: string) => setF((x) => ({ ...x, tomador: { ...x.tomador, [k]: v } }))
 
-  // palpite: empresa da mesma cidade do serviço retém (a emissão confere com a regra da prefeitura)
-  const retido = tipo === 'cnpj' && !!norm(f.local_cidade) && norm(t.cidade) === norm(f.local_cidade) && t.uf.toUpperCase() === f.local_uf.toUpperCase()
+  // palpite: empresa retém (a emissão confere com a regra da prefeitura)
+  const retido = issRetido(t.doc)
   const { valorIss, liquido } = valoresDaNota(dados.os.total, retido, config.aliquota)
   const semCert = config.certificado === 'sem' || config.certificado === 'vencido'
   const teste = config.ambiente === 'homologacao'
@@ -166,16 +165,16 @@ export function Formulario({ dados, config, aoEmitir }: { dados: Dados; config: 
           {retido ? (
             <>
               <p className="text-[13.5px] font-semibold">Retido pelo cliente · {config.aliquota.toLocaleString('pt-BR')}%</p>
-              <p className="mt-0.5 text-[12.5px] text-soft">Empresa de {f.local_cidade.trim()}, onde o serviço foi feito: o cliente desconta <b className="num font-semibold text-fg">{formataDinheiro(valorIss)}</b> de ISS. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
+              <p className="mt-0.5 text-[12.5px] text-soft">Cliente empresa: desconta <b className="num font-semibold text-fg">{formataDinheiro(valorIss)}</b> de ISS. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
             </>
           ) : (
             <>
               <p className="text-[13.5px] font-semibold">Não retido</p>
-              <p className="mt-0.5 text-[12.5px] text-soft">{tipo === 'cnpj' ? 'Empresa de outra cidade' : 'Pessoa física'}: o ISS vai no Simples. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
+              <p className="mt-0.5 text-[12.5px] text-soft">{tipo === 'cnpj' ? 'Pela regra da prefeitura' : 'Pessoa física'}: o ISS vai no Simples. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
             </>
           )}
         </div>
-        <p className="mx-3.5 mt-1.5 px-1 text-[11.5px] text-soft">Se a prefeitura da cidade do serviço tiver outra regra de retenção, a nota sai pela regra dela.</p>
+        <p className="mx-3.5 mt-1.5 px-1 text-[11.5px] text-soft">Se a prefeitura tiver outra regra de retenção, a nota sai pela regra dela.</p>
       </PeekSecao>
 
       {erro && (

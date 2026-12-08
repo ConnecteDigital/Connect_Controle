@@ -53,7 +53,7 @@ function conferir(f: FormNota) {
   const descricao = f.descricao.trim()
   if (descricao.length < 10) throw new Error('Escreva a descrição do serviço.')
   if (descricao.length > 2000) throw new Error('A descrição passou de 2.000 letras. Resuma um pouco.')
-  const retido = issRetido(t.doc, tomadorIbge, localIbge)
+  const retido = issRetido(t.doc)
   return { tipo, nome, endereco, tomadorIbge, localIbge, descricao, retido }
 }
 
