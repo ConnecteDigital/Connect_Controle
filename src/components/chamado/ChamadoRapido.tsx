@@ -1,5 +1,8 @@
 'use client'
 
+import { EscolhaTecnicos } from '@/components/chamado/EscolhaTecnicos'
+import { nomesTecnicos } from '@/lib/domain/tecnicos'
+
 import { atendePraca } from '@/lib/db/cadastros'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
@@ -123,7 +126,8 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const [situacao, setSituacao] = useState<Situacao>('chamado')
   const [agData, setAgData] = useState(() => hojeSP())
   const [agHora, setAgHora] = useState(() => horaSP())
-  const [tecnicoId, setTecnicoId] = useState('')
+  const [tecs, setTecs] = useState<string[]>([])
+  const tecnicoId = tecs[0] ?? ''
   const [motivoId, setMotivoId] = useState('')
   const [motivoObs, setMotivoObs] = useState('')
   const [cpf, setCpf] = useState('')
@@ -205,7 +209,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
       zona: zonas.find((z) => z.id === regiaoId)?.nome ?? null,
       problema: v(problema), observacoes: v(obs), canal, situacao,
       agendado: situacao === 'agendado' ? `${agData} ${agHora}`.trim() : null,
-      tecnico: situacao === 'agendado' ? tecnicos.find((t) => t.id === tecnicoId)?.nome ?? null : null,
+      tecnico: situacao === 'agendado' ? nomesTecnicos(tecnicos, tecs[0], tecs[1]) : null,
       motivo: situacao === 'recusado' ? dados.motivosRecusa.find((m) => m.id === motivoId)?.nome ?? null : null,
     }
   }
@@ -242,7 +246,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     if (s.situacao) setSituacao(s.situacao)
     if (s.agData) setAgData(s.agData)
     if (s.agHora) setAgHora(s.agHora)
-    if (s.tecnicoId) setTecnicoId(s.tecnicoId)
+    if (s.tecnicoId) setTecs([s.tecnicoId])
     if (s.motivoId) setMotivoId(s.motivoId)
     if (s.regiaoId) setRegiaoId(s.regiaoId)
     // CEP por último: a busca completa rua/bairro/cidade oficiais
@@ -306,6 +310,7 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         agendado_data: status === 'agendado' ? agData : null,
         agendado_hora: status === 'agendado' && agHora ? agHora : null,
         tecnico_id: status === 'agendado' && tecnicoId ? tecnicoId : null,
+        tecnico2_id: status === 'agendado' && tecs[1] ? tecs[1] : null,
         motivo_id: situacao === 'recusado' && motivoId ? motivoId : null,
         motivo_obs: situacao === 'recusado' && motivoObs.trim() ? motivoObs.trim() : null,
         observacoes: obs.trim() || null,
@@ -365,15 +370,15 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
         </div>
         <p className="mt-1.5 text-[12px] text-faint">{SITUACOES.find((x) => x.v === situacao)?.dica}</p>
         {situacao === 'agendado' && (
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[150px_110px_1fr]">
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[150px_110px]">
             <Campo label="Data"><input data-testid="ag-data" type="date" value={agData} onChange={(e) => setAgData(e.target.value)} className={inputCls} /></Campo>
             <Campo label="Hora"><input data-testid="ag-hora" type="time" value={agHora} onChange={(e) => setAgHora(e.target.value)} className={inputCls} /></Campo>
-            <Campo label="Técnico" className="col-span-2 sm:col-span-1">
-              <select data-testid="tecnico" value={tecnicoId} onChange={(e) => setTecnicoId(e.target.value)} className={inputCls}>
-                <option value="">A definir</option>
-                {tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-              </select>
-            </Campo>
+          </div>
+        )}
+        {situacao === 'agendado' && (
+          <div className="mt-3">
+            <p className="mb-1.5 text-[12px] font-medium text-soft">Técnico <span className="font-normal text-faint">· toque em até 2</span></p>
+            <EscolhaTecnicos tecnicos={tecnicos} valor={tecs} aoMudar={setTecs} aDefinir testid="tecnico" />
           </div>
         )}
         {situacao === 'recusado' && (

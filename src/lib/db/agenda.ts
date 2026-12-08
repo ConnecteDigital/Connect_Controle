@@ -26,6 +26,7 @@ export interface VisitaAgenda {
   agendado_data: string
   agendado_hora: string | null
   tecnico_id: string | null
+  tecnico2_id?: string | null
   praca_id: string
   marca_id: string
 }
@@ -34,7 +35,7 @@ export interface VisitaAgenda {
 export const STATUS_VISITA: StatusChamado[] = ['agendado', 'no_local', 'executado', 'orcamento', 'cancelado']
 
 const CAMPOS =
-  'id,numero,nome_contato,problema,logradouro,numero_endereco,bairro,cidade,status,agendado_data,agendado_hora,tecnico_id,praca_id,marca_id'
+  'id,numero,nome_contato,problema,logradouro,numero_endereco,bairro,cidade,status,agendado_data,agendado_hora,tecnico_id,tecnico2_id,praca_id,marca_id'
 
 /** Visitas com data de agendamento entre `de` e `ate` (yyyy-mm-dd), por data/hora. */
 export async function visitasPeriodo(

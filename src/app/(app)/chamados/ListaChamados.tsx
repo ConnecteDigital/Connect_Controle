@@ -371,7 +371,7 @@ export function ListaChamados({ todos, per, de, ate, periodoLabel, status, q, pr
                       {c.agendado_data ? (
                         <>
                           <b className="num block truncate font-semibold">{rotuloDia(c.agendado_data, hoje)}{c.agendado_hora ? ` ${c.agendado_hora.slice(0, 5)}` : ''}</b>
-                          <span className="block truncate text-soft">{tecnico(c.tecnico_id) ?? 'técnico a definir'}</span>
+                          <span className="block truncate text-soft">{[tecnico(c.tecnico_id), tecnico(c.tecnico2_id ?? null)].filter(Boolean).join(' e ') || 'técnico a definir'}</span>
                         </>
                       ) : <span className="text-faint">sem agenda</span>}
                     </span>

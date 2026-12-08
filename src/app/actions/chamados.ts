@@ -99,12 +99,12 @@ export async function editarChamado(id: string, campos: db.EdicaoChamado): Promi
   })
 }
 
-/** Serviço dividido: troca só o segundo técnico da OS (o banco refaz a comissão, metade pra cada). */
-export async function dividirServico(chamadoId: string, osId: string, tecnico2Id: string | null): Promise<Resultado<null>> {
+/** Técnicos da OS (até 2; com dois o banco refaz a comissão, metade pra cada). */
+export async function tecnicosDaOs(chamadoId: string, osId: string, tecnicoId: string | null, tecnico2Id: string | null): Promise<Resultado<null>> {
   return executa(async () => {
     await exigeSessao()
     const sb = await createClient()
-    const { error } = await sb.from('ordens_servico').update({ tecnico2_id: tecnico2Id || null }).eq('id', osId).eq('chamado_id', chamadoId)
+    const { error } = await sb.from('ordens_servico').update({ tecnico_id: tecnicoId || null, tecnico2_id: tecnico2Id || null }).eq('id', osId).eq('chamado_id', chamadoId)
     if (error) throw new Error(db.traduzErro(error.message))
     revalidatePath(CAMINHO)
     revalidatePath(`${CAMINHO}/${chamadoId}`)
@@ -116,7 +116,7 @@ export async function dividirServico(chamadoId: string, osId: string, tecnico2Id
 export async function mudarStatus(
   id: string,
   status: Exclude<StatusChamado, 'executado'>,
-  dados: Pick<db.EdicaoChamado, 'agendado_data' | 'agendado_hora' | 'tecnico_id' | 'motivo_id' | 'motivo_obs' | 'parceiro' | 'valor_orcamento'
+  dados: Pick<db.EdicaoChamado, 'agendado_data' | 'agendado_hora' | 'tecnico_id' | 'tecnico2_id' | 'motivo_id' | 'motivo_obs' | 'parceiro' | 'valor_orcamento'
     | 'valor_terceirizado' | 'percentual_terceirizado'> = {},
 ): Promise<Resultado<Chamado>> {
   return editarChamado(id, { ...dados, status })
@@ -188,6 +188,10 @@ export async function salvarOrdemServico(e: OsEntrada, iaUso?: UsoIAEntrada | nu
     await exigeSessao()
     const sb = await createClient()
     const os = await salvarOs(sb, e)
+    // os técnicos escolhidos na OS passam a ser os do chamado (agenda, lista, ranking)
+    if (e.tecnico_id !== undefined) {
+      await sb.from('chamados').update({ tecnico_id: e.tecnico_id ?? null, tecnico2_id: e.tecnico2_id ?? null }).eq('id', e.chamado_id)
+    }
     await ligarUsoIA(sb, iaUso, e.chamado_id)
     revalidatePath(CAMINHO)
     revalidatePath(`${CAMINHO}/${e.chamado_id}`)

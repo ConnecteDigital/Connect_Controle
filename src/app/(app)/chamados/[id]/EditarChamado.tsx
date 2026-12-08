@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { dividirServico, editarChamado } from '@/app/actions/chamados'
+import { editarChamado, tecnicosDaOs } from '@/app/actions/chamados'
+import { EscolhaTecnicos } from '@/components/chamado/EscolhaTecnicos'
+import { listaTecnicos } from '@/lib/domain/tecnicos'
 import { consultarCep } from '@/app/actions/clientes'
 import { mascaraTelefone } from '@/lib/domain/telefone'
 import { mascaraCep, limpaCep } from '@/lib/domain/cep'
@@ -33,9 +35,9 @@ export function EditarChamado({ chamado, tecnicos = [], os = null }: {
     Object.fromEntries(CAMPOS.map((c) => [c, (chamado[c] as string | null) ?? ''])) as Record<CampoEdit, string>,
   )
   const set = (c: CampoEdit, valor: string) => setV((x) => ({ ...x, [c]: valor }))
-  const [tecnicoId, setTecnicoId] = useState(chamado.tecnico_id ?? '')
-  const [tecnico2Id, setTecnico2Id] = useState(os?.tecnico2_id ?? '')
-  const responsavelOs = os?.tecnico_id ?? tecnicoId
+  // técnicos (até 2): com OS, valem os da OS
+  const inicial = os ? listaTecnicos(os.tecnico_id, os.tecnico2_id) : listaTecnicos(chamado.tecnico_id, chamado.tecnico2_id)
+  const [tecs, setTecs] = useState<string[]>(inicial)
 
   async function aoCep(valor: string) {
     set('cep', mascaraCep(valor))
@@ -47,15 +49,19 @@ export function EditarChamado({ chamado, tecnicos = [], os = null }: {
   function salvar() {
     start(async () => {
       const campos: Record<string, string | null> = Object.fromEntries(CAMPOS.filter((c) => v[c] !== ((chamado[c] as string | null) ?? '')).map((c) => [c, v[c] || null]))
-      if (tecnicoId !== (chamado.tecnico_id ?? '')) campos.tecnico_id = tecnicoId || null
-      const mudouDivisao = !!os && tecnico2Id !== (os.tecnico2_id ?? '')
-      if (!Object.keys(campos).length && !mudouDivisao) return setAberto(false)
+      const t1 = tecs[0] ?? null
+      const t2 = tecs[1] ?? null
+      if (t1 !== (chamado.tecnico_id ?? null)) campos.tecnico_id = t1
+      if (t2 !== (chamado.tecnico2_id ?? null)) campos.tecnico2_id = t2
+      const mudouOs = !!os && tecs.join() !== inicial.join()
+      if (!Object.keys(campos).length && !mudouOs) return setAberto(false)
       if (Object.keys(campos).length) {
         const r = await editarChamado(chamado.id, campos)
         if (!r.ok) return setErro(r.erro)
       }
-      if (os && mudouDivisao) {
-        const r = await dividirServico(chamado.id, os.id, tecnico2Id || null)
+      // chamado com OS: os técnicos da OS (comissão) acompanham
+      if (os && mudouOs) {
+        const r = await tecnicosDaOs(chamado.id, os.id, t1, t2)
         if (!r.ok) return setErro(r.erro)
       }
       setAberto(false); router.refresh()
@@ -75,21 +81,11 @@ export function EditarChamado({ chamado, tecnicos = [], os = null }: {
           </div>
         }>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-6 sm:grid-cols-3">
-          <Campo label="Técnico" className="sm:col-span-3" dica="Pode deixar a definir e escolher depois (ou na hora de fazer a OS).">
-            <select value={tecnicoId} onChange={(e) => setTecnicoId(e.target.value)} className={inputCls} data-testid="editar-tecnico">
-              <option value="">A definir</option>
-              {tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-            </select>
-          </Campo>
-          {os && (
-            <Campo label="Dividiu o serviço com" className="sm:col-span-3"
-              dica={tecnico2Id ? 'Metade do valor da OS pra cada · cada um ganha a própria comissão' : !tecnicos.some((t) => t.id !== responsavelOs) ? 'Nenhum outro técnico ativo nesta praça. O gestor cadastra ou ativa em Técnicos.' : 'Se outro técnico dividiu esse serviço, escolha aqui.'}>
-              <select value={tecnico2Id} onChange={(e) => setTecnico2Id(e.target.value)} className={inputCls} data-testid="editar-tecnico2">
-                <option value="">Ninguém (só o responsável)</option>
-                {tecnicos.filter((t) => t.id !== responsavelOs).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-              </select>
-            </Campo>
-          )}
+          <div className="sm:col-span-3">
+            <p className="mb-1.5 text-[12px] font-medium text-soft">Técnico <span className="font-normal text-faint">· toque em até 2</span></p>
+            <EscolhaTecnicos tecnicos={tecnicos} valor={tecs} aoMudar={setTecs} aDefinir testid="editar-tecnico" />
+            {!os && tecs.length === 0 && <p className="mt-1.5 text-[11.5px] text-faint">Pode deixar a definir e escolher depois (ou na hora de fazer a OS).</p>}
+          </div>
           {CAMPOS.map((c) => (
             <Campo key={c} label={LABEL[c]} dica={c === 'localizacao' ? 'A localização que o cliente mandou no WhatsApp (link ou coordenadas). Vai no romaneio no lugar da busca pelo endereço.' : undefined} className={c === 'observacoes' || c === 'logradouro' || c === 'referencia' || c === 'localizacao' || c === 'nome_contato' || c === 'problema' ? 'sm:col-span-3' : ''}>
               {c === 'observacoes'

@@ -127,7 +127,7 @@ export type EdicaoChamado = Partial<Pick<Chamado,
   | 'canal' | 'data_contato' | 'hora_contato' | 'turno' | 'turno_manual' | 'nome_contato' | 'telefone'
   | 'cep' | 'logradouro' | 'numero_endereco' | 'complemento' | 'bairro' | 'cidade' | 'uf' | 'referencia'
   | 'regiao_id' | 'regiao_manual' | 'problema' | 'status' | 'motivo_id' | 'motivo_obs' | 'agendado_data'
-  | 'agendado_hora' | 'tecnico_id' | 'valor_orcamento' | 'parceiro' | 'valor_terceirizado' | 'percentual_terceirizado'
+  | 'agendado_hora' | 'tecnico_id' | 'tecnico2_id' | 'valor_orcamento' | 'parceiro' | 'valor_terceirizado' | 'percentual_terceirizado'
   | 'observacoes' | 'pos_venda' | 'localizacao' | 'via_ia'
   | 'cliente_id' | 'praca_id' | 'marca_id' | 'marca_a_confirmar' | 'retorno' | 'retorno_de'>>
 

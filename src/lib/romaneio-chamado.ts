@@ -1,4 +1,5 @@
 import type { Cadastros } from '@/lib/db/cadastros'
+import { nomesTecnicos } from '@/lib/domain/tecnicos'
 import type { Chamado, Empresa } from '@/lib/types'
 import { montaRomaneio, ROMANEIO_PADRAO } from '@/lib/domain/romaneio'
 import { linkWhatsappCompartilhar } from '@/lib/domain/telefone'
@@ -34,7 +35,7 @@ export function romaneioDoChamado(ch: Chamado, cad: Pick<Cadastros, 'marcas' | '
       localizacao: ch.localizacao,
       problema: ch.problema,
       observacoes: ch.observacoes,
-      tecnico: tecnico?.nome ?? null,
+      tecnico: nomesTecnicos(cad.tecnicos, ch.tecnico_id, ch.tecnico2_id),
       atendente: ch.atendente_nome ?? atendente,
     },
     (empresa.config.romaneio_modelo as string | undefined) || ROMANEIO_PADRAO,

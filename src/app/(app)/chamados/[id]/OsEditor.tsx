@@ -11,6 +11,8 @@ import { formataDinheiro, parseDinheiro } from '@/lib/domain/dinheiro'
 import { formataTelefone, linkWhatsappCliente, linkWhatsappCompartilhar } from '@/lib/domain/telefone'
 import { linkAssinatura, textoWhatsappAssinatura } from '@/lib/domain/os-link'
 import { Campo, btn, inputCls } from '@/components/ui'
+import { EscolhaTecnicos } from '@/components/chamado/EscolhaTecnicos'
+import { listaTecnicos } from '@/lib/domain/tecnicos'
 import { Gaveta } from '@/components/Gaveta'
 import { PeekSecao } from '@/components/peek'
 import { FotosChamado } from '@/components/os/FotosChamado'
@@ -43,6 +45,8 @@ interface Props {
   servicos: Servico[]
   tecnicos: { id: string; nome: string }[]
   tecnicoPadrao: string | null
+  /** segundo técnico do chamado (serviço dividido) */
+  tecnico2Padrao?: string | null
   problema: string | null
   dataPadrao: string
   cliente: ClienteOs
@@ -82,10 +86,13 @@ export function OsEditor(p: Props) {
     return padrao ? [novoItem(padrao)] : []
   })
   const [data, setData] = useState(p.os?.data_execucao ?? p.dataPadrao)
-  const [tecnicoId, setTecnicoId] = useState(p.os?.tecnico_id ?? p.tecnicoPadrao ?? '')
+  // técnicos responsáveis (até 2: com dois, metade do valor pra cada)
+  const [tecs, setTecs] = useState<string[]>(() => p.os
+    ? listaTecnicos(p.os.tecnico_id, p.os.tecnico2_id)
+    : listaTecnicos(p.tecnicoPadrao, p.tecnico2Padrao))
+  const tecnicoId = tecs[0] ?? ''
+  const tecnico2Id = tecs[1] ?? ''
   const [equipe, setEquipe] = useState(p.os?.equipe ?? '')
-  // serviço dividido: o outro técnico (cada um ganha o próprio % sobre metade do total)
-  const [tecnico2Id, setTecnico2Id] = useState(p.os?.tecnico2_id ?? '')
   const [desconto, setDesconto] = useState(p.os?.desconto ? virgula(p.os.desconto) : '')
   const [pagamentos, setPagamentos] = useState<LinhaPag[]>(
     p.os?.pagamentos.map((x) => ({ ...x, valor: virgula(x.valor), parcelas: x.parcelas ?? 1, pendente: !!x.pendente, vencimento: x.vencimento ?? '' })) ?? [],
@@ -153,7 +160,7 @@ export function OsEditor(p: Props) {
       }))
     }
     if (s.data) setData(s.data)
-    if (s.tecnicoId) setTecnicoId(s.tecnicoId)
+    if (s.tecnicoId) setTecs((t) => (t.includes(s.tecnicoId!) ? t : [s.tecnicoId!]))
     if (s.equipe.length) setEquipe(s.equipe.join(', '))
     if (s.desconto) setDesconto(virgula(s.desconto))
     if (s.pagamentos.length) setPagamentos(s.pagamentos.map((x) => ({ ...x, valor: virgula(x.valor) })))
@@ -167,22 +174,6 @@ export function OsEditor(p: Props) {
   const pago = pagamentos.reduce((s, x) => s + num(x.valor), 0)
   const aReceber = pagamentos.filter((x) => x.pendente).reduce((s, x) => s + num(x.valor), 0)
   const mudaPag = (k: number, mud: Partial<LinhaPag>) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, ...mud } : y))
-
-  const outros = p.tecnicos.filter((t) => t.id !== tecnicoId && t.id !== tecnico2Id)
-  function escolherDivisao(id: string) {
-    setTecnico2Id(id)
-    // quem divide o serviço não fica também na equipe
-    const nome = p.tecnicos.find((t) => t.id === id)?.nome
-    if (nome && naEquipe(nome)) setEquipe(equipe.split(',').map((x) => x.trim()).filter((x) => x && x !== nome).join(', '))
-  }
-  const naEquipe = (nome: string) => equipe.split(',').map((x) => x.trim()).filter(Boolean).includes(nome)
-  function alternarEquipe(nome: string) {
-    // sem responsável ainda: o primeiro que ela toca é o técnico responsável (não vai para a equipe)
-    const tec = p.tecnicos.find((t) => t.nome === nome)
-    if (!tecnicoId && tec) { setTecnicoId(tec.id); return }
-    const lista = equipe.split(',').map((x) => x.trim()).filter(Boolean)
-    setEquipe((naEquipe(nome) ? lista.filter((x) => x !== nome) : [...lista, nome]).join(', '))
-  }
 
   function salvar() {
     setErro(null)
@@ -199,7 +190,7 @@ export function OsEditor(p: Props) {
       if (achou) {
         tecFinal = achou.id
         equipeFinal = nomes.slice(1).join(', ')
-        setTecnicoId(achou.id)
+        setTecs([achou.id])
         setEquipe(equipeFinal)
       }
     }
@@ -213,7 +204,7 @@ export function OsEditor(p: Props) {
         chamado_id: p.chamadoId,
         data_execucao: data,
         tecnico_id: tecFinal || null,
-        tecnico2_id: tecFinal && tecnico2Id && tecnico2Id !== tecFinal ? tecnico2Id : null,
+        tecnico2_id: tecFinal === tecnicoId && tecnico2Id ? tecnico2Id : null,
         equipe: equipeFinal || null,
         desconto: num(desconto),
         pagamentos: pagamentos.filter((x) => num(x.valor) > 0).map((x) => ({
@@ -334,34 +325,17 @@ export function OsEditor(p: Props) {
           </section>
 
           {/* execução */}
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-            <Campo className="sm:col-span-2" label="Data da execução"><input type="date" value={data} onChange={(e) => setData(e.target.value)} className={inputCls} /></Campo>
-            <Campo className="sm:col-span-2" label="Técnico responsável">
-              <select value={tecnicoId} onChange={(e) => { setTecnicoId(e.target.value); if (e.target.value === tecnico2Id) setTecnico2Id('') }} className={inputCls}>
-                <option value="">—</option>
-                {p.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-              </select>
-            </Campo>
-            <Campo className="col-span-2 sm:col-span-2" label="Dividiu o serviço com" dica={tecnico2Id && tecnicoId ? 'Metade do valor pra cada · cada um ganha a própria comissão' : tecnicoId && !p.tecnicos.some((t) => t.id !== tecnicoId) ? 'Nenhum outro técnico ativo nesta praça. O gestor cadastra ou ativa em Técnicos.' : undefined}>
-              <select data-testid="os-tecnico2" value={tecnico2Id} disabled={!tecnicoId} onChange={(e) => escolherDivisao(e.target.value)} className={`${inputCls} disabled:opacity-50`}>
-                <option value="">Ninguém (só o responsável)</option>
-                {p.tecnicos.filter((t) => t.id !== tecnicoId).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-              </select>
-            </Campo>
-            <Campo className="sm:col-span-3" label="Desconto"><input value={desconto} inputMode="decimal" placeholder="R$" onChange={(e) => setDesconto(e.target.value)} className={`${inputCls} num`} /></Campo>
-            <Campo className="sm:col-span-3" label="Garantia"><input value={garantia} onChange={(e) => setGarantia(e.target.value)} placeholder="ex.: 90 dias" className={inputCls} /></Campo>
-            <div className="col-span-2 sm:col-span-6">
-              <p className="mb-1.5 text-[12px] font-medium text-soft">{tecnicoId ? 'Equipe (também foram)' : 'Quem fez o serviço? Toque no técnico responsável'}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {outros.map((t) => (
-                  <button key={t.id} type="button" onClick={() => alternarEquipe(t.nome)}
-                    className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${naEquipe(t.nome) ? 'bg-ink font-semibold text-on-ink' : 'bg-chip text-soft hover:text-fg'}`}>
-                    {t.nome}
-                  </button>
-                ))}
-                <input value={equipe} onChange={(e) => setEquipe(e.target.value)} placeholder="ou escreva (ex.: ajudante Victor)" className={`${inputCls} h-8 w-auto min-w-[200px] flex-1 text-[12.5px]`} />
-              </div>
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Campo className="col-span-2 sm:col-span-1" label="Data da execução"><input type="date" value={data} onChange={(e) => setData(e.target.value)} className={inputCls} /></Campo>
+            <Campo label="Desconto"><input value={desconto} inputMode="decimal" placeholder="R$" onChange={(e) => setDesconto(e.target.value)} className={`${inputCls} num`} /></Campo>
+            <Campo label="Garantia"><input value={garantia} onChange={(e) => setGarantia(e.target.value)} placeholder="ex.: 90 dias" className={inputCls} /></Campo>
+            <div className="col-span-2 sm:col-span-3">
+              <p className="mb-1.5 text-[12px] font-medium text-soft">Técnico responsável <span className="font-normal text-faint">· toque em até 2</span></p>
+              <EscolhaTecnicos tecnicos={p.tecnicos} valor={tecs} aoMudar={setTecs} testid="os-tecnicos" />
             </div>
+            <Campo className="col-span-2 sm:col-span-3" label="Equipe / ajudantes (também foram, sem comissão)">
+              <input value={equipe} onChange={(e) => setEquipe(e.target.value)} placeholder="ex.: ajudante Victor" className={inputCls} />
+            </Campo>
           </section>
 
           {/* pagamento */}

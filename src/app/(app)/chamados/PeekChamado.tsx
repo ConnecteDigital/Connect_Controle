@@ -24,6 +24,8 @@ import type { RomaneioPronto } from '@/lib/romaneio-chamado'
 import { geoUsavel, type GeoChamado } from '@/lib/domain/geo'
 import { atendePraca, type Cadastros } from '@/lib/db/cadastros'
 import type { ChamadoCompleto } from '@/lib/db/chamados'
+import { listaTecnicos, nomesTecnicos } from '@/lib/domain/tecnicos'
+import { EscolhaTecnicos } from '@/components/chamado/EscolhaTecnicos'
 import type { Chamado, HistoricoChamado, StatusChamado } from '@/lib/types'
 
 const ETAPAS: StatusChamado[] = ['chamado', 'agendado', 'no_local', 'executado']
@@ -31,7 +33,7 @@ const DIA = ['', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']
 const CAMPO_LABEL: Record<string, string> = {
   nome_contato: 'nome', telefone: 'telefone', cep: 'CEP', logradouro: 'rua', numero_endereco: 'número',
   complemento: 'complemento', bairro: 'bairro', cidade: 'cidade', uf: 'UF', referencia: 'referência',
-  problema: 'problema', agendado_data: 'data agendada', agendado_hora: 'hora agendada', tecnico_id: 'técnico',
+  problema: 'problema', agendado_data: 'data agendada', agendado_hora: 'hora agendada', tecnico_id: 'técnico', tecnico2_id: '2º técnico',
   valor_orcamento: 'valor do orçamento', motivo_id: 'motivo', motivo_obs: 'obs. do motivo', parceiro: 'parceiro',
   valor_terceirizado: 'valor terceirizado', percentual_terceirizado: '% terceirizado', receita_terceirizado: 'receita terceirizado',
   observacoes: 'observações', canal: 'canal', data_contato: 'data do contato', hora_contato: 'hora do contato',
@@ -166,13 +168,13 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
               .sort((a, b) => (a.praca!.ordem - b.praca!.ordem) || (a.marca!.ordem - b.marca!.ordem))
               .map((b) => ({ praca_id: b.praca_id, marca_id: b.marca_id, nome: `${b.praca!.nome} · ${b.marca!.nome_curto ?? b.marca!.nome}` }))} />
         ) : c.agendado_data ? (
-          <Proximo titulo={`Agendado · ${quando(c.agendado_data, c.agendado_hora, hoje)}`}><p className="mt-1 text-[13px]">{tecnicosPraca.find((t) => t.id === c.tecnico_id)?.nome ?? 'Técnico a definir'}</p></Proximo>
+          <Proximo titulo={`Agendado · ${quando(c.agendado_data, c.agendado_hora, hoje)}`}><p className="mt-1 text-[13px]">{nomesTecnicos(tecnicosPraca, c.tecnico_id, c.tecnico2_id) ?? 'Técnico a definir'}</p></Proximo>
         ) : null}
 
         {completo && podeOperar && (
           <div className="mt-4">
             <OsEditor key={completo.os ? `${completo.os.id}-${completo.os.total}-${completo.os.valor_pago}-${completo.os.itens.length}-${completo.os.tecnico2_id ?? ''}` : 'nova'}
-              chamadoId={c.id} empresaId={c.empresa_id} numeroChamado={c.numero} os={completo.os} servicos={cad.servicos} tecnicos={tecnicosPraca} tecnicoPadrao={c.tecnico_id}
+              chamadoId={c.id} empresaId={c.empresa_id} numeroChamado={c.numero} os={completo.os} servicos={cad.servicos} tecnicos={tecnicosPraca} tecnicoPadrao={c.tecnico_id} tecnico2Padrao={c.tecnico2_id}
               problema={c.problema} dataPadrao={c.agendado_data ?? c.data_contato ?? hoje}
               cliente={{ id: c.cliente_id, nome: c.nome_contato, telefone: c.telefone, endereco, cpf_cnpj: completo.cliente_cpf ?? null }}
               aberto={osAberta} aoMudarAberto={setOsAberta} />
@@ -316,14 +318,14 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
 
   const [agData, setAgData] = useState(c.agendado_data ?? hoje)
   const [agHora, setAgHora] = useState(() => c.agendado_hora?.slice(0, 5) ?? horaSP())
-  const [tecnicoId, setTecnicoId] = useState(c.tecnico_id ?? '')
+  const [tecs, setTecs] = useState<string[]>(listaTecnicos(c.tecnico_id, c.tecnico2_id))
   const [motivoId, setMotivoId] = useState('')
   const [motivoObs, setMotivoObs] = useState('')
   const [valor, setValor] = useState('')
   const [parceiro, setParceiro] = useState(c.parceiro ?? '')
   const [pct, setPct] = useState(String(c.percentual_terceirizado ?? 50))
 
-  const tecnico = tecnicos.find((t) => t.id === c.tecnico_id)?.nome
+  const tecnico = nomesTecnicos(tecnicos, c.tecnico_id, c.tecnico2_id)
   const motivosDe = (s: string) => motivos.filter((m) => m.status === s)
 
   function aplicar(s: Alvo, dados: Parameters<typeof mudarStatus>[2] = {}) {
@@ -361,7 +363,7 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
       return
     }
     const dados: Parameters<typeof mudarStatus>[2] = {}
-    if (alvo === 'agendado') Object.assign(dados, { agendado_data: agData, agendado_hora: agHora || null, tecnico_id: tecnicoId || null })
+    if (alvo === 'agendado') Object.assign(dados, { agendado_data: agData, agendado_hora: agHora || null, tecnico_id: tecs[0] ?? null, tecnico2_id: tecs[1] ?? null })
     if (motivoId || motivoObs) Object.assign(dados, { motivo_id: motivoId || null, motivo_obs: motivoObs || null })
     if (alvo === 'orcamento' && valor) dados.valor_orcamento = parseDinheiro(valor)
     if (alvo === 'terceirizado') Object.assign(dados, { parceiro: parceiro || null, valor_terceirizado: parseDinheiro(valor), percentual_terceirizado: Number(pct) || 50 })
@@ -405,23 +407,18 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
               <Copy size={15} /> {romaneio?.grupo ? 'Copiar e abrir grupo' : 'Copiar'}
             </button>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-1.5" data-testid="tecnico-rapido">
-            <span className="mr-0.5 text-[12px] font-medium text-soft">Técnico</span>
-            {[{ id: '', nome: 'A definir' }, ...tecnicos].map((t) => (
-              <button key={t.id || 'nenhum'} type="button" disabled={pendente}
-                onClick={() => {
-                  if ((c.tecnico_id ?? '') === t.id) return
-                  start(async () => {
-                    const r = await editarChamado(c.id, { tecnico_id: t.id || null })
-                    if (!r.ok) return setErro(r.erro)
-                    toast(t.id ? `Técnico: ${t.nome}` : 'Técnico a definir')
-                    router.refresh()
-                  })
-                }}
-                className={`h-7 rounded-full px-2.5 text-[12px] transition-colors ${(c.tecnico_id ?? '') === t.id ? 'bg-ink font-semibold text-on-ink' : 'bg-surface text-soft shadow-[0_0_0_1px_var(--border)] hover:text-fg'}`}>
-                {t.nome}
-              </button>
-            ))}
+          <div className="mt-3" data-testid="tecnico-rapido">
+            <p className="mb-1.5 text-[12px] font-medium text-soft">Técnico <span className="font-normal text-faint">· toque em até 2</span></p>
+            <EscolhaTecnicos tecnicos={tecnicos} valor={listaTecnicos(c.tecnico_id, c.tecnico2_id)} aDefinir tamanho="p" fundo="surface" testid="tecnico-rapido-chips"
+              aoMudar={(ids) => {
+                if (pendente) return
+                start(async () => {
+                  const r = await editarChamado(c.id, { tecnico_id: ids[0] ?? null, tecnico2_id: ids[1] ?? null })
+                  if (!r.ok) return setErro(r.erro)
+                  toast(ids.length ? `Técnico: ${nomesTecnicos(tecnicos, ids[0], ids[1])}` : 'Técnico a definir')
+                  router.refresh()
+                })
+              }} />
           </div>
           <p className="mt-2 text-[11.5px] text-faint">{enviado ? `Enviado ${new Date(enviado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : 'Ainda não enviado ao técnico'}</p>
         </Proximo>
@@ -618,15 +615,8 @@ function Funil({ c, tecnicos, motivos, hoje, romaneio, destaque, podeExcluir, ao
           <Campo label="Data"><input type="date" value={agData} onChange={(e) => setAgData(e.target.value)} className={`${inputCls} bg-surface`} /></Campo>
           <Campo label="Hora"><input type="time" value={agHora} onChange={(e) => setAgHora(e.target.value)} className={`${inputCls} bg-surface`} /></Campo>
         </div>
-        <p className="mb-1.5 mt-3 text-[12px] font-medium text-soft">Técnico</p>
-        <div className="flex flex-wrap gap-1.5">
-          {[{ id: '', nome: 'A definir' }, ...tecnicos].map((t) => (
-            <button key={t.id || 'nenhum'} type="button" onClick={() => setTecnicoId(t.id)}
-              className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${tecnicoId === t.id ? 'bg-ink font-semibold text-on-ink' : 'bg-surface text-soft shadow-[0_0_0_1px_var(--border)] hover:text-fg'}`}>
-              {t.nome}
-            </button>
-          ))}
-        </div>
+        <p className="mb-1.5 mt-3 text-[12px] font-medium text-soft">Técnico <span className="font-normal text-faint">· toque em até 2</span></p>
+        <EscolhaTecnicos tecnicos={tecnicos} valor={tecs} aoMudar={setTecs} aDefinir fundo="surface" testid="agendar-tecnicos" />
         <div className="mt-3.5 flex gap-2">
           <button type="button" disabled={pendente} onClick={confirmar} className={`${btn.primario} flex-1`} data-testid="confirmar-acao">{pendente ? 'Salvando…' : c.status === 'agendado' ? 'Salvar nova data' : 'Agendar'}</button>
           <button type="button" onClick={() => setAlvo(null)} className={btn.fantasma}>Voltar</button>

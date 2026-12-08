@@ -126,7 +126,7 @@ export function montarInicio(e: EntradaInicio): DadosInicio {
         cliente: v.nome_contato || 'Sem nome',
         detalhe: [v.problema, v.bairro || v.cidade].filter(Boolean).join(' · '),
         status: v.status,
-        tecnico: v.tecnico_id ? nomeTec.get(v.tecnico_id) ?? 'Técnico' : null,
+        tecnico: v.tecnico_id ? [v.tecnico_id, v.tecnico2_id].filter(Boolean).map((id) => nomeTec.get(id!) ?? 'Técnico').join(' e ') : null,
         atrasado: v.agendado_data === hoje && !!hora && hora < agora,
         marca: tag(v.marca_id),
       }

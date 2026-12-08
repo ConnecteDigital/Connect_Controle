@@ -182,6 +182,8 @@ export interface Chamado extends Endereco {
   agendado_data: string | null
   agendado_hora: string | null
   tecnico_id: string | null
+  /** segundo técnico responsável (serviço dividido, metade pra cada) */
+  tecnico2_id?: string | null
   valor_orcamento: number | null
   parceiro: string | null
   /** terceirizado: valor do serviço feito pelo parceiro */
@@ -229,6 +231,7 @@ export type NovoChamado = Partial<Endereco> & {
   agendado_data?: string | null
   agendado_hora?: string | null
   tecnico_id?: string | null
+  tecnico2_id?: string | null
   valor_orcamento?: number | null
   motivo_id?: string | null
   motivo_obs?: string | null

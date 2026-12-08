@@ -100,7 +100,7 @@ export function montarAgenda(e: EntradaAgenda): DadosAgenda {
     problema: v.problema,
     endereco: [[v.logradouro, v.numero_endereco].filter(Boolean).join(', '), v.bairro || v.cidade].filter(Boolean).join(' · '),
     bairro: v.bairro || v.cidade,
-    tecnico: v.tecnico_id ? nomeTec.get(v.tecnico_id) ?? 'Técnico inativo' : null,
+    tecnico: v.tecnico_id ? [v.tecnico_id, v.tecnico2_id].filter(Boolean).map((id) => nomeTec.get(id!) ?? 'Técnico inativo').join(' e ') : null,
     status: v.status,
     marca: tag(v.marca_id),
   }))
