@@ -414,10 +414,10 @@ export function abaDaNota(o: Pick<OsNota, 'nota'>): AbaNota {
 }
 
 /** OS executadas no período com a nota (se houver). */
-export async function listarOsNotas(sb: SupabaseClient, f: FiltroFin): Promise<OsNota[]> {
+export async function listarOsNotas(sb: SupabaseClient, f: FiltroFin, ambiente?: 'homologacao' | 'producao'): Promise<OsNota[]> {
   let q = sb
     .from('ordens_servico')
-    .select('id,numero,data_execucao,total,status_pagamento, chamado:chamados!inner(nome_contato,bairro,cidade,problema,praca_id,marca_id,excluido_em), notas:notas_fiscais(id,status,numero,emitida_em,mensagem,created_at)')
+    .select('id,numero,data_execucao,total,status_pagamento, chamado:chamados!inner(nome_contato,bairro,cidade,problema,praca_id,marca_id,excluido_em), notas:notas_fiscais(id,status,numero,emitida_em,mensagem,created_at,ambiente)')
     .gte('data_execucao', f.inicio)
     .lte('data_execucao', f.fim)
     .is('chamado.excluido_em', null)
@@ -426,7 +426,7 @@ export async function listarOsNotas(sb: SupabaseClient, f: FiltroFin): Promise<O
   if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)
   const { data, error } = await q
   if (error) throw new Error(error.message)
-  type NotaLinha = NonNullable<OsNota['nota']> & { created_at: string }
+  type NotaLinha = NonNullable<OsNota['nota']> & { created_at: string; ambiente: string }
   type Linha = {
     id: string; numero: string | null; data_execucao: string; total: unknown; status_pagamento: OsNota['status_pagamento']
     chamado: { nome_contato: string | null; bairro: string | null; cidade: string | null; problema: string | null; praca_id: string; marca_id: string } | null
@@ -434,7 +434,8 @@ export async function listarOsNotas(sb: SupabaseClient, f: FiltroFin): Promise<O
   }
   return ((data ?? []) as unknown as Linha[]).map((o) => {
     // a nota que vale: a não cancelada; senão a mais recente
-    const notas = [...(o.notas ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))
+    // só as notas do ambiente em uso (as de teste não contam na produção)
+    const notas = [...(o.notas ?? [])].filter((x) => !ambiente || x.ambiente === ambiente).sort((a, b) => b.created_at.localeCompare(a.created_at))
     const nota = notas.find((x) => x.status !== 'cancelada') ?? notas[0] ?? null
     return {
       os_id: o.id, numero: o.numero, data_execucao: o.data_execucao, total: n(o.total), status_pagamento: o.status_pagamento,

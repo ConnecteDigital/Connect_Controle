@@ -19,7 +19,7 @@ export const PAPEL_LABEL: Record<Papel, string> = {
 /** A ordem importa: os 7 primeiros vão na pílula do topo, o resto em "Mais". */
 const ACESSO: Record<Papel, Modulo[]> = {
   master: ['inicio', 'chamados', 'agenda', 'orcamentos', 'os', 'financeiro', 'painel', 'relatorios', 'clientes', 'comissoes', 'notas', 'tecnicos', 'configuracoes', 'ia'],
-  atendente: ['inicio', 'chamados', 'agenda', 'orcamentos', 'os', 'clientes'],
+  atendente: ['inicio', 'chamados', 'agenda', 'orcamentos', 'os', 'notas', 'clientes'],
   // financeiro: contas, baixa de comissão dos técnicos e notas (sem dashboard de desempenho)
   financeiro: ['financeiro', 'comissoes', 'os', 'notas'],
   visualizador: ['painel', 'relatorios'],
@@ -39,6 +39,8 @@ export function modulosDe(papel: Papel): Modulo[] {
 export const podeOperar = (p: Papel) => p === 'master' || p === 'atendente' || p === 'coordenador'
 /** Pode mexer no financeiro, pagamento de OS e comissões. */
 export const podeFinanceiro = (p: Papel) => p === 'master' || p === 'financeiro'
+/** Emite nota fiscal (a configuração do certificado é só do master). */
+export const podeEmitirNota = (p: Papel) => p === 'master' || p === 'atendente' || p === 'financeiro'
 /** Vê a rede toda (atendente vê só a linha em que está). */
 export const veRedeToda = (p: Papel) => p !== 'atendente'
 

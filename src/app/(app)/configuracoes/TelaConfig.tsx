@@ -17,6 +17,8 @@ import { TURNO_LABEL, turnoDe } from '@/lib/domain/turno'
 import type { SiteConfig, Usuario } from '@/lib/db/config'
 import type { HorarioComercial, Marca, Papel, Praca } from '@/lib/types'
 import { Editavel, InterruptorSalvo } from './Editavel'
+import { AbaNotaFiscal } from './AbaNotaFiscal'
+import type { ConfigNota } from '@/lib/db/notas'
 
 
 export interface TelaConfigProps {
@@ -33,6 +35,7 @@ export interface TelaConfigProps {
   romaneioModelo: string | null
   /** yyyy-mm-dd, para o exemplo do romaneio */
   hoje: string
+  configNota: ConfigNota | null
 }
 
 const PAPEIS: Papel[] = ['master', 'coordenador', 'atendente', 'financeiro', 'visualizador']
@@ -46,7 +49,7 @@ const PAPEL_COR: Record<Papel, string> = {
 const PLURAL: Record<Papel, string> = { master: 'masters', atendente: 'atendentes', financeiro: 'financeiros', visualizador: 'visualizadores', coordenador: 'coordenadoras' }
 const PAPEL_DICA: Record<Papel, string> = {
   master: 'Tudo, inclusive usuários, técnicos e configurações.',
-  atendente: 'Chamados, agenda, orçamentos, clientes e OS da linha em que está.',
+  atendente: 'Chamados, agenda, orçamentos, clientes, OS e notas fiscais da linha em que está.',
   financeiro: 'Financeiro, pagamento de OS, comissões, notas e relatórios.',
   visualizador: 'Só olha o painel e os relatórios.',
   coordenador: 'Vê chamados, agenda, OS, painel e relatórios de todas as bases, sem criar nem alterar.',
@@ -83,6 +86,7 @@ export function TelaConfig(p: TelaConfigProps) {
           {aba === 'usuarios' && <AbaUsuarios usuarios={p.usuarios} comEmail={p.comEmail} eu={p.eu} />}
           {aba === 'marcas' && <AbaMarcas marcas={p.marcas} />}
           {aba === 'pracas' && <AbaPracas pracas={p.pracas} sites={p.sites} marcas={p.marcas} />}
+          {aba === 'nota' && <AbaNotaFiscal config={p.configNota} hoje={p.hoje} />}
           {aba === 'horario' && <AbaHorario horario={p.horario} modelo={p.romaneioModelo} hoje={p.hoje} marca={p.marcas[0]?.nome_curto ?? 'SOS'} praca={p.pracas[0]?.nome ?? 'Rio de Janeiro'} />}
         </motion.div>
       </AnimatePresence>
