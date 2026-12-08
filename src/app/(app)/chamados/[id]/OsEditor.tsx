@@ -2,20 +2,20 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CheckCircle2, FileText, Plus, Send, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, Send, Sparkles, X } from 'lucide-react'
 import Link from 'next/link'
 import { salvarOrdemServico } from '@/app/actions/chamados'
 import { editarCliente } from '@/app/actions/clientes'
-import { mascaraCpfCnpj } from '@/lib/domain/documento'
-import { descricaoServico } from '@/lib/domain/modelo-texto'
+import { documentoValido, mascaraCpfCnpj } from '@/lib/domain/documento'
 import { formataDinheiro, parseDinheiro } from '@/lib/domain/dinheiro'
 import { formataTelefone, linkWhatsappCliente, linkWhatsappCompartilhar } from '@/lib/domain/telefone'
 import { linkAssinatura, textoWhatsappAssinatura } from '@/lib/domain/os-link'
-import { Campo, btn, inputCls, textareaCls } from '@/components/ui'
+import { Campo, btn, inputCls } from '@/components/ui'
 import { Gaveta } from '@/components/Gaveta'
 import { PeekSecao } from '@/components/peek'
 import { FotosChamado } from '@/components/os/FotosChamado'
 import { PreencherComIA } from '@/components/chamado/PreencherComIA'
+import { EQUIPAMENTOS, ItensServico, catalogoServicos, itemSalvo, nomeServico, novoItemServico, textoDoItem, virgula, type ItemServico } from '@/components/os/ItensServico'
 import { normalizaOS, type ContextoOS, type RespostaOS, type SugestaoOS } from '@/lib/domain/ia-os'
 import type { Campos } from '@/lib/domain/ia-uso'
 import type { OrigemIA } from '@/components/chamado/PreencherComIA'
@@ -25,25 +25,7 @@ const METODOS: { v: MetodoPagamento; l: string }[] = [
   { v: 'pix', l: 'PIX' }, { v: 'dinheiro', l: 'Dinheiro' }, { v: 'cartao_credito', l: 'Crédito' },
   { v: 'cartao_debito', l: 'Débito' }, { v: 'boleto', l: 'Boleto' },
 ]
-const ROTULO_CAMPO: Record<string, string> = { local: 'Tubulação / local', equipamento: 'Equipamento' }
-/** Modelo de texto quando o serviço é cobrado por metro. */
-function modeloMetro(modelo: string): string {
-  if (modelo.includes('{quantidade}')) return modelo
-  const m = modelo.replace(/,?\s*ao custo de \{valor\}\.?/, ' ao custo de {valor_unitario} por metro linear, foram utilizados {quantidade} metros, totalizando {valor}.')
-  return m !== modelo ? m : `${modelo} Foram utilizados {quantidade} metros a {valor_unitario} o metro, totalizando {valor}.`
-}
-const nomeServico = (nome: string) => nome.replace(/\s*\(valor fechado\)\s*/i, '')
-const EQUIPAMENTOS = ['Roto Rooter', 'Hidrojateamento', 'Roto Rooter e Hidrojateamento', 'Hidromax', 'Caminhão de sucção']
-
-interface ItemEdit {
-  servico_id: string | null
-  campos: Record<string, string>
-  descricao: string
-  manual: boolean
-  quantidade: string
-  unidade: string
-  valor: string
-}
+type ItemEdit = ItemServico
 
 export interface ClienteOs {
   id: string | null
@@ -69,7 +51,6 @@ interface Props {
   aoMudarAberto: (v: boolean) => void
 }
 
-const virgula = (n: number | string) => String(n).replace('.', ',')
 
 /**
  * Ordem de serviço do chamado aprovado. Abre já com o serviço puxado do
@@ -88,26 +69,14 @@ export function OsEditor(p: Props) {
   const num = (s: string) => parseDinheiro(s) ?? 0
   const qtd = (s: string) => Number(s.replace(',', '.')) || 0
 
-  function textoAuto(i: ItemEdit): string {
-    const sv = p.servicos.find((s) => s.id === i.servico_id)
-    if (!sv) return i.descricao
-    const modelo = i.unidade === 'M' && sv.modelo_texto ? modeloMetro(sv.modelo_texto) : sv.modelo_texto
-    return descricaoServico(modelo, sv.nome, i.campos, qtd(i.quantidade), num(i.valor), i.unidade)
-  }
-  const catalogo = p.servicos.filter((s) => !/por metro/i.test(s.nome))
-  function novoItem(sv: Servico): ItemEdit {
-    const campos = Object.fromEntries(sv.campos.map((c) => [c, c === 'local' ? (p.problema ?? '').toLowerCase() : c === 'equipamento' ? 'Roto Rooter' : '']))
-    const n: ItemEdit = { servico_id: sv.id, campos, descricao: '', manual: false, quantidade: '1', unidade: sv.unidade,
-      valor: sv.valor_padrao ? virgula(sv.valor_padrao) : '' }
-    n.descricao = textoAuto(n)
-    return n
-  }
+  const textoAuto = (i: ItemEdit) => textoDoItem(i, p.servicos)
+  const catalogo = catalogoServicos(p.servicos)
+  const novoItem = (sv: Servico) => novoItemServico(sv, p.servicos, p.problema)
 
   // OS nova: já começa com o serviço do "o que entupiu"
   const [itens, setItens] = useState<ItemEdit[]>(() => {
     if (p.os) {
-      return p.os.itens.map((i) => ({ servico_id: i.servico_id, campos: {}, descricao: i.descricao, manual: true,
-        quantidade: virgula(i.quantidade), unidade: i.unidade, valor: virgula(i.valor_unitario) }))
+      return p.os.itens.map(itemSalvo)
     }
     const padrao = p.servicos.find((s) => /^desobstru/i.test(s.nome) && !/por metro/i.test(s.nome)) ?? p.servicos[0]
     return padrao ? [novoItem(padrao)] : []
@@ -196,21 +165,6 @@ export function OsEditor(p: Props) {
   const aReceber = pagamentos.filter((x) => x.pendente).reduce((s, x) => s + num(x.valor), 0)
   const mudaPag = (k: number, mud: Partial<LinhaPag>) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, ...mud } : y))
 
-  function atualizar(idx: number, mud: Partial<ItemEdit>) {
-    setItens((lista) => lista.map((i, k) => {
-      if (k !== idx) return i
-      const n = { ...i, ...mud }
-      if (!n.manual) n.descricao = textoAuto(n)
-      return n
-    }))
-  }
-  function adicionar(servicoId: string) {
-    const sv = p.servicos.find((s) => s.id === servicoId)
-    if (sv) setItens((l) => [...l, novoItem(sv)])
-  }
-  function adicionarTaxa() {
-    setItens((l) => [...l, { servico_id: null, campos: {}, descricao: 'Taxa de visita técnica / deslocamento', manual: true, quantidade: '1', unidade: 'UN', valor: '' }])
-  }
   const outros = p.tecnicos.filter((t) => t.id !== tecnicoId)
   const naEquipe = (nome: string) => equipe.split(',').map((x) => x.trim()).filter(Boolean).includes(nome)
   function alternarEquipe(nome: string) {
@@ -357,75 +311,16 @@ export function OsEditor(p: Props) {
             </div>
             <Campo label="CPF / CNPJ do cliente" dica={p.cliente.id ? 'fica salvo na ficha do cliente' : 'cliente sem ficha: não será salvo'}>
               <input value={cpf} onChange={(e) => setCpf(mascaraCpfCnpj(e.target.value))} inputMode="numeric" placeholder="opcional" className={`${inputCls} num bg-surface`} />
+              {[11, 14].includes(cpf.replace(/\D/g, '').length) && !documentoValido(cpf) && (
+                <span className="mt-1 block text-[11.5px] text-warning">não confere — confira os números (salva assim mesmo)</span>
+              )}
             </Campo>
           </section>
 
-          {/* serviços */}
+          {/* serviços (mesmo bloco do orçamento) */}
           <section className="flex flex-col gap-3">
             <p className="font-display text-[11.5px] font-semibold uppercase tracking-[0.06em] text-faint">Serviços</p>
-            {itens.map((i, idx) => {
-              const sv = p.servicos.find((s) => s.id === i.servico_id)
-              return (
-                <div key={idx} className="rounded-[20px] bg-surface-2 p-4 shadow-[inset_0_0_0_1px_var(--border)]">
-                  <div className="mb-3 flex items-center justify-between gap-2 text-[13.5px] font-semibold">
-                    <select value={i.servico_id ?? ''} aria-label="Tipo de serviço"
-                      onChange={(e) => {
-                        const nv = p.servicos.find((s) => s.id === e.target.value)
-                        if (nv) setItens((l) => l.map((x, k) => (k === idx ? { ...novoItem(nv), valor: x.valor, quantidade: nv.unidade === x.unidade ? x.quantidade : '1' } : x)))
-                        else atualizar(idx, { servico_id: null, manual: true, campos: {} })
-                      }}
-                      className="min-w-0 flex-1 rounded-full bg-transparent py-1 font-semibold outline-none">
-                      {catalogo.map((s) => <option key={s.id} value={s.id}>{nomeServico(s.nome)}</option>)}
-                      {sv && !catalogo.includes(sv) && <option value={sv.id}>{nomeServico(sv.nome)}</option>}
-                      <option value="">{sv ? 'Item livre' : (i.descricao.startsWith('Taxa') ? 'Taxa' : 'Item livre')}</option>
-                    </select>
-                    <button type="button" aria-label="Remover serviço" className="grid size-7 place-items-center rounded-full text-faint hover:bg-chip hover:text-negative" onClick={() => setItens((l) => l.filter((_, k) => k !== idx))}><X size={14} /></button>
-                  </div>
-                  <div className="mb-3 inline-flex rounded-full bg-chip p-[3px]" role="radiogroup" aria-label="Cobrança">
-                    {([['UN', 'Valor fechado'], ['M', 'Por metro']] as const).map(([u, l]) => (
-                      <button key={u} type="button" role="radio" aria-checked={(i.unidade === 'M') === (u === 'M')}
-                        onClick={() => atualizar(idx, { unidade: u, quantidade: u === 'UN' ? '1' : i.unidade === 'M' ? i.quantidade : '' })}
-                        className={`h-8 rounded-full px-3.5 text-[12.5px] transition-colors ${(i.unidade === 'M') === (u === 'M') ? 'bg-surface font-semibold text-fg shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-soft hover:text-fg'}`}>
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {Object.keys(i.campos).map((c) => (
-                      <Campo key={c} label={ROTULO_CAMPO[c] ?? c} className="col-span-2">
-                        <input value={i.campos[c]} list={c === 'equipamento' ? 'os-equipamentos' : undefined}
-                          onChange={(e) => atualizar(idx, { campos: { ...i.campos, [c]: e.target.value } })} className={`${inputCls} bg-surface`} />
-                      </Campo>
-                    ))}
-                    {i.unidade === 'M' && (
-                      <Campo label="Metros">
-                        <input value={i.quantidade} inputMode="decimal" placeholder="ex.: 5,4" onChange={(e) => atualizar(idx, { quantidade: e.target.value })} className={`${inputCls} num bg-surface`} />
-                      </Campo>
-                    )}
-                    <Campo label={i.unidade === 'M' ? 'Valor do metro' : 'Valor do serviço'}>
-                      <input data-testid="os-valor" value={i.valor} inputMode="decimal" placeholder="R$" onChange={(e) => atualizar(idx, { valor: e.target.value })} className={`${inputCls} num bg-surface`} />
-                    </Campo>
-                  </div>
-                  <Campo label={i.manual ? 'Descrição (editada à mão)' : 'Descrição (montada sozinha)'} className="mt-2">
-                    <textarea rows={2} value={i.descricao} onChange={(e) => atualizar(idx, { descricao: e.target.value, manual: true })} className={`${textareaCls} bg-surface`} />
-                  </Campo>
-                  <p className="num mt-1.5 text-right text-[12.5px] text-soft">{i.quantidade} × {formataDinheiro(num(i.valor))} = <b className="text-fg">{formataDinheiro(qtd(i.quantidade) * num(i.valor))}</b></p>
-                </div>
-              )
-            })}
-            <datalist id="os-equipamentos">{EQUIPAMENTOS.map((e) => <option key={e} value={e} />)}</datalist>
-            <div className="flex flex-wrap gap-1.5">
-              {catalogo.map((s) => (
-                <button key={s.id} type="button" onClick={() => adicionar(s.id)} className="inline-flex h-8 items-center gap-1 rounded-full bg-chip px-3 text-[12.5px] text-soft hover:text-fg">
-                  <Plus size={13} /> {nomeServico(s.nome)}
-                </button>
-              ))}
-              <button type="button" onClick={adicionarTaxa} className="inline-flex h-8 items-center gap-1 rounded-full bg-chip px-3 text-[12.5px] text-soft hover:text-fg"><Plus size={13} /> Taxa</button>
-              <button type="button" className="inline-flex h-8 items-center gap-1 rounded-full bg-chip px-3 text-[12.5px] text-soft hover:text-fg"
-                onClick={() => setItens((l) => [...l, { servico_id: null, campos: {}, descricao: '', manual: true, quantidade: '1', unidade: 'UN', valor: '' }])}>
-                <Plus size={13} /> Item livre
-              </button>
-            </div>
+            <ItensServico itens={itens} setItens={setItens} servicos={p.servicos} problema={p.problema} />
           </section>
 
           {/* execução */}

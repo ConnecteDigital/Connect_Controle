@@ -127,6 +127,8 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
   const [motivoId, setMotivoId] = useState('')
   const [motivoObs, setMotivoObs] = useState('')
   const [cpf, setCpf] = useState('')
+  // CPF/CNPJ que não confere: avisa uma vez; se ela salvar de novo com o mesmo número, salva
+  const [cpfAceito, setCpfAceito] = useState('')
   const [regiaoId, setRegiaoId] = useState('')
   const zonas = dados.regioes.filter((r) => r.praca_id === dados.contexto.praca_id)
   const cidadesPraca = dados.pracasPorCidade.find((p) => p.id === dados.contexto.praca_id)?.cidades ?? null
@@ -283,7 +285,11 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
     if (!normalizaTelefone(telefone) && !nome.trim()) return setErro('Informe o telefone ou o nome do cliente.')
     if (situacao === 'agendado' && !agData) return setErro('Informe a data do agendamento.')
     if (situacao === 'recusado' && !motivoId) return setErro('Escolha o motivo da recusa.')
-    if (cpf.trim() && !documentoValido(cpf)) return setErro('CPF/CNPJ inválido — confira os números.')
+    const cpfDig = cpf.replace(/\D/g, '')
+    if (cpfDig && !documentoValido(cpfDig) && cpfAceito !== cpfDig) {
+      setCpfAceito(cpfDig)
+      return setErro(`O ${cpfDig.length > 11 ? 'CNPJ' : 'CPF'} ${cpf} não confere (os últimos dígitos não batem). Confira com o cliente. Se é esse mesmo que ele mandou, clique em Salvar de novo.`)
+    }
     if (cidadesPraca && !cidade.trim()) return setErro('Escolha a cidade do chamado.')
     const motivo = dados.motivosRecusa.find((m) => m.id === motivoId)
     // aprovado nasce como chamado e a OS abre em seguida (ao salvar a OS ele vira executado)
@@ -402,6 +408,9 @@ export function ChamadoRapido({ dados, aoSalvar, idForm = 'form-chamado', aoMuda
           <Campo label="CPF / CNPJ">
             <input data-testid="cpf" value={cpf} onChange={(e) => setCpf(mascaraCpfCnpj(e.target.value))} inputMode="numeric"
               placeholder="CPF ou CNPJ" className={`${inputCls} num`} />
+            {[11, 14].includes(cpf.replace(/\D/g, '').length) && !documentoValido(cpf) && (
+              <span className="mt-1 block text-[11.5px] text-warning" data-testid="cpf-aviso">não confere — confira os números</span>
+            )}
           </Campo>
           {cidadesPraca && (
             <div className="min-w-0">
