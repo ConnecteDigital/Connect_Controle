@@ -28,6 +28,8 @@ export interface UltimaOs {
   status_pagamento: StatusPagamento
   comissao_valor: number
   comissao_paga: boolean
+  /** serviço dividido com outro técnico (total = metade dele) */
+  dividido: boolean
   chamado_id: string
   cliente: string | null
   bairro: string | null
@@ -42,17 +44,18 @@ const zero = (): NumerosTecnico => ({ visitas: 0, executadas: 0, faturado: 0, co
 export async function listarTecnicos(sb: SupabaseClient, de: string, ate: string): Promise<TecnicoLinha[]> {
   const [tec, os, visitas, abertas] = await Promise.all([
     sb.from('tecnicos').select('*').order('ativo', { ascending: false }).order('nome'),
-    sb.from('ordens_servico').select('tecnico_id,total,comissao_valor').gte('data_execucao', de).lte('data_execucao', ate).not('tecnico_id', 'is', null).limit(5000),
+    // os_tecnicos: uma linha por técnico por OS (serviço dividido conta metade pra cada)
+    sb.from('os_tecnicos').select('tecnico_id,base,comissao_valor').gte('data_execucao', de).lte('data_execucao', ate).limit(5000),
     sb.from('chamados').select('tecnico_id').gte('agendado_data', de).lte('agendado_data', ate).not('tecnico_id', 'is', null).is('excluido_em', null).limit(5000),
-    sb.from('ordens_servico').select('tecnico_id,comissao_valor').eq('comissao_paga', false).gt('comissao_valor', 0).not('tecnico_id', 'is', null).limit(5000),
+    sb.from('os_tecnicos').select('tecnico_id,comissao_valor').eq('comissao_paga', false).gt('comissao_valor', 0).limit(5000),
   ])
   if (tec.error) throw new Error(traduzErro(tec.error.message))
   const num = new Map<string, NumerosTecnico>()
   const de_ = (id: string) => { let n = num.get(id); if (!n) { n = zero(); num.set(id, n) } return n }
-  for (const o of (os.data ?? []) as { tecnico_id: string; total: number | string; comissao_valor: number | string }[]) {
+  for (const o of (os.data ?? []) as { tecnico_id: string; base: number | string; comissao_valor: number | string }[]) {
     const n = de_(o.tecnico_id)
     n.executadas++
-    n.faturado += Number(o.total ?? 0)
+    n.faturado += Number(o.base ?? 0)
     n.comissao += Number(o.comissao_valor ?? 0)
   }
   for (const c of (visitas.data ?? []) as { tecnico_id: string }[]) de_(c.tecnico_id).visitas++
@@ -63,21 +66,20 @@ export async function listarTecnicos(sb: SupabaseClient, de: string, ate: string
 /** Últimas OS do técnico (para o painel). */
 export async function ultimasOsDoTecnico(sb: SupabaseClient, tecnicoId: string, limite = 8): Promise<UltimaOs[]> {
   const { data, error } = await sb
-    .from('ordens_servico')
-    .select('id,numero,data_execucao,total,status_pagamento,comissao_valor,comissao_paga,chamado_id,chamado:chamados(nome_contato,bairro,problema)')
+    .from('os_tecnicos')
+    .select('os_id,numero,data_execucao,base,status_pagamento,comissao_valor,comissao_paga,parceiro_id,chamado_id,cliente,bairro,problema')
     .eq('tecnico_id', tecnicoId)
     .order('data_execucao', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(limite)
   if (error) throw new Error(traduzErro(error.message))
-  type Linha = Omit<UltimaOs, 'cliente' | 'bairro' | 'problema'> & { chamado: { nome_contato: string | null; bairro: string | null; problema: string | null } | null }
-  return ((data ?? []) as unknown as Linha[]).map(({ chamado, ...o }) => ({
+  type Linha = Omit<UltimaOs, 'id' | 'total' | 'dividido'> & { os_id: string; base: number | string; parceiro_id: string | null }
+  return ((data ?? []) as unknown as Linha[]).map(({ os_id, base, parceiro_id, ...o }) => ({
     ...o,
-    total: Number(o.total),
+    id: os_id,
+    total: Number(base),
+    dividido: !!parceiro_id,
     comissao_valor: Number(o.comissao_valor),
-    cliente: chamado?.nome_contato ?? null,
-    bairro: chamado?.bairro ?? null,
-    problema: chamado?.problema ?? null,
   }))
 }
 

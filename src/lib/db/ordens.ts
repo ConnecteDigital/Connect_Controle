@@ -19,6 +19,8 @@ export interface OsLista extends Omit<OrdemServico, 'pagamentos'> {
   pagamentos: Pagamento[]
   itens: OsItem[]
   tecnico_nome: string | null
+  /** serviço dividido com outro técnico */
+  tecnico2_nome: string | null
   chamado: {
     id: string
     numero: string
@@ -63,22 +65,24 @@ export interface FiltroOs {
   limite?: number
 }
 
-const SELECT = `*, itens:os_itens(*), tecnico:tecnicos!ordens_servico_tecnico_id_fkey(nome),
+const SELECT = `*, itens:os_itens(*), tecnico:tecnicos!ordens_servico_tecnico_id_fkey(nome), tecnico2:tecnicos!ordens_servico_tecnico2_id_fkey(nome),
   chamado:chamados!inner(id, numero, praca_id, marca_id, regiao_id, nome_contato, telefone, logradouro, numero_endereco, complemento, bairro, cidade, problema, excluido_em)`
 
-type Linha = Omit<OsLista, 'tecnico_nome'> & { tecnico: { nome: string } | null; chamado: OsLista['chamado'] & { excluido_em?: string | null } }
+type Linha = Omit<OsLista, 'tecnico_nome' | 'tecnico2_nome'> & { tecnico: { nome: string } | null; tecnico2: { nome: string } | null; chamado: OsLista['chamado'] & { excluido_em?: string | null } }
 
 function achata(r: Linha): OsLista {
-  const { tecnico, chamado, ...o } = r
+  const { tecnico, tecnico2, chamado, ...o } = r
   const { excluido_em: _ignorado, ...ch } = chamado
   void _ignorado
   return {
     ...o,
     subtotal: Number(o.subtotal), desconto: Number(o.desconto), total: Number(o.total), valor_pago: Number(o.valor_pago),
     comissao_valor: Number(o.comissao_valor), comissao_percentual: o.comissao_percentual === null ? null : Number(o.comissao_percentual),
+    comissao2_valor: Number(o.comissao2_valor ?? 0), comissao2_percentual: o.comissao2_percentual == null ? null : Number(o.comissao2_percentual),
     pagamentos: Array.isArray(o.pagamentos) ? o.pagamentos.map((p) => ({ ...p, valor: Number(p.valor) })) : [],
     itens: [...(o.itens ?? [])].sort((a, b) => a.ordem - b.ordem).map((i) => ({ ...i, quantidade: Number(i.quantidade), valor_unitario: Number(i.valor_unitario), total: Number(i.total) })),
     tecnico_nome: tecnico?.nome ?? null,
+    tecnico2_nome: tecnico2?.nome ?? null,
     chamado: ch,
   }
 }

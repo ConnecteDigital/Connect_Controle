@@ -279,6 +279,12 @@ export interface OrdemServico {
   comissao_valor: number
   comissao_paga: boolean
   comissao_paga_em: string | null
+  /** serviço dividido: o outro técnico (cada um ganha o próprio % sobre metade do total) */
+  tecnico2_id?: string | null
+  comissao2_percentual?: number | null
+  comissao2_valor?: number
+  comissao2_paga?: boolean
+  comissao2_paga_em?: string | null
   /** outros técnicos/ajudantes que foram (texto, ex.: "Roger, Lucas") */
   equipe?: string | null
   /** texto livre do documento: "PAGAMENTO EFETUADO VIA BOLETO 11/08/2026" */

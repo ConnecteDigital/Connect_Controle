@@ -63,7 +63,7 @@ export function TelaOs(p: TelaOsProps) {
     const daZona = zona ? p.ordens.filter((o) => o.chamado.regiao_id === zona) : p.ordens
     if (!b) return daZona
     const dig = b.replace(/\D/g, '')
-    return daZona.filter((o) => semAcento([o.numero, o.chamado.numero, o.chamado.nome_contato, o.chamado.bairro, o.tecnico_nome, ...o.itens.map((i) => i.descricao)].join(' ')).includes(b)
+    return daZona.filter((o) => semAcento([o.numero, o.chamado.numero, o.chamado.nome_contato, o.chamado.bairro, o.tecnico_nome, o.tecnico2_nome, ...o.itens.map((i) => i.descricao)].join(' ')).includes(b)
       || (dig.length >= 4 && (o.chamado.telefone ?? '').replace(/\D/g, '').includes(dig)))
   }, [p.ordens, busca, zona])
   // clicou em "A receber": só as OS que ainda têm valor a receber
@@ -249,7 +249,7 @@ function LinhaOs({ o, selecionada, aoClicar, onde, zona }: { o: OsLista; selecio
         <span className="block truncate text-[12px] text-soft">
           <span className="num">{horaFaturada(o)}</span>
           {onde && <> · {onde}</>}
-          <span className="md:hidden">{o.tecnico_nome || o.equipe ? ` · ${o.tecnico_nome ?? o.equipe}` : ''}</span>
+          <span className="md:hidden">{o.tecnico_nome || o.equipe ? ` · ${tecnicosDaOs(o) ?? o.equipe}` : ''}</span>
           <span className="num hidden md:inline">{!onde && o.chamado.telefone ? ` · ${formataTelefone(o.chamado.telefone)}` : ''}</span>
         </span>
       </span>
@@ -258,10 +258,10 @@ function LinhaOs({ o, selecionada, aoClicar, onde, zona }: { o: OsLista; selecio
         <span className="block truncate text-[12px] text-soft">{[o.chamado.bairro || o.chamado.cidade, o.chamado.problema].filter(Boolean).join(' · ') || '—'}</span>
       </span>
       <span className="hidden min-w-0 text-[12.5px] md:block">
-        <span className="block truncate font-medium">{o.tecnico_nome ?? (o.equipe?.trim()
+        <span className="block truncate font-medium">{tecnicosDaOs(o) ?? (o.equipe?.trim()
           ? <span title="Escrito só na equipe: escolha o técnico responsável na OS">{o.equipe}<span className="ml-1 font-normal text-faint">(equipe)</span></span>
           : <span className="font-normal text-faint">sem técnico</span>)}</span>
-        {o.comissao_valor > 0 && <span className="num block truncate text-[11.5px] text-faint">comissão {dinheiroCurto(o.comissao_valor)}</span>}
+        {o.comissao_valor + (o.comissao2_valor ?? 0) > 0 && <span className="num block truncate text-[11.5px] text-faint">comissão {dinheiroCurto(o.comissao_valor + (o.comissao2_valor ?? 0))}</span>}
       </span>
       <span className="hidden text-right md:block">
         <b className="num block font-display text-[14.5px] font-semibold tracking-[-0.01em]">{dinheiroCurto(o.total)}</b>
@@ -281,7 +281,7 @@ export function textoResumoOs(o: OsLista, marcaNome: string | undefined): string
   const pago = o.status_pagamento === 'pago'
   const l: string[] = []
   l.push(`*${pago ? 'Recibo' : 'Resumo do serviço'} · ${numeroCurto(o.numero)}${marcaNome ? ` · ${marcaNome}` : ''}*`)
-  l.push(`${o.chamado.nome_contato ?? 'Cliente'} · feito em ${ddmmaaaa(o.data_execucao)}${o.tecnico_nome ? ` por ${o.tecnico_nome}` : ''}`)
+  l.push(`${o.chamado.nome_contato ?? 'Cliente'} · feito em ${ddmmaaaa(o.data_execucao)}${o.tecnico_nome ? ` por ${tecnicosDaOs(o)}` : ''}`)
   l.push('')
   for (const i of o.itens) {
     const qtd = i.quantidade === 1 ? '' : ` (${String(i.quantidade).replace('.', ',')}${i.unidade !== 'UN' ? ` ${i.unidade.toLowerCase()}` : ''} × ${formataDinheiro(i.valor_unitario)})`
@@ -350,7 +350,7 @@ function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
   return (
     <>
       <PeekCabecalho titulo={o.chamado.nome_contato || 'Sem nome'} aoFechar={aoFechar}
-        sub={<span className="num">{numeroCurto(o.numero)} · {numeroCurto(o.chamado.numero)} · {[pracaNome, marca?.nome_curto].filter(Boolean).join(' · ')} · {ddmm(o.data_execucao)}{o.tecnico_nome ? ` com ${o.tecnico_nome}` : ''}</span>} />
+        sub={<span className="num">{numeroCurto(o.numero)} · {numeroCurto(o.chamado.numero)} · {[pracaNome, marca?.nome_curto].filter(Boolean).join(' · ')} · {ddmm(o.data_execucao)}{o.tecnico_nome ? ` com ${tecnicosDaOs(o)}` : ''}</span>} />
       <PeekCorpo>
         {/* total + barra do que já entrou */}
         <div className="px-[22px] pb-3.5">
@@ -477,16 +477,23 @@ function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
             )}
           </PeekSecao>
 
-          <PeekSecao titulo="Comissão do técnico">
-            <div className="flex items-center gap-3 px-[22px]">
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-medium">{o.tecnico_nome ?? 'Sem técnico'}</span>
-                <span className="num block text-[12px] text-faint">{o.comissao_percentual !== null ? `${String(o.comissao_percentual).replace('.', ',')}% sobre ${dinheiroCurto(o.total)}` : 'sem percentual'}</span>
-              </span>
-              <span className="text-right">
-                <span className="num block text-[13.5px] font-medium">{formataDinheiro(o.comissao_valor)}</span>
-                <span className={`block text-[12px] ${o.comissao_paga ? 'text-positive' : 'text-faint'}`}>{o.comissao_paga ? `paga${o.comissao_paga_em ? ` em ${ddmm(o.comissao_paga_em)}` : ''}` : 'a pagar'}</span>
-              </span>
+          <PeekSecao titulo={o.tecnico2_id ? 'Comissão · serviço dividido' : 'Comissão do técnico'}>
+            <div className="space-y-2.5">
+              {[
+                { nome: o.tecnico_nome, pct: o.comissao_percentual, valor: o.comissao_valor, paga: o.comissao_paga, em: o.comissao_paga_em },
+                ...(o.tecnico2_id ? [{ nome: o.tecnico2_nome, pct: o.comissao2_percentual ?? null, valor: o.comissao2_valor ?? 0, paga: !!o.comissao2_paga, em: o.comissao2_paga_em ?? null }] : []),
+              ].map((c, i) => (
+                <div key={i} className="flex items-center gap-3 px-[22px]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13.5px] font-medium">{c.nome ?? 'Sem técnico'}</span>
+                    <span className="num block text-[12px] text-faint">{c.pct !== null ? `${String(c.pct).replace('.', ',')}% sobre ${dinheiroCurto(o.tecnico2_id ? o.total / 2 : o.total)}${o.tecnico2_id ? ' (metade)' : ''}` : 'sem percentual'}</span>
+                  </span>
+                  <span className="text-right">
+                    <span className="num block text-[13.5px] font-medium">{formataDinheiro(c.valor)}</span>
+                    <span className={`block text-[12px] ${c.paga ? 'text-positive' : 'text-faint'}`}>{c.paga ? `paga${c.em ? ` em ${ddmm(c.em)}` : ''}` : 'a pagar'}</span>
+                  </span>
+                </div>
+              ))}
             </div>
           </PeekSecao>
         </div>
@@ -528,4 +535,10 @@ function CaixaValor({ rotulo, valor, cor, detalhe, aoClicar, ativo = false, dica
       {miolo}
     </button>
   )
+}
+
+/** "Carlos" ou, no serviço dividido, "Carlos e Mayck". */
+function tecnicosDaOs(o: OsLista): string | null {
+  if (!o.tecnico_nome) return o.tecnico2_nome ?? null
+  return o.tecnico2_nome ? `${o.tecnico_nome} e ${o.tecnico2_nome}` : o.tecnico_nome
 }

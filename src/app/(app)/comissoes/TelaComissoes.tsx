@@ -203,7 +203,7 @@ function PainelTecnico({ c, os, pagamentos, hoje, podeEditar, aoFechar }: {
                     </span>
                     <span className="text-right">
                       <span className="num block text-[13px] font-semibold">{formataDinheiro(o.comissao_valor)}</span>
-                      <span className="num block text-[11px] text-faint">de {formataDinheiro(o.total)}</span>
+                      <span className="num block text-[11px] text-faint">de {formataDinheiro(o.total)}{o.dividido ? ' (metade)' : ''}</span>
                     </span>
                   </label>
                 )

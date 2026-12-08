@@ -235,7 +235,7 @@ function PainelTecnico({ t, pracas, quando, nomePraca, ultimas, aoFechar, salvar
                       <span className="num block truncate text-[11.5px] text-soft">{o.numero} · {dataHoraCurta(o.data_execucao)}{o.bairro ? ` · ${o.bairro}` : ''}</span>
                     </span>
                     <span className="text-right">
-                      <b className="num block text-[13px] font-semibold">{formataDinheiro(o.total)}</b>
+                      <b className="num block text-[13px] font-semibold">{formataDinheiro(o.total)}{o.dividido && <span className="ml-1 text-[11px] font-normal text-faint" title="Serviço dividido com outro técnico: metade do valor">½</span>}</b>
                       <span className={`num block text-[11.5px] ${o.comissao_paga ? 'text-faint' : 'text-warning'}`}>
                         {o.comissao_valor > 0 ? `${formataDinheiro(o.comissao_valor)} ${o.comissao_paga ? 'pago' : 'a pagar'}` : 'sem comissão'}
                       </span>

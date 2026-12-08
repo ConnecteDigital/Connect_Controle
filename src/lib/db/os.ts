@@ -14,6 +14,8 @@ export interface OsEntrada {
   chamado_id: string
   data_execucao?: string
   tecnico_id?: string | null
+  /** serviço dividido: o outro técnico (metade do total pra cada) */
+  tecnico2_id?: string | null
   desconto?: number
   pagamentos?: PagamentoLinha[]
   /** sem linhas de pagamento: 'pago' ou 'pendente' */
@@ -55,6 +57,7 @@ export async function salvarOs(sb: SupabaseClient, e: OsEntrada): Promise<OrdemS
     chamado_id: e.chamado_id,
     data_execucao: e.data_execucao,
     tecnico_id: e.tecnico_id ?? null,
+    ...(e.tecnico2_id !== undefined ? { tecnico2_id: e.tecnico2_id || null } : {}),
     desconto: e.desconto ?? 0,
     pagamentos: e.pagamentos ?? [],
     status_pagamento: e.pagamentos?.length ? 'pendente' : (e.status_pagamento ?? 'pendente'),

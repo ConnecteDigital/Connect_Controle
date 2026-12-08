@@ -84,6 +84,8 @@ export function OsEditor(p: Props) {
   const [data, setData] = useState(p.os?.data_execucao ?? p.dataPadrao)
   const [tecnicoId, setTecnicoId] = useState(p.os?.tecnico_id ?? p.tecnicoPadrao ?? '')
   const [equipe, setEquipe] = useState(p.os?.equipe ?? '')
+  // serviço dividido: o outro técnico (cada um ganha o próprio % sobre metade do total)
+  const [tecnico2Id, setTecnico2Id] = useState(p.os?.tecnico2_id ?? '')
   const [desconto, setDesconto] = useState(p.os?.desconto ? virgula(p.os.desconto) : '')
   const [pagamentos, setPagamentos] = useState<LinhaPag[]>(
     p.os?.pagamentos.map((x) => ({ ...x, valor: virgula(x.valor), parcelas: x.parcelas ?? 1, pendente: !!x.pendente, vencimento: x.vencimento ?? '' })) ?? [],
@@ -118,6 +120,7 @@ export function OsEditor(p: Props) {
     return {
       servicos: servicos || null, total: din(Math.max(itens.reduce((t, i) => t + qtd(i.quantidade) * num(i.valor), 0) - num(desconto), 0)), desconto: num(desconto) ? din(num(desconto)) : null,
       data: data || null, tecnico: p.tecnicos.find((t) => t.id === tecnicoId)?.nome ?? null,
+      dividido: p.tecnicos.find((t) => t.id === tecnico2Id)?.nome ?? null,
       equipe: equipe.split(',').map((x) => x.trim()).filter(Boolean).sort().join(', ') || null,
       pagamentos: pags || null, garantia: garantia.trim() || null, obs_pagamento: dadosPagamento.trim() || null,
     }
@@ -165,7 +168,13 @@ export function OsEditor(p: Props) {
   const aReceber = pagamentos.filter((x) => x.pendente).reduce((s, x) => s + num(x.valor), 0)
   const mudaPag = (k: number, mud: Partial<LinhaPag>) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, ...mud } : y))
 
-  const outros = p.tecnicos.filter((t) => t.id !== tecnicoId)
+  const outros = p.tecnicos.filter((t) => t.id !== tecnicoId && t.id !== tecnico2Id)
+  function escolherDivisao(id: string) {
+    setTecnico2Id(id)
+    // quem divide o serviço não fica também na equipe
+    const nome = p.tecnicos.find((t) => t.id === id)?.nome
+    if (nome && naEquipe(nome)) setEquipe(equipe.split(',').map((x) => x.trim()).filter((x) => x && x !== nome).join(', '))
+  }
   const naEquipe = (nome: string) => equipe.split(',').map((x) => x.trim()).filter(Boolean).includes(nome)
   function alternarEquipe(nome: string) {
     // sem responsável ainda: o primeiro que ela toca é o técnico responsável (não vai para a equipe)
@@ -204,6 +213,7 @@ export function OsEditor(p: Props) {
         chamado_id: p.chamadoId,
         data_execucao: data,
         tecnico_id: tecFinal || null,
+        tecnico2_id: tecFinal && tecnico2Id && tecnico2Id !== tecFinal ? tecnico2Id : null,
         equipe: equipeFinal || null,
         desconto: num(desconto),
         pagamentos: pagamentos.filter((x) => num(x.valor) > 0).map((x) => ({
@@ -324,17 +334,23 @@ export function OsEditor(p: Props) {
           </section>
 
           {/* execução */}
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Campo label="Data da execução"><input type="date" value={data} onChange={(e) => setData(e.target.value)} className={inputCls} /></Campo>
-            <Campo label="Técnico responsável">
-              <select value={tecnicoId} onChange={(e) => setTecnicoId(e.target.value)} className={inputCls}>
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-6">
+            <Campo className="sm:col-span-2" label="Data da execução"><input type="date" value={data} onChange={(e) => setData(e.target.value)} className={inputCls} /></Campo>
+            <Campo className="sm:col-span-2" label="Técnico responsável">
+              <select value={tecnicoId} onChange={(e) => { setTecnicoId(e.target.value); if (e.target.value === tecnico2Id) setTecnico2Id('') }} className={inputCls}>
                 <option value="">—</option>
                 {p.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
               </select>
             </Campo>
-            <Campo label="Desconto"><input value={desconto} inputMode="decimal" placeholder="R$" onChange={(e) => setDesconto(e.target.value)} className={`${inputCls} num`} /></Campo>
-            <Campo label="Garantia"><input value={garantia} onChange={(e) => setGarantia(e.target.value)} placeholder="ex.: 90 dias" className={inputCls} /></Campo>
-            <div className="col-span-2 sm:col-span-4">
+            <Campo className="col-span-2 sm:col-span-2" label="Dividiu o serviço com" dica={tecnico2Id && tecnicoId ? 'Metade do valor pra cada · cada um ganha a própria comissão' : undefined}>
+              <select data-testid="os-tecnico2" value={tecnico2Id} disabled={!tecnicoId} onChange={(e) => escolherDivisao(e.target.value)} className={`${inputCls} disabled:opacity-50`}>
+                <option value="">Ninguém (só o responsável)</option>
+                {p.tecnicos.filter((t) => t.id !== tecnicoId).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+              </select>
+            </Campo>
+            <Campo className="sm:col-span-3" label="Desconto"><input value={desconto} inputMode="decimal" placeholder="R$" onChange={(e) => setDesconto(e.target.value)} className={`${inputCls} num`} /></Campo>
+            <Campo className="sm:col-span-3" label="Garantia"><input value={garantia} onChange={(e) => setGarantia(e.target.value)} placeholder="ex.: 90 dias" className={inputCls} /></Campo>
+            <div className="col-span-2 sm:col-span-6">
               <p className="mb-1.5 text-[12px] font-medium text-soft">{tecnicoId ? 'Equipe (também foram)' : 'Quem fez o serviço? Toque no técnico responsável'}</p>
               <div className="flex flex-wrap gap-1.5">
                 {outros.map((t) => (

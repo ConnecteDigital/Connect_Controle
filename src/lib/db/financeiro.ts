@@ -309,7 +309,10 @@ export interface OsComissao {
   numero: string | null
   data_execucao: string
   tecnico_id: string
+  /** base da comissão: o total, ou metade no serviço dividido */
   total: number
+  /** serviço dividido com outro técnico */
+  dividido: boolean
   comissao_percentual: number
   comissao_valor: number
   cliente: string | null
@@ -336,24 +339,22 @@ export async function comissoesPorTecnico(sb: SupabaseClient, f: FiltroFin): Pro
 
 /** OS do período com comissão ainda não paga (mesma base do RPC comissoes). */
 export async function osComissaoPendente(sb: SupabaseClient, f: FiltroFin): Promise<OsComissao[]> {
+  // os_tecnicos: uma linha por técnico por OS (serviço dividido: base = metade)
   let q = sb
-    .from('ordens_servico')
-    .select('id,numero,data_execucao,tecnico_id,total,comissao_percentual,comissao_valor, chamado:chamados!inner(nome_contato,problema,bairro,praca_id,excluido_em)')
+    .from('os_tecnicos')
+    .select('os_id,numero,data_execucao,tecnico_id,parceiro_id,base,comissao_percentual,comissao_valor,cliente,problema,bairro')
     .eq('comissao_paga', false)
     .gt('comissao_valor', 0)
-    .not('tecnico_id', 'is', null)
     .gte('data_execucao', f.inicio)
     .lte('data_execucao', f.fim)
-    .is('chamado.excluido_em', null)
     .order('data_execucao', { ascending: false })
     .limit(3000)
-  if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)
+  if (f.praca_id) q = q.eq('praca_id', f.praca_id)
   const { data, error } = await q
   if (error) throw new Error(error.message)
-  type Linha = Omit<OsComissao, 'cliente' | 'problema' | 'bairro'> & { chamado: { nome_contato: string | null; problema: string | null; bairro: string | null } | null }
-  return ((data ?? []) as unknown as Linha[]).map(({ chamado, ...o }) => ({
-    ...o, total: n(o.total), comissao_percentual: n(o.comissao_percentual), comissao_valor: n(o.comissao_valor),
-    cliente: chamado?.nome_contato ?? null, problema: chamado?.problema ?? null, bairro: chamado?.bairro ?? null,
+  type Linha = Omit<OsComissao, 'id' | 'total' | 'dividido'> & { os_id: string; base: unknown; parceiro_id: string | null }
+  return ((data ?? []) as unknown as Linha[]).map(({ os_id, base, parceiro_id, ...o }) => ({
+    ...o, id: os_id, total: n(base), dividido: !!parceiro_id, comissao_percentual: n(o.comissao_percentual), comissao_valor: n(o.comissao_valor),
   }))
 }
 

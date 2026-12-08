@@ -42,7 +42,7 @@ export const ROTULOS_CHAMADO: Record<string, string> = {
 }
 
 export const ROTULOS_OS: Record<string, string> = {
-  servicos: 'Serviços', total: 'Total', desconto: 'Desconto', data: 'Data', tecnico: 'Técnico',
+  servicos: 'Serviços', total: 'Total', desconto: 'Desconto', data: 'Data', tecnico: 'Técnico', dividido: 'Dividiu com',
   equipe: 'Equipe', pagamentos: 'Pagamento', garantia: 'Garantia', obs_pagamento: 'Obs. do pagamento',
 }
 
