@@ -85,7 +85,8 @@ export function Formulario({ dados, config, aoEmitir }: { dados: Dados; config: 
   const tipo = tipoDoc(t.doc)
   const setT = (k: keyof FormNota['tomador'], v: string) => setF((x) => ({ ...x, tomador: { ...x.tomador, [k]: v } }))
 
-  const retido = tipo === 'cnpj' && !!config.retencao && norm(t.cidade) === norm(config.retencao.cidade) && t.uf.toUpperCase() === config.retencao.uf
+  // palpite: empresa da mesma cidade do serviço retém (a emissão confere com a regra da prefeitura)
+  const retido = tipo === 'cnpj' && !!norm(f.local_cidade) && norm(t.cidade) === norm(f.local_cidade) && t.uf.toUpperCase() === f.local_uf.toUpperCase()
   const { valorIss, liquido } = valoresDaNota(dados.os.total, retido, config.aliquota)
   const semCert = config.certificado === 'sem' || config.certificado === 'vencido'
   const teste = config.ambiente === 'homologacao'
@@ -165,15 +166,16 @@ export function Formulario({ dados, config, aoEmitir }: { dados: Dados; config: 
           {retido ? (
             <>
               <p className="text-[13.5px] font-semibold">Retido pelo cliente · {config.aliquota.toLocaleString('pt-BR')}%</p>
-              <p className="mt-0.5 text-[12.5px] text-soft">Empresa de {config.retencao?.cidade}: o cliente desconta <b className="num font-semibold text-fg">{formataDinheiro(valorIss)}</b> de ISS. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
+              <p className="mt-0.5 text-[12.5px] text-soft">Empresa de {f.local_cidade.trim()}, onde o serviço foi feito: o cliente desconta <b className="num font-semibold text-fg">{formataDinheiro(valorIss)}</b> de ISS. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
             </>
           ) : (
             <>
               <p className="text-[13.5px] font-semibold">Não retido</p>
-              <p className="mt-0.5 text-[12.5px] text-soft">{tipo === 'cnpj' ? `Empresa de fora de ${config.retencao?.cidade ?? 'Bauru'}` : 'Pessoa física'}: o ISS vai no Simples. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
+              <p className="mt-0.5 text-[12.5px] text-soft">{tipo === 'cnpj' ? 'Empresa de outra cidade' : 'Pessoa física'}: o ISS vai no Simples. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
             </>
           )}
         </div>
+        <p className="mx-3.5 mt-1.5 px-1 text-[11.5px] text-soft">Se a prefeitura da cidade do serviço tiver outra regra de retenção, a nota sai pela regra dela.</p>
       </PeekSecao>
 
       {erro && (

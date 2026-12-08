@@ -52,8 +52,13 @@ export function mascaraDoc(v: string | null | undefined): string {
  * ISS retido pelo tomador: só quando é empresa (CNPJ) do município de
  * incidência (Bauru). CNPJ de outra cidade e pessoa física: não retém.
  */
-export function issRetido(doc: string | null | undefined, ibgeTomador: string | null | undefined, ibgeRetencao: string | null | undefined): boolean {
-  return tipoDoc(doc) === 'cnpj' && !!ibgeRetencao && soDigitos(ibgeTomador) === soDigitos(ibgeRetencao)
+/**
+ * Palpite inicial da retenção: empresa (CNPJ) da mesma cidade onde o serviço
+ * foi feito retém o ISS. Quem decide de verdade é a prefeitura do serviço (a
+ * Sefin recusa com E0657 e a emissão inverte sozinha).
+ */
+export function issRetido(doc: string | null | undefined, ibgeTomador: string | null | undefined, ibgeServico: string | null | undefined): boolean {
+  return tipoDoc(doc) === 'cnpj' && !!soDigitos(ibgeServico) && soDigitos(ibgeTomador) === soDigitos(ibgeServico)
 }
 
 export function valoresDaNota(valor: number, retido: boolean, aliquota: number): { valorIss: number; liquido: number } {

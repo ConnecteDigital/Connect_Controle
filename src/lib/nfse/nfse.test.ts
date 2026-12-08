@@ -82,10 +82,12 @@ describe('regras', () => {
     expect(tipoDoc('123')).toBe('invalido')
   })
 
-  it('ISS retido só para CNPJ de Bauru', () => {
+  it('ISS retido para CNPJ da cidade do serviço', () => {
     expect(issRetido('11222333000181', '3506003', '3506003')).toBe(true)
     expect(issRetido('11444777000161', '3304557', '3506003')).toBe(false)
+    expect(issRetido('11444777000161', '3136702', '3136702')).toBe(true)
     expect(issRetido('52998224725', '3506003', '3506003')).toBe(false)
+    expect(issRetido('11222333000181', '3506003', '')).toBe(false)
   })
 
   it('valores', () => {

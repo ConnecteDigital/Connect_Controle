@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { exigeSessao, NaoAutorizado } from '@/lib/sessao'
-import { carregarConfigNota, notasDaOs, osParaNota, type ConfigNota, type FormNota, type NotaEmitida, type OsParaNota } from '@/lib/db/notas'
+import { carregarConfigNota, notasDaOs, osParaNota, type FormNota, type NotaEmitida, type OsParaNota } from '@/lib/db/notas'
 import { abreCertificado, certificadoGuardado, cifraCertificado, ErroCertificado } from '@/lib/nfse/certificado'
 import { dataHoraBrasilia, montaDps, type Leiaute } from '@/lib/nfse/dps'
 import { assinaDps, enviaDps, notaDaDps, SemResposta, type NfseAutorizada } from '@/lib/nfse/sefin'
@@ -31,10 +31,9 @@ export async function prepararNota(osId: string): Promise<Resultado<{ os: OsPara
   })
 }
 
-type Cfg = ConfigNota
 
 /** Confere o formulário e calcula o que vai na nota (o servidor é quem decide o ISS). */
-function conferir(f: FormNota, cfg: Cfg) {
+function conferir(f: FormNota) {
   const t = f.tomador
   const nome = t.nome.trim()
   if (!nome) throw new Error('Falta o nome do cliente (tomador).')
@@ -54,12 +53,14 @@ function conferir(f: FormNota, cfg: Cfg) {
   const descricao = f.descricao.trim()
   if (descricao.length < 10) throw new Error('Escreva a descrição do serviço.')
   if (descricao.length > 2000) throw new Error('A descrição passou de 2.000 letras. Resuma um pouco.')
-  const retido = issRetido(t.doc, tomadorIbge, cfg.ibge_retencao)
+  const retido = issRetido(t.doc, tomadorIbge, localIbge)
   return { tipo, nome, endereco, tomadorIbge, localIbge, descricao, retido }
 }
 
-async function gravaEmitida(sb: Awaited<ReturnType<typeof createClient>>, notaId: string, dpsId: string, n: NfseAutorizada) {
-  const { error } = await sb.rpc('nfse_resultado', { p_nota: notaId, p: { status: 'emitida', dps_id: dpsId, numero: n.numero, chave_acesso: n.chave, xml: n.xml, emitida_em: n.emitidaEm } })
+type ValoresIss = { iss_retido: boolean; aliquota: number | null; valor_iss: number; valor_liquido: number }
+
+async function gravaEmitida(sb: Awaited<ReturnType<typeof createClient>>, notaId: string, dpsId: string, n: NfseAutorizada, iss?: ValoresIss) {
+  const { error } = await sb.rpc('nfse_resultado', { p_nota: notaId, p: { status: 'emitida', dps_id: dpsId, numero: n.numero, chave_acesso: n.chave, xml: n.xml, emitida_em: n.emitidaEm, ...iss } })
   if (error) throw new Error(`A nota saiu (nº ${n.numero}), mas não consegui gravar no sistema: ${error.message}`)
 }
 
@@ -103,7 +104,7 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
       await gravaErro(sb, p.id, 'erro', 'O envio anterior não chegou à Receita.')
     }
 
-    const c = conferir(form, cfg)
+    const c = conferir(form)
     const os = await osParaNota(sb, osId)
     const { valorIss, liquido } = valoresDaNota(os.total, c.retido, cfg.aliquota_iss)
     const t = form.tomador
@@ -125,8 +126,15 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
 
     // produção restrita já exige a 1.02; produção ainda está na 1.01. Se a Receita recusar o esquema, tenta a próxima
     const ordem: Leiaute[] = ambiente === 'homologacao' ? ['v102', 'v102s', 'novo', 'antigo'] : ['antigo', 'novo', 'v102', 'v102s']
+    const valoresIss = (ret: boolean): ValoresIss => {
+      const v = valoresDaNota(os.total, ret, cfg.aliquota_iss)
+      return { iss_retido: ret, aliquota: ret ? cfg.aliquota_iss : null, valor_iss: v.valorIss, valor_liquido: v.liquido }
+    }
+    let retido = c.retido
+    let inverteu = false
     let ultimo = ''
-    for (const leiaute of ordem) {
+    for (let i = 0; i < ordem.length;) {
+      const leiaute = ordem[i]
       const agora = new Date(Date.now() - 60_000)
       const hoje = dataHoraBrasilia(agora).slice(0, 10)
       const { id: dpsId, xml } = montaDps({
@@ -135,8 +143,8 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
         tomador: c.tipo === 'nenhum' ? null : { doc: t.doc, nome: c.nome, endereco: c.endereco, email: t.email || null },
         servico: { localIbge: c.localIbge, cTribNac: cfg.ctribnac, cNBS: cfg.cnbs, descricao: c.descricao },
         valor: os.total,
-        issRetido: c.retido,
-        aliquota: c.retido ? cfg.aliquota_iss : null,
+        issRetido: retido,
+        aliquota: retido ? cfg.aliquota_iss : null,
       })
       const assinado = assinaDps(xml, dpsId, cert)
       await gravaErro(sb, nota.id, 'processando', 'Enviando para a Receita…', dpsId)
@@ -148,7 +156,7 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
         if (!(e instanceof SemResposta)) throw e
         const achada = await notaDaDps(ambiente, dpsId, cert).catch(() => null)
         if (achada) {
-          await gravaEmitida(sb, nota.id, dpsId, achada)
+          await gravaEmitida(sb, nota.id, dpsId, achada, valoresIss(retido))
           atualiza()
           return { id: nota.id, numero: achada.numero, ambiente }
         }
@@ -157,14 +165,22 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
         throw new Error('A Receita não respondeu. Espere um minuto e clique em emitir de novo: o sistema confere se a nota saiu antes de mandar outra.')
       }
       if (r.ok) {
-        await gravaEmitida(sb, nota.id, dpsId, r.nfse)
+        await gravaEmitida(sb, nota.id, dpsId, r.nfse, valoresIss(retido))
         atualiza()
         return { id: nota.id, numero: r.nfse.numero, ambiente }
       }
       // mostra o erro da variação mais provável, a não ser que seja só a versão do leiaute
       if (!ultimo || ultimo.includes("'versao'")) ultimo = r.mensagem
+      // E0657 = a prefeitura do serviço tem outra regra de retenção: inverte uma vez
+      if (!inverteu && r.erros.some((x) => x.codigo === 'E0657')) {
+        retido = !retido
+        inverteu = true
+        ultimo = ''
+        continue
+      }
       // E1235 = falha no esquema XML: tenta a próxima variação
       if (!r.erros.some((x) => x.codigo === 'E1235')) break
+      i++
     }
     await gravaErro(sb, nota.id, 'erro', ultimo)
     atualiza()
