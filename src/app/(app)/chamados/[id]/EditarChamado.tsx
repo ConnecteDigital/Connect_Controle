@@ -83,7 +83,7 @@ export function EditarChamado({ chamado, tecnicos = [], os = null }: {
           </Campo>
           {os && (
             <Campo label="Dividiu o serviço com" className="sm:col-span-3"
-              dica={tecnico2Id ? 'Metade do valor da OS pra cada · cada um ganha a própria comissão' : 'Se outro técnico dividiu esse serviço, escolha aqui.'}>
+              dica={tecnico2Id ? 'Metade do valor da OS pra cada · cada um ganha a própria comissão' : !tecnicos.some((t) => t.id !== responsavelOs) ? 'Nenhum outro técnico ativo nesta praça. O gestor cadastra ou ativa em Técnicos.' : 'Se outro técnico dividiu esse serviço, escolha aqui.'}>
               <select value={tecnico2Id} onChange={(e) => setTecnico2Id(e.target.value)} className={inputCls} data-testid="editar-tecnico2">
                 <option value="">Ninguém (só o responsável)</option>
                 {tecnicos.filter((t) => t.id !== responsavelOs).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}

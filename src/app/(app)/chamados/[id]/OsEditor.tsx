@@ -342,7 +342,7 @@ export function OsEditor(p: Props) {
                 {p.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
               </select>
             </Campo>
-            <Campo className="col-span-2 sm:col-span-2" label="Dividiu o serviço com" dica={tecnico2Id && tecnicoId ? 'Metade do valor pra cada · cada um ganha a própria comissão' : undefined}>
+            <Campo className="col-span-2 sm:col-span-2" label="Dividiu o serviço com" dica={tecnico2Id && tecnicoId ? 'Metade do valor pra cada · cada um ganha a própria comissão' : tecnicoId && !p.tecnicos.some((t) => t.id !== tecnicoId) ? 'Nenhum outro técnico ativo nesta praça. O gestor cadastra ou ativa em Técnicos.' : undefined}>
               <select data-testid="os-tecnico2" value={tecnico2Id} disabled={!tecnicoId} onChange={(e) => escolherDivisao(e.target.value)} className={`${inputCls} disabled:opacity-50`}>
                 <option value="">Ninguém (só o responsável)</option>
                 {p.tecnicos.filter((t) => t.id !== tecnicoId).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
