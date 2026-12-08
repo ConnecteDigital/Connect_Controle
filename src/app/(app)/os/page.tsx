@@ -36,6 +36,7 @@ export default async function OsPage({ searchParams }: { searchParams: Promise<R
       pracas={cad.pracas.map((p) => ({ id: p.id, nome: p.nome }))}
       marcas={cad.marcas.map((m) => ({ id: m.id, nome: m.nome, nome_curto: m.nome_curto }))}
       podePagar={podeOperar(papel) || podeFinanceiro(papel)}
+      podeEditar={podeOperar(papel)}
       zonas={zonasDaPraca(cad.regioes, pracaId)}
       idInicial={sp.id ?? null}
       statusInicial={STATUS_PAGAMENTO.some((s) => s.v === sp.s) ? (sp.s as StatusPagamento) : null}

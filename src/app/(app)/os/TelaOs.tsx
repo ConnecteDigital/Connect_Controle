@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, useTransition, type CSSProperties } fro
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, QrCode, Search, Send, Wallet } from 'lucide-react'
+import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, Pencil, QrCode, Search, Send, Wallet } from 'lucide-react'
 import { AreaPeek, Bolha, FolhaLista, GrupoDia, Info, InfoGrade, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
   linhaLista, selecionarNaUrl } from '@/components/peek'
 import { Segmentado, Vazio, btn, chipFiltro, inputCls, segItem } from '@/components/ui'
@@ -40,6 +40,8 @@ export interface TelaOsProps {
   pracas: { id: string; nome: string }[]
   marcas: { id: string; nome: string; nome_curto: string }[]
   podePagar: boolean
+  /** pode abrir o editor da OS (no chamado) */
+  podeEditar?: boolean
   idInicial?: string | null
   statusInicial?: StatusPagamento | null
   /** zonas da praça escolhida (Rio) — vazio nas outras */
@@ -194,7 +196,7 @@ export function TelaOs(p: TelaOsProps) {
 
   return (
     <AreaPeek aberto={!!sel} aoFechar={fechar} lista={lista}
-      peek={sel && <PainelOs key={sel.id} o={sel} hoje={p.hoje} podePagar={p.podePagar} aoFechar={fechar}
+      peek={sel && <PainelOs key={sel.id} o={sel} hoje={p.hoje} podePagar={p.podePagar} podeEditar={!!p.podeEditar} aoFechar={fechar}
         pracaNome={p.rede ? praca(sel.chamado.praca_id)?.nome : undefined} marca={marca(sel.chamado.marca_id)} />} />
   )
 }
@@ -307,8 +309,8 @@ const ICONE_METODO: Record<MetodoPagamento, typeof Wallet> = {
   pix: QrCode, dinheiro: Banknote, cartao_credito: CreditCard, cartao_debito: CreditCard, boleto: FileText,
 }
 
-function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
-  o: OsLista; hoje: string; podePagar: boolean; aoFechar: () => void; pracaNome?: string; marca?: { nome: string; nome_curto: string }
+function PainelOs({ o, hoje, podePagar, podeEditar, aoFechar, pracaNome, marca }: {
+  o: OsLista; hoje: string; podePagar: boolean; podeEditar: boolean; aoFechar: () => void; pracaNome?: string; marca?: { nome: string; nome_curto: string }
 }) {
   const router = useRouter()
   const toast = useToast()
@@ -350,6 +352,11 @@ function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
   return (
     <>
       <PeekCabecalho titulo={o.chamado.nome_contato || 'Sem nome'} aoFechar={aoFechar}
+        acoes={podeEditar ? (
+          <Link href={`/chamados?id=${o.chamado.id}&os=1&praca=${o.chamado.praca_id}`} className={`${btn.secundario} h-8 px-3 text-[12.5px]`} data-testid="editar-os" title="Editar a OS (serviços, valores, técnicos, pagamento)">
+            <Pencil size={13} /> Editar OS
+          </Link>
+        ) : undefined}
         sub={<span className="num">{numeroCurto(o.numero)} · {numeroCurto(o.chamado.numero)} · {[pracaNome, marca?.nome_curto].filter(Boolean).join(' · ')} · {ddmm(o.data_execucao)}{o.tecnico_nome ? ` com ${tecnicosDaOs(o)}` : ''}</span>} />
       <PeekCorpo>
         {/* total + barra do que já entrou */}
@@ -370,6 +377,7 @@ function PainelOs({ o, hoje, podePagar, aoFechar, pracaNome, marca }: {
         {/* documento da OS: ver/baixar PDF e mandar ao cliente para assinar */}
         <div className="flex gap-2 px-[22px] pb-3.5" data-testid="acoes-documento-os">
           <Link href={`/os/${o.id}/imprimir`} className={`${btn.secundario} flex-1`}><FileText size={15} /> Ver / baixar PDF</Link>
+
           {o.token_publico && (
             <a target="_blank" rel="noopener" className={`${btn.primario} flex-1`}
               href={(o.chamado.telefone && linkWhatsappCliente(o.chamado.telefone, textoWhatsappAssinatura(o.numero, linkAssinatura(o.token_publico))))
