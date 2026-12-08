@@ -99,6 +99,19 @@ export async function editarChamado(id: string, campos: db.EdicaoChamado): Promi
   })
 }
 
+/** Serviço dividido: troca só o segundo técnico da OS (o banco refaz a comissão, metade pra cada). */
+export async function dividirServico(chamadoId: string, osId: string, tecnico2Id: string | null): Promise<Resultado<null>> {
+  return executa(async () => {
+    await exigeSessao()
+    const sb = await createClient()
+    const { error } = await sb.from('ordens_servico').update({ tecnico2_id: tecnico2Id || null }).eq('id', osId).eq('chamado_id', chamadoId)
+    if (error) throw new Error(db.traduzErro(error.message))
+    revalidatePath(CAMINHO)
+    revalidatePath(`${CAMINHO}/${chamadoId}`)
+    return null
+  })
+}
+
 /** Atalho dos botões do funil (agendar, no local, cancelar...). */
 export async function mudarStatus(
   id: string,

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { editarChamado } from '@/app/actions/chamados'
+import { dividirServico, editarChamado } from '@/app/actions/chamados'
 import { consultarCep } from '@/app/actions/clientes'
 import { mascaraTelefone } from '@/lib/domain/telefone'
 import { mascaraCep, limpaCep } from '@/lib/domain/cep'
@@ -19,7 +19,12 @@ const LABEL: Record<CampoEdit, string> = {
 }
 
 /** Edição rápida dos dados do chamado (qualquer atendente pode). */
-export function EditarChamado({ chamado, tecnicos = [] }: { chamado: Chamado; tecnicos?: { id: string; nome: string }[] }) {
+export function EditarChamado({ chamado, tecnicos = [], os = null }: {
+  chamado: Chamado
+  tecnicos?: { id: string; nome: string }[]
+  /** OS do chamado (se já tem): permite marcar o serviço dividido com outro técnico */
+  os?: { id: string; tecnico_id: string | null; tecnico2_id: string | null } | null
+}) {
   const router = useRouter()
   const [aberto, setAberto] = useState(false)
   const [pendente, start] = useTransition()
@@ -29,6 +34,8 @@ export function EditarChamado({ chamado, tecnicos = [] }: { chamado: Chamado; te
   )
   const set = (c: CampoEdit, valor: string) => setV((x) => ({ ...x, [c]: valor }))
   const [tecnicoId, setTecnicoId] = useState(chamado.tecnico_id ?? '')
+  const [tecnico2Id, setTecnico2Id] = useState(os?.tecnico2_id ?? '')
+  const responsavelOs = os?.tecnico_id ?? tecnicoId
 
   async function aoCep(valor: string) {
     set('cep', mascaraCep(valor))
@@ -41,10 +48,17 @@ export function EditarChamado({ chamado, tecnicos = [] }: { chamado: Chamado; te
     start(async () => {
       const campos: Record<string, string | null> = Object.fromEntries(CAMPOS.filter((c) => v[c] !== ((chamado[c] as string | null) ?? '')).map((c) => [c, v[c] || null]))
       if (tecnicoId !== (chamado.tecnico_id ?? '')) campos.tecnico_id = tecnicoId || null
-      if (!Object.keys(campos).length) return setAberto(false)
-      const r = await editarChamado(chamado.id, campos)
-      if (!r.ok) setErro(r.erro)
-      else { setAberto(false); router.refresh() }
+      const mudouDivisao = !!os && tecnico2Id !== (os.tecnico2_id ?? '')
+      if (!Object.keys(campos).length && !mudouDivisao) return setAberto(false)
+      if (Object.keys(campos).length) {
+        const r = await editarChamado(chamado.id, campos)
+        if (!r.ok) return setErro(r.erro)
+      }
+      if (os && mudouDivisao) {
+        const r = await dividirServico(chamado.id, os.id, tecnico2Id || null)
+        if (!r.ok) return setErro(r.erro)
+      }
+      setAberto(false); router.refresh()
     })
   }
 
@@ -67,6 +81,15 @@ export function EditarChamado({ chamado, tecnicos = [] }: { chamado: Chamado; te
               {tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
             </select>
           </Campo>
+          {os && (
+            <Campo label="Dividiu o serviço com" className="sm:col-span-3"
+              dica={tecnico2Id ? 'Metade do valor da OS pra cada · cada um ganha a própria comissão' : 'Se outro técnico dividiu esse serviço, escolha aqui.'}>
+              <select value={tecnico2Id} onChange={(e) => setTecnico2Id(e.target.value)} className={inputCls} data-testid="editar-tecnico2">
+                <option value="">Ninguém (só o responsável)</option>
+                {tecnicos.filter((t) => t.id !== responsavelOs).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+              </select>
+            </Campo>
+          )}
           {CAMPOS.map((c) => (
             <Campo key={c} label={LABEL[c]} dica={c === 'localizacao' ? 'A localização que o cliente mandou no WhatsApp (link ou coordenadas). Vai no romaneio no lugar da busca pelo endereço.' : undefined} className={c === 'observacoes' || c === 'logradouro' || c === 'referencia' || c === 'localizacao' || c === 'nome_contato' || c === 'problema' ? 'sm:col-span-3' : ''}>
               {c === 'observacoes'

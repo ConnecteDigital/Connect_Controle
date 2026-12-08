@@ -102,7 +102,8 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
             {c.retorno && <> · <b className="font-semibold text-[var(--st-no_local)]">Retorno</b>{c.retorno_de && <> de <a href={`/chamados?id=${c.retorno_de}&praca=${c.praca_id}`} className="font-semibold text-primary-ink hover:underline">serviço original</a></>}</>}
           </span>
         }
-        acoes={podeOperar ? <EditarChamado key={c.updated_at} chamado={c} tecnicos={tecnicosPraca} /> : undefined}
+        acoes={podeOperar ? <EditarChamado key={`${c.updated_at}-${completo?.os?.id ?? ''}-${completo?.os?.tecnico2_id ?? ''}`} chamado={c} tecnicos={tecnicosPraca}
+          os={completo?.os ? { id: completo.os.id, tecnico_id: completo.os.tecnico_id, tecnico2_id: completo.os.tecnico2_id ?? null } : null} /> : undefined}
         aoFechar={aoFechar}
       />
       <PeekCorpo>
@@ -170,7 +171,7 @@ export function PeekChamado({ base, dados, cad, hoje, destaqueRomaneio, abrirOs,
 
         {completo && podeOperar && (
           <div className="mt-4">
-            <OsEditor key={completo.os ? `${completo.os.id}-${completo.os.total}-${completo.os.valor_pago}-${completo.os.itens.length}` : 'nova'}
+            <OsEditor key={completo.os ? `${completo.os.id}-${completo.os.total}-${completo.os.valor_pago}-${completo.os.itens.length}-${completo.os.tecnico2_id ?? ''}` : 'nova'}
               chamadoId={c.id} empresaId={c.empresa_id} numeroChamado={c.numero} os={completo.os} servicos={cad.servicos} tecnicos={tecnicosPraca} tecnicoPadrao={c.tecnico_id}
               problema={c.problema} dataPadrao={c.agendado_data ?? c.data_contato ?? hoje}
               cliente={{ id: c.cliente_id, nome: c.nome_contato, telefone: c.telefone, endereco, cpf_cnpj: completo.cliente_cpf ?? null }}
