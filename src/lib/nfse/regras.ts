@@ -49,10 +49,6 @@ export function mascaraDoc(v: string | null | undefined): string {
 }
 
 /**
- * ISS retido pelo tomador: só quando é empresa (CNPJ) do município de
- * incidência (Bauru). CNPJ de outra cidade e pessoa física: não retém.
- */
-/**
  * Palpite inicial da retenção: cliente empresa (CNPJ) retém o ISS. A incidência
  * deste serviço é Bauru e a parametrização de lá mandou reter até para empresa
  * de outra cidade. Quem decide de verdade é a prefeitura (a Sefin recusa com

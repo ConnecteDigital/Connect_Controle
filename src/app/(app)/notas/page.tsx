@@ -42,6 +42,7 @@ export default async function NotasPage({ searchParams }: { searchParams: Promis
         ambiente,
         aliquota: cfg?.aliquota_iss ?? 2,
         retencao: ret ? { cidade: ret.name, uf: ret.state } : null,
+        reterIss: cfg?.reter_iss ?? 'nunca',
         certificado: situacaoCertificado(cfg),
       }}
     />

@@ -115,14 +115,15 @@ function Ajustes({ config }: { config: ConfigNota }) {
   const [fone, setFone] = useState(config.fone ?? '')
   const [email, setEmail] = useState(config.email ?? '')
   const [aliq, setAliq] = useState(String(config.aliquota_iss).replace('.', ','))
+  const [reter, setReter] = useState(config.reter_iss)
   const [salvando, start] = useTransition()
-  const mudou = amb !== config.ambiente || fone !== (config.fone ?? '') || email !== (config.email ?? '') || aliq !== String(config.aliquota_iss).replace('.', ',')
+  const mudou = amb !== config.ambiente || fone !== (config.fone ?? '') || email !== (config.email ?? '') || aliq !== String(config.aliquota_iss).replace('.', ',') || reter !== config.reter_iss
 
   const salvar = () => {
     if (amb === 'producao' && config.ambiente !== 'producao' &&
       !window.confirm('Passar para PRODUÇÃO? A partir daí as notas emitidas valem de verdade na Receita.')) return
     start(async () => {
-      const r = await salvarAjustesNota({ ambiente: amb, fone, email, aliquota_iss: Number(aliq.replace(',', '.')) })
+      const r = await salvarAjustesNota({ ambiente: amb, fone, email, aliquota_iss: Number(aliq.replace(',', '.')), reter_iss: reter })
       if (!r.ok) { toast(r.erro, { tipo: 'erro' }); return }
       toast('Ajustes salvos.')
       router.refresh()
@@ -136,6 +137,12 @@ function Ajustes({ config }: { config: ConfigNota }) {
         <button type="button" className={segItem(amb === 'homologacao')} onClick={() => setAmb('homologacao')}><FlaskConical size={13} className="mr-1.5" /> Teste</button>
         <button type="button" className={segItem(amb === 'producao')} onClick={() => setAmb('producao')} data-testid="amb-producao">Produção (vale de verdade)</button>
       </Segmentado>
+      <p className="mb-2 mt-4 text-[12px] font-medium text-soft">Retenção do ISS</p>
+      <Segmentado>
+        <button type="button" className={segItem(reter === 'nunca')} onClick={() => setReter('nunca')}>Nunca reter</button>
+        <button type="button" className={segItem(reter === 'prefeitura')} onClick={() => setReter('prefeitura')}>Seguir a prefeitura</button>
+      </Segmentado>
+      <p className="mt-1.5 text-[11.5px] text-soft">{reter === 'nunca' ? 'Orientação do contador: nenhuma nota retém ISS, nem de empresa. Se a prefeitura exigir, a emissão para e avisa.' : 'Empresa retém; se a prefeitura tiver outra regra, a nota sai pela regra dela.'}</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_110px]">
         <Campo label="Telefone na nota"><input inputMode="tel" className={`${inputCls} num`} value={fone} onChange={(e) => setFone(e.target.value)} /></Campo>
         <Campo label="E-mail na nota"><input type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} /></Campo>
@@ -166,7 +173,7 @@ function Prestador({ config }: { config: ConfigNota }) {
       <Linha rotulo="Simples Nacional">ME/EPP · apuração pelo SN</Linha>
       <Linha rotulo="Serviço"><span className="num">07.13.01</span> · dedetização, higienização…</Linha>
       <Linha rotulo="NBS"><span className="num">1.1803.21.00</span></Linha>
-      <Linha rotulo="ISS retido">Cliente empresa (CNPJ), ou como a prefeitura mandar</Linha>
+      <Linha rotulo="ISS retido">{config.reter_iss === 'nunca' ? 'Nunca (orientação do contador)' : 'Cliente empresa, ou como a prefeitura mandar'}</Linha>
       <Linha rotulo="Série da DPS"><span className="num">{config.serie}</span> <span className="text-faint">(o emissor do gov usa 70000)</span></Linha>
     </Cartao>
   )

@@ -3,7 +3,7 @@ import type { OsItem, PagamentoLinha } from '@/lib/types'
 import { descricaoDaOs, mascaraDoc } from '@/lib/nfse/regras'
 
 /** Colunas de nfse_config que podem ser lidas (o certificado cifrado não). */
-const COLUNAS_CONFIG = 'empresa_id,ambiente,cnpj,razao_social,inscricao_municipal,fone,email,cep,logradouro,numero,bairro,cidade,uf,ibge,op_simp_nac,reg_ap_trib_sn,reg_esp_trib,p_tot_trib_sn,ctribnac,cnbs,aliquota_iss,ibge_retencao,serie,cert_titular,cert_cnpj,cert_validade,cert_enviado_em,updated_at'
+const COLUNAS_CONFIG = 'empresa_id,ambiente,cnpj,razao_social,inscricao_municipal,fone,email,cep,logradouro,numero,bairro,cidade,uf,ibge,op_simp_nac,reg_ap_trib_sn,reg_esp_trib,p_tot_trib_sn,ctribnac,cnbs,aliquota_iss,ibge_retencao,reter_iss,serie,cert_titular,cert_cnpj,cert_validade,cert_enviado_em,updated_at'
 
 export interface ConfigNota {
   empresa_id: string
@@ -27,6 +27,8 @@ export interface ConfigNota {
   cnbs: string
   aliquota_iss: number
   ibge_retencao: string | null
+  /** 'nunca': toda nota sai sem retenção (orientação do contador); 'prefeitura': segue a regra dela */
+  reter_iss: 'nunca' | 'prefeitura'
   serie: string
   cert_titular: string | null
   cert_cnpj: string | null

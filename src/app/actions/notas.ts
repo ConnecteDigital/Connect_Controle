@@ -33,7 +33,7 @@ export async function prepararNota(osId: string): Promise<Resultado<{ os: OsPara
 
 
 /** Confere o formulário e calcula o que vai na nota (o servidor é quem decide o ISS). */
-function conferir(f: FormNota) {
+function conferir(f: FormNota, reterIss: 'nunca' | 'prefeitura') {
   const t = f.tomador
   const nome = t.nome.trim()
   if (!nome) throw new Error('Falta o nome do cliente (tomador).')
@@ -53,7 +53,8 @@ function conferir(f: FormNota) {
   const descricao = f.descricao.trim()
   if (descricao.length < 10) throw new Error('Escreva a descrição do serviço.')
   if (descricao.length > 2000) throw new Error('A descrição passou de 2.000 letras. Resuma um pouco.')
-  const retido = issRetido(t.doc)
+  // orientação do contador: não reter de ninguém (a não ser que mudem para seguir a prefeitura)
+  const retido = reterIss === 'prefeitura' && issRetido(t.doc)
   return { tipo, nome, endereco, tomadorIbge, localIbge, descricao, retido }
 }
 
@@ -104,7 +105,7 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
       await gravaErro(sb, p.id, 'erro', 'O envio anterior não chegou à Receita.')
     }
 
-    const c = conferir(form)
+    const c = conferir(form, cfg.reter_iss)
     const os = await osParaNota(sb, osId)
     const { valorIss, liquido } = valoresDaNota(os.total, c.retido, cfg.aliquota_iss)
     const t = form.tomador
@@ -171,7 +172,14 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
       }
       // mostra o erro da variação mais provável, a não ser que seja só a versão do leiaute
       if (!ultimo || ultimo.includes("'versao'")) ultimo = r.mensagem
-      // E0657 = a prefeitura do serviço tem outra regra de retenção: inverte uma vez
+      // E0657 = a prefeitura tem outra regra de retenção
+      if (r.erros.some((x) => x.codigo === 'E0657') && cfg.reter_iss === 'nunca') {
+        const msg = 'A prefeitura exige que esse cliente retenha o ISS, e a nota está configurada para nunca reter (orientação do contador). Fale com o contador: se ele liberar, o master muda em Configurações → Nota fiscal → Retenção do ISS.'
+        await gravaErro(sb, nota.id, 'erro', msg)
+        atualiza()
+        throw new Error(msg)
+      }
+      // seguindo a prefeitura: inverte uma vez
       if (!inverteu && r.erros.some((x) => x.codigo === 'E0657')) {
         retido = !retido
         inverteu = true
@@ -222,6 +230,7 @@ export interface AjustesNota {
   fone: string
   email: string
   aliquota_iss: number
+  reter_iss: 'nunca' | 'prefeitura'
 }
 
 export async function salvarAjustesNota(a: AjustesNota): Promise<Resultado> {
@@ -229,9 +238,10 @@ export async function salvarAjustesNota(a: AjustesNota): Promise<Resultado> {
     const s = await exigeSessao({ gestor: true })
     if (!['homologacao', 'producao'].includes(a.ambiente)) throw new Error('Ambiente inválido.')
     if (!(a.aliquota_iss >= 0 && a.aliquota_iss <= 5)) throw new Error('Alíquota do ISS entre 0 e 5%.')
+    if (!['nunca', 'prefeitura'].includes(a.reter_iss)) throw new Error('Retenção inválida.')
     const sb = await createClient()
     const { error } = await sb.from('nfse_config').update({
-      ambiente: a.ambiente, fone: soDigitos(a.fone) || null, email: a.email.trim() || null, aliquota_iss: a.aliquota_iss,
+      ambiente: a.ambiente, fone: soDigitos(a.fone) || null, email: a.email.trim() || null, aliquota_iss: a.aliquota_iss, reter_iss: a.reter_iss,
     }).eq('empresa_id', s.profile.empresa_id)
     if (error) throw new Error(error.message)
     revalidatePath('/configuracoes')

@@ -19,6 +19,8 @@ export interface ResumoConfig {
   aliquota: number
   /** ISS retido quando o cliente é CNPJ desta cidade */
   retencao: { cidade: string; uf: string } | null
+  /** 'nunca': orientação do contador, nada é retido */
+  reterIss: 'nunca' | 'prefeitura'
   certificado: 'sem' | 'vencido' | 'vencendo' | 'ok'
 }
 
@@ -84,8 +86,8 @@ export function Formulario({ dados, config, aoEmitir }: { dados: Dados; config: 
   const tipo = tipoDoc(t.doc)
   const setT = (k: keyof FormNota['tomador'], v: string) => setF((x) => ({ ...x, tomador: { ...x.tomador, [k]: v } }))
 
-  // palpite: empresa retém (a emissão confere com a regra da prefeitura)
-  const retido = issRetido(t.doc)
+  // contador: não reter de ninguém; seguindo a prefeitura, o palpite é empresa reter
+  const retido = config.reterIss === 'prefeitura' && issRetido(t.doc)
   const { valorIss, liquido } = valoresDaNota(dados.os.total, retido, config.aliquota)
   const semCert = config.certificado === 'sem' || config.certificado === 'vencido'
   const teste = config.ambiente === 'homologacao'
@@ -170,11 +172,11 @@ export function Formulario({ dados, config, aoEmitir }: { dados: Dados; config: 
           ) : (
             <>
               <p className="text-[13.5px] font-semibold">Não retido</p>
-              <p className="mt-0.5 text-[12.5px] text-soft">{tipo === 'cnpj' ? 'Pela regra da prefeitura' : 'Pessoa física'}: o ISS vai no Simples. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
+              <p className="mt-0.5 text-[12.5px] text-soft">{config.reterIss === 'nunca' ? 'Orientação do contador' : tipo === 'cnpj' ? 'Pela regra da prefeitura' : 'Pessoa física'}: o ISS vai no Simples. Valor líquido <b className="num font-semibold text-fg">{formataDinheiro(liquido)}</b>.</p>
             </>
           )}
         </div>
-        <p className="mx-3.5 mt-1.5 px-1 text-[11.5px] text-soft">Se a prefeitura tiver outra regra de retenção, a nota sai pela regra dela.</p>
+        {config.reterIss === 'prefeitura' && <p className="mx-3.5 mt-1.5 px-1 text-[11.5px] text-soft">Se a prefeitura tiver outra regra de retenção, a nota sai pela regra dela.</p>}
       </PeekSecao>
 
       {erro && (
