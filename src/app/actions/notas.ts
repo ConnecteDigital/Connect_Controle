@@ -37,6 +37,8 @@ function conferir(f: FormNota, reterIss: 'nunca' | 'prefeitura') {
   const t = f.tomador
   const nome = t.nome.trim()
   if (!nome) throw new Error('Falta o nome do cliente (tomador).')
+  // cadastro feito só com o telefone ("Cliente 27999868567"): pede o nome de verdade
+  if (/^(cliente|contato|lead)?\s*[\d\s()+-]{6,}$/i.test(nome)) throw new Error('O nome do cliente está só com o telefone. Coloque o nome de verdade (ou a razão social) antes de emitir.')
   const tipo = tipoDoc(t.doc)
   if (tipo === 'invalido') throw new Error('CPF/CNPJ do cliente inválido. Confira os números.')
   const localIbge = codigoIbge(f.local_cidade, f.local_uf)
