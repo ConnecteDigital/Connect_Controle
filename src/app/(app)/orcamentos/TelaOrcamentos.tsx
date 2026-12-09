@@ -44,6 +44,8 @@ export interface TelaOrcamentosProps {
   podeVerPraca: boolean
   podeEditar: boolean
   servicos: Servico[]
+  /** técnicos ativos da praça (o que foi ao cliente sai no PDF) */
+  tecnicos?: { id: string; nome: string }[]
   problemas: string[]
   idInicial?: string | null
   statusInicial?: StatusOrcamento | null
@@ -158,7 +160,7 @@ export function TelaOrcamentos(p: TelaOrcamentosProps) {
           aoFechar={fechar} aoEditar={() => setEditor({ aberto: true, id: sel.id })} />} />
       <EditorOrcamento key={editor.aberto ? (editor.id ?? 'novo') : 'fechado'} aberto={editor.aberto} inicial={emEdicao} rascunho={editor.id ? null : p.rascunho} hoje={p.hoje}
         contexto={p.contexto} pracaNome={p.pracaNome} uf={p.uf} marcaNome={marca(emEdicao?.marca_id ?? p.contexto.marca_id)?.nome_curto ?? ''}
-        servicos={p.servicos} problemas={p.problemas}
+        servicos={p.servicos} problemas={p.problemas} tecnicos={p.tecnicos ?? []}
         aoFechar={() => setEditor({ aberto: false, id: null })}
         aoSalvar={(o) => { setEditor({ aberto: false, id: null }); selecionar(o.id) }} />
     </>

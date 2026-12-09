@@ -48,6 +48,11 @@ export interface Orcamento extends Endereco {
   criador_nome: string | null
   /** número do chamado vinculado (CH-…) */
   chamado_numero: string | null
+  /** técnico(s) que foram ao cliente e fizeram o orçamento */
+  tecnico_id: string | null
+  tecnico2_id: string | null
+  /** "Carlos" ou "Carlos e Mayck" (sai no PDF) */
+  tecnico_nome: string | null
 }
 
 export const STATUS_ORCAMENTO: { v: StatusOrcamento; l: string; cor: string }[] = [
@@ -76,13 +81,15 @@ export interface FiltroOrcamentos {
   limite?: number
 }
 
-type Linha = Omit<Orcamento, 'criador_nome' | 'chamado_numero'> & {
+type Linha = Omit<Orcamento, 'criador_nome' | 'chamado_numero' | 'tecnico_nome'> & {
   criador: { nome: string } | null
   chamado: { numero: string } | null
+  tecnico: { nome: string } | null
+  tecnico2: { nome: string } | null
 }
 
 function achata(r: Linha): Orcamento {
-  const { criador, chamado, ...o } = r
+  const { criador, chamado, tecnico, tecnico2, ...o } = r
   return {
     ...o,
     itens: Array.isArray(o.itens) ? o.itens : [],
@@ -91,10 +98,13 @@ function achata(r: Linha): Orcamento {
     total: Number(o.total),
     criador_nome: criador?.nome ?? null,
     chamado_numero: chamado?.numero ?? null,
+    tecnico_id: o.tecnico_id ?? null,
+    tecnico2_id: o.tecnico2_id ?? null,
+    tecnico_nome: [tecnico?.nome, tecnico2?.nome].filter(Boolean).join(' e ') || null,
   }
 }
 
-const SELECT = '*, criador:profiles(nome), chamado:chamados(numero)'
+const SELECT = '*, criador:profiles(nome), chamado:chamados(numero), tecnico:tecnicos!orcamentos_tecnico_id_fkey(nome), tecnico2:tecnicos!orcamentos_tecnico2_id_fkey(nome)'
 
 export async function listarOrcamentos(sb: SupabaseClient, f: FiltroOrcamentos): Promise<Orcamento[]> {
   let q = sb.from('orcamentos').select(SELECT).eq('praca_id', f.praca_id)
@@ -127,6 +137,8 @@ export interface OrcamentoEntrada extends Partial<Endereco> {
   condicoes?: string | null
   garantia?: string | null
   observacoes?: string | null
+  tecnico_id?: string | null
+  tecnico2_id?: string | null
 }
 
 export function validaOrcamento(e: OrcamentoEntrada): string | null {
@@ -175,6 +187,8 @@ export async function salvarOrcamento(sb: SupabaseClient, empresaId: string, e: 
     condicoes: vazio(e.condicoes),
     garantia: vazio(e.garantia),
     observacoes: vazio(e.observacoes),
+    tecnico_id: e.tecnico_id || null,
+    tecnico2_id: (e.tecnico_id && e.tecnico2_id !== e.tecnico_id && e.tecnico2_id) || null,
   }
 
   const q = id

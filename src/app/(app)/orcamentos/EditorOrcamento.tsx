@@ -10,6 +10,8 @@ import { salvarOrcamento } from '@/app/actions/orcamentos'
 import type { Orcamento, OrcamentoEntrada } from '@/lib/db/orcamentos'
 import type { Servico } from '@/lib/types'
 import { ddmm, numeroCurto, somaDias } from './comum'
+import { EscolhaTecnicos } from '@/components/chamado/EscolhaTecnicos'
+import { listaTecnicos } from '@/lib/domain/tecnicos'
 import { ItensServico, catalogoServicos, textoDoItem, itemSalvo, itensParaSalvar, novoItemServico, subtotalItens, valorItem, type ItemServico } from '@/components/os/ItensServico'
 
 const virgula = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n).replace('.', ','))
@@ -25,9 +27,11 @@ export interface RascunhoOrcamento {
   bairro: string | null
   cidade: string | null
   problema: string | null
+  tecnico_id?: string | null
+  tecnico2_id?: string | null
 }
 
-export function EditorOrcamento({ aberto, inicial, rascunho, hoje, contexto, pracaNome, uf, marcaNome, servicos, problemas, aoFechar, aoSalvar }: {
+export function EditorOrcamento({ aberto, inicial, rascunho, hoje, contexto, pracaNome, uf, marcaNome, servicos, problemas, tecnicos = [], aoFechar, aoSalvar }: {
   aberto: boolean
   inicial: Orcamento | null
   /** novo orçamento a partir de um chamado: já vem com cliente e endereço */
@@ -39,6 +43,8 @@ export function EditorOrcamento({ aberto, inicial, rascunho, hoje, contexto, pra
   marcaNome: string
   servicos: Servico[]
   problemas: string[]
+  /** técnicos ativos da praça */
+  tecnicos?: { id: string; nome: string }[]
   aoFechar: () => void
   aoSalvar: (o: Orcamento) => void
 }) {
@@ -68,6 +74,12 @@ export function EditorOrcamento({ aberto, inicial, rascunho, hoje, contexto, pra
   const [condicoes, setCondicoes] = useState(o?.condicoes ?? 'Pix, dinheiro ou cartão')
   const [garantia, setGarantia] = useState(o?.garantia ?? '90 dias')
   const [observacoes, setObservacoes] = useState(o?.observacoes ?? '')
+  // técnico que foi ao cliente (sai no PDF); do chamado, quando vem de um
+  const [tecs, setTecs] = useState<string[]>(() => o ? listaTecnicos(o.tecnico_id, o.tecnico2_id) : listaTecnicos(r?.tecnico_id, r?.tecnico2_id))
+  // técnico salvo que saiu da lista (inativo/outra praça) continua aparecendo
+  const opcoesTec = [...tecnicos, ...(o ? listaTecnicos(o.tecnico_id, o.tecnico2_id)
+    .filter((id) => !tecnicos.some((t) => t.id === id))
+    .map((id, k) => ({ id, nome: (o.tecnico_nome?.split(' e ')[[o.tecnico_id, o.tecnico2_id].indexOf(id)] ?? `Técnico ${k + 1}`) })) : [])]
 
   const subtotal = subtotalItens(itens)
 
@@ -91,6 +103,8 @@ export function EditorOrcamento({ aberto, inicial, rascunho, hoje, contexto, pra
       itens: itensParaSalvar(itens.filter((i) => i.descricao.trim() || valorItem(i.valor))),
       desconto: din(desconto), validade: validade || null, condicoes, garantia, observacoes,
       chamado_id: r?.chamado_id ?? null,
+      tecnico_id: tecs[0] ?? null,
+      tecnico2_id: tecs[1] ?? null,
     }
     start(async () => {
       const r = await salvarOrcamento(e, o?.id)
@@ -136,6 +150,12 @@ export function EditorOrcamento({ aberto, inicial, rascunho, hoje, contexto, pra
               <datalist id="orc-problemas">{problemas.map((x) => <option key={x} value={x} />)}</datalist>
             </Campo>
           </div>
+        </section>
+
+        <section>
+          <Rotulo className="mb-1">Técnico</Rotulo>
+          <p className="mb-2.5 text-[12.5px] text-soft">Quem foi ao cliente e fez o orçamento. Sai no PDF, pro cliente reconhecer quem esteve lá.</p>
+          <EscolhaTecnicos tecnicos={opcoesTec} valor={tecs} aoMudar={setTecs} testid="orc-tecnicos" />
         </section>
 
         <section>

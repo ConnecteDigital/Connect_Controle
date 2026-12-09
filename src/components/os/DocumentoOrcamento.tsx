@@ -66,6 +66,7 @@ export function DocumentoOrcamento({ o, pracaNome, pracaUf, className = '' }: {
             <p className="m" style={T9}>Orçamento N°: {numeroOrcamento(o.numero)}</p>
             <p style={T9}>Data de Emissão: {emissao}</p>
             {o.validade && <p style={T9}>Válido até: {dataBR(o.validade)}</p>}
+            {o.tecnico_nome && <p style={T9}>{o.tecnico2_id ? 'Técnicos' : 'Técnico'}: {o.tecnico_nome}</p>}
             {o.criador_nome && <p style={T9}>Atendente: {o.criador_nome}</p>}
             {o.problema && <p style={{ ...T9, marginTop: u(8) }}><span className="m">Serviço solicitado:</span> {o.problema}</p>}
           </div>

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { carregarApp } from '@/lib/app-dados'
-import { marcasDaPraca } from '@/lib/db/cadastros'
+import { atendePraca, marcasDaPraca } from '@/lib/db/cadastros'
+import { ehTerceiros } from '@/lib/domain/tecnicos'
 import { listarOrcamentos, obterOrcamento, STATUS_ORCAMENTO, type StatusOrcamento } from '@/lib/db/orcamentos'
 import { hojeSP } from '@/lib/domain/periodo'
 import { podeOperar, podeVer, telaInicial } from '@/lib/permissoes'
@@ -35,17 +36,19 @@ export default async function OrcamentosPage({ searchParams }: { searchParams: P
 
   // "Gerar orçamento" a partir de um chamado: já vem com cliente e endereço
   const chamadoBase = sp.novo === '1' && sp.chamado && /^[0-9a-f-]{36}$/i.test(sp.chamado)
-    ? (await sb.from('chamados').select('id, nome_contato, telefone, logradouro, numero_endereco, complemento, bairro, cidade, problema').eq('id', sp.chamado).maybeSingle()).data
+    ? (await sb.from('chamados').select('id, nome_contato, telefone, logradouro, numero_endereco, complemento, bairro, cidade, problema, tecnico_id, tecnico2_id').eq('id', sp.chamado).maybeSingle()).data
     : null
 
   return (
     <TelaOrcamentos
       rascunho={chamadoBase ? { chamado_id: chamadoBase.id, nome_contato: chamadoBase.nome_contato, telefone: chamadoBase.telefone, logradouro: chamadoBase.logradouro,
-        numero_endereco: chamadoBase.numero_endereco, complemento: chamadoBase.complemento, bairro: chamadoBase.bairro, cidade: chamadoBase.cidade, problema: chamadoBase.problema } : null}
+        numero_endereco: chamadoBase.numero_endereco, complemento: chamadoBase.complemento, bairro: chamadoBase.bairro, cidade: chamadoBase.cidade, problema: chamadoBase.problema,
+        tecnico_id: chamadoBase.tecnico_id, tecnico2_id: chamadoBase.tecnico2_id } : null}
       orcamentos={orcamentos} extra={extra} per={per} de={de} ate={ate} perLabel={label} hoje={hojeSP()}
       contexto={contexto} pracaNome={praca.nome} uf={praca.uf} marcas={marcas}
       escopo={escopo} podeVerPraca={podeVerPraca} podeEditar={podeOperar(papel)}
       servicos={cad.servicos} problemas={cad.problemas.map((x) => x.nome)}
+      tecnicos={cad.tecnicos.filter((t) => atendePraca(t, contexto.praca_id) && !ehTerceiros(t.nome)).map((t) => ({ id: t.id, nome: t.nome }))}
       idInicial={sp.id ?? null}
       statusInicial={STATUS_ORCAMENTO.some((s) => s.v === sp.s) ? (sp.s as StatusOrcamento) : null}
       editorInicial={podeOperar(papel) && sp.novo === '1' ? 'novo' : podeOperar(papel) && sp.editar ? sp.editar : null}
