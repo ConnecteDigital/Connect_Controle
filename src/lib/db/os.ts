@@ -24,6 +24,10 @@ export interface OsEntrada {
   observacoes?: string | null
   equipe?: string | null
   dados_pagamento?: string | null
+  /** serviço terceirizado: quem fez, quanto ficou com ele e aluguel de máquina */
+  terceiro_nome?: string | null
+  terceiro_valor?: number | null
+  aluguel_maquina?: number | null
   itens: ItemOsEntrada[]
 }
 
@@ -37,6 +41,7 @@ export function validaOs(e: OsEntrada): string | null {
   if ((e.desconto ?? 0) < 0) return 'Desconto não pode ser negativo.'
   const subtotal = e.itens.reduce((s, i) => s + i.quantidade * i.valor_unitario, 0)
   if ((e.desconto ?? 0) > subtotal) return 'Desconto maior que o valor dos serviços.'
+  if ((e.terceiro_valor ?? 0) < 0 || (e.aluguel_maquina ?? 0) < 0) return 'Valor do terceirizado não pode ser negativo.'
   for (const p of e.pagamentos ?? []) {
     if (!(p.valor > 0)) return 'Pagamento com valor inválido.'
     if (p.pendente && !/^\d{4}-\d{2}-\d{2}$/.test(p.vencimento ?? '')) return 'Informe a data de vencimento da parte a receber.'
@@ -65,6 +70,13 @@ export async function salvarOs(sb: SupabaseClient, e: OsEntrada): Promise<OrdemS
     observacoes: e.observacoes ?? null,
     equipe: e.equipe ?? null,
     dados_pagamento: e.dados_pagamento ?? null,
+    ...(e.terceiro_valor !== undefined || e.aluguel_maquina !== undefined || e.terceiro_nome !== undefined
+      ? {
+          terceiro_nome: e.terceiro_nome?.trim() || null,
+          terceiro_valor: e.terceiro_valor ?? null,
+          aluguel_maquina: e.aluguel_maquina ?? null,
+        }
+      : {}),
   }
 
   const { data: existente } = await sb.from('ordens_servico').select('id').eq('chamado_id', e.chamado_id).maybeSingle()

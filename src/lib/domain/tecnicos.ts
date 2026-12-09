@@ -16,3 +16,11 @@ export function nomesTecnicos(tecnicos: { id: string; nome: string }[], t1?: str
   const nomes = listaTecnicos(t1, t2).map((id) => tecnicos.find((t) => t.id === id)?.nome ?? inativo)
   return nomes.length ? nomes.join(' e ') : null
 }
+
+/** O "técnico" Terceiros: serviço passado pra outra pessoa/empresa. */
+export const ehTerceiros = (nome?: string | null): boolean =>
+  /^terceir/i.test((nome ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim())
+
+/** Serviço terceirizado: o que sobra pra empresa depois do terceiro e do aluguel de máquina. */
+export const liquidoTerceirizado = (total: number, terceiro: number, aluguel: number): number =>
+  Math.round((total - terceiro - aluguel) * 100) / 100

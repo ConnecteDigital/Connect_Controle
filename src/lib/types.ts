@@ -292,6 +292,10 @@ export interface OrdemServico {
   equipe?: string | null
   /** texto livre do documento: "PAGAMENTO EFETUADO VIA BOLETO 11/08/2026" */
   dados_pagamento?: string | null
+  /** serviço terceirizado (uso interno, não vai pro cliente) */
+  terceiro_nome?: string | null
+  terceiro_valor?: number | null
+  aluguel_maquina?: number | null
   token_publico?: string
   assinado_em?: string | null
   assinado_nome?: string | null

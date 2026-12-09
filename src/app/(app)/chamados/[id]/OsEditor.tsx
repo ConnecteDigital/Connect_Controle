@@ -12,7 +12,7 @@ import { formataTelefone, linkWhatsappCliente, linkWhatsappCompartilhar } from '
 import { linkAssinatura, textoWhatsappAssinatura } from '@/lib/domain/os-link'
 import { Campo, btn, inputCls } from '@/components/ui'
 import { EscolhaTecnicos } from '@/components/chamado/EscolhaTecnicos'
-import { listaTecnicos } from '@/lib/domain/tecnicos'
+import { ehTerceiros, liquidoTerceirizado, listaTecnicos } from '@/lib/domain/tecnicos'
 import { Gaveta } from '@/components/Gaveta'
 import { PeekSecao } from '@/components/peek'
 import { FotosChamado } from '@/components/os/FotosChamado'
@@ -100,6 +100,11 @@ export function OsEditor(p: Props) {
   const [dadosPagamento, setDadosPagamento] = useState(p.os?.dados_pagamento ?? '')
   const [garantia, setGarantia] = useState(p.os?.garantia ?? '90 dias')
   const [cpf, setCpf] = useState(p.cliente.cpf_cnpj ?? '')
+  // serviço terceirizado (técnico "Terceiros"): quem fez, repasse e aluguel de máquina
+  const [terceiroNome, setTerceiroNome] = useState(p.os?.terceiro_nome ?? '')
+  const [terceiroValor, setTerceiroValor] = useState(p.os?.terceiro_valor ? virgula(p.os.terceiro_valor) : '')
+  const [aluguel, setAluguel] = useState(p.os?.aluguel_maquina ? virgula(p.os.aluguel_maquina) : '')
+  const terceirizado = tecs.some((id) => ehTerceiros(p.tecnicos.find((t) => t.id === id)?.nome))
 
   // IA: áudio/mensagem do técnico (grupo do WhatsApp) → serviços, valores e pagamento
   const contextoIA: ContextoOS = {
@@ -173,6 +178,7 @@ export function OsEditor(p: Props) {
   // lançado = pago agora + a receber; o botão "+ Pix R$ …" completa o que falta lançar
   const pago = pagamentos.reduce((s, x) => s + num(x.valor), 0)
   const aReceber = pagamentos.filter((x) => x.pendente).reduce((s, x) => s + num(x.valor), 0)
+  const liquido = liquidoTerceirizado(total, num(terceiroValor), num(aluguel))
   const mudaPag = (k: number, mud: Partial<LinhaPag>) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, ...mud } : y))
 
   function salvar() {
@@ -194,6 +200,7 @@ export function OsEditor(p: Props) {
         setEquipe(equipeFinal)
       }
     }
+    if (terceirizado && num(terceiroValor) + num(aluguel) > total) return setErro('O que ficou com o terceiro mais o aluguel passa do valor do serviço. Confira os valores.')
     if (!tecFinal) return setErro('Escolha o técnico responsável (sem ele a OS fica "sem técnico" e sem comissão). Se ele não aparece na lista, o gestor ativa em Técnicos.')
     start(async () => {
       if (p.cliente.id && cpf.trim() !== (p.cliente.cpf_cnpj ?? '')) {
@@ -215,6 +222,9 @@ export function OsEditor(p: Props) {
         })),
         dados_pagamento: dadosPagamento.trim() || null,
         garantia: garantia || null,
+        terceiro_nome: terceirizado ? terceiroNome.trim() || null : null,
+        terceiro_valor: terceirizado && num(terceiroValor) > 0 ? num(terceiroValor) : null,
+        aluguel_maquina: terceirizado && num(aluguel) > 0 ? num(aluguel) : null,
         itens: itens.map((i) => ({ servico_id: i.servico_id, descricao: i.descricao, quantidade: qtd(i.quantidade), unidade: i.unidade, valor_unitario: num(i.valor) })),
       }, usoIa.current ? { id: usoIa.current.id, sugerido: usoIa.current.sugerido, final: camposDaOs() } : null)
       if (!r.ok) setErro(r.erro)
@@ -242,6 +252,15 @@ export function OsEditor(p: Props) {
               </span>
               <b className="num font-display text-[18px] font-bold tracking-[-0.02em]" data-testid="os-total">{formataDinheiro(p.os.total)}</b>
             </div>
+            {(p.os.terceiro_valor != null || p.os.aluguel_maquina != null) && (
+              <div className="mt-2 rounded-2xl px-3.5 py-2.5 text-[12.5px] shadow-[inset_0_0_0_1px_var(--border)]" data-testid="os-terceirizado">
+                <p className="mb-1 font-medium text-soft">Terceirizado{p.os.terceiro_nome ? ` · ${p.os.terceiro_nome}` : ''}</p>
+                {p.os.desconto > 0 && <div className="flex justify-between"><span className="text-soft">Desconto</span><span className="num">{formataDinheiro(p.os.desconto)}</span></div>}
+                {p.os.terceiro_valor != null && <div className="flex justify-between"><span className="text-soft">Ficou com o terceiro</span><span className="num">{formataDinheiro(p.os.terceiro_valor)}</span></div>}
+                {p.os.aluguel_maquina != null && <div className="flex justify-between"><span className="text-soft">Aluguel de máquina</span><span className="num">{formataDinheiro(p.os.aluguel_maquina)}</span></div>}
+                <div className="mt-1 flex justify-between font-semibold"><span>Entrou pra empresa</span><span className="num">{formataDinheiro(liquidoTerceirizado(p.os.total, p.os.terceiro_valor ?? 0, p.os.aluguel_maquina ?? 0))}</span></div>
+              </div>
+            )}
             {p.os.assinado_em ? (
               <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-positive">
                 <CheckCircle2 size={14} /> Assinada pelo cliente{p.os.assinado_nome ? ` (${p.os.assinado_nome})` : ''} em {new Date(p.os.assinado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
@@ -337,6 +356,33 @@ export function OsEditor(p: Props) {
               <input value={equipe} onChange={(e) => setEquipe(e.target.value)} placeholder="ex.: ajudante Victor" className={inputCls} />
             </Campo>
           </section>
+
+          {terceirizado && (
+            <section className="rounded-[20px] bg-surface-2 p-4 shadow-[inset_0_0_0_1px_var(--border)]" data-testid="os-bloco-terceirizado">
+              <p className="font-display text-[11.5px] font-semibold uppercase tracking-[0.06em] text-faint">Serviço terceirizado</p>
+              <p className="mb-3 mt-0.5 text-[12.5px] text-soft">Só aparece aqui dentro: o cliente não vê esses valores na OS.</p>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <Campo className="col-span-2 sm:col-span-1" label="Quem fez">
+                  <input value={terceiroNome} onChange={(e) => setTerceiroNome(e.target.value)} placeholder="nome ou empresa" className={`${inputCls} bg-surface`} />
+                </Campo>
+                <Campo label="Ficou com o terceiro">
+                  <input value={terceiroValor} inputMode="decimal" placeholder="R$" onChange={(e) => setTerceiroValor(e.target.value)} className={`${inputCls} num bg-surface`} data-testid="os-terceiro-valor" />
+                </Campo>
+                <Campo label="Aluguel de máquina">
+                  <input value={aluguel} inputMode="decimal" placeholder="R$" onChange={(e) => setAluguel(e.target.value)} className={`${inputCls} num bg-surface`} data-testid="os-aluguel" />
+                </Campo>
+              </div>
+              <div className="mt-3 flex flex-col gap-1 rounded-2xl bg-surface px-3.5 py-2.5 text-[13px]">
+                <div className="flex justify-between"><span className="text-soft">Valor do serviço</span><span className="num">{formataDinheiro(subtotal)}</span></div>
+                {num(desconto) > 0 && <div className="flex justify-between"><span className="text-soft">Desconto</span><span className="num">− {formataDinheiro(num(desconto))}</span></div>}
+                {num(terceiroValor) > 0 && <div className="flex justify-between"><span className="text-soft">Ficou com o terceiro</span><span className="num">− {formataDinheiro(num(terceiroValor))}</span></div>}
+                {num(aluguel) > 0 && <div className="flex justify-between"><span className="text-soft">Aluguel de máquina</span><span className="num">− {formataDinheiro(num(aluguel))}</span></div>}
+                <div className={`mt-1 flex justify-between font-semibold ${liquido < 0 ? 'text-negative' : ''}`}>
+                  <span>Entrou pra empresa</span><span className="num" data-testid="os-liquido">{formataDinheiro(liquido)}</span>
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* pagamento */}
           <section>
