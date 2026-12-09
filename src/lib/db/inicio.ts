@@ -30,11 +30,11 @@ function base(sb: SupabaseClient, f: FiltroAgenda) {
   return q
 }
 
-/** Faturado do dia = soma de ordens_servico.total com data_execucao = hoje (chamado não excluído). */
+/** Faturado do dia = soma de ordens_servico.valor_empresa (terceirizado: só o que ficou pra empresa) com data_execucao = hoje (chamado não excluído). */
 async function osDoDia(sb: SupabaseClient, f: FiltroAgenda, dia: string): Promise<number[]> {
   let q = sb
     .from('ordens_servico')
-    .select('total, chamado:chamados!inner(praca_id,marca_id,excluido_em)')
+    .select('valor_empresa, chamado:chamados!inner(praca_id,marca_id,excluido_em)')
     .eq('data_execucao', dia)
     .is('chamado.excluido_em', null)
     .limit(5000)
@@ -42,7 +42,7 @@ async function osDoDia(sb: SupabaseClient, f: FiltroAgenda, dia: string): Promis
   if (f.marca_id) q = q.eq('chamado.marca_id', f.marca_id)
   const { data, error } = await q
   if (error) throw new Error(error.message)
-  return ((data ?? []) as { total: number | string | null }[]).map((r) => Number(r.total ?? 0))
+  return ((data ?? []) as { valor_empresa: number | string | null }[]).map((r) => Number(r.valor_empresa ?? 0))
 }
 
 export async function carregarInicio(sb: SupabaseClient, f: FiltroAgenda, hoje: string): Promise<BrutosInicio> {

@@ -296,6 +296,8 @@ export interface OrdemServico {
   terceiro_nome?: string | null
   terceiro_valor?: number | null
   aluguel_maquina?: number | null
+  /** o que fica pra empresa: total − terceiro − aluguel (calculado pelo banco) */
+  valor_empresa?: number
   token_publico?: string
   assinado_em?: string | null
   assinado_nome?: string | null

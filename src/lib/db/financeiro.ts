@@ -275,15 +275,15 @@ export async function recebimentosOs(sb: SupabaseClient, f: FiltroFin): Promise<
   for (let pagina = 0; pagina < 20; pagina++) {
     let q = sb
       .from('ordens_servico')
-      .select('data_execucao,total,valor_pago, chamado:chamados!inner(praca_id,excluido_em)')
+      .select('data_execucao,valor_empresa,valor_pago, chamado:chamados!inner(praca_id,excluido_em)')
       .gte('data_execucao', f.inicio)
       .lte('data_execucao', f.fim)
       .is('chamado.excluido_em', null)
     if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)
     const { data, error } = await q.order('data_execucao').range(pagina * PAGINA, pagina * PAGINA + PAGINA - 1)
     if (error) throw new Error(error.message)
-    for (const r of (data ?? []) as { data_execucao: string; total: unknown; valor_pago: unknown }[]) {
-      out.push({ data_execucao: r.data_execucao.slice(0, 10), recebido: Math.min(n(r.valor_pago), n(r.total)) })
+    for (const r of (data ?? []) as { data_execucao: string; valor_empresa: unknown; valor_pago: unknown }[]) {
+      out.push({ data_execucao: r.data_execucao.slice(0, 10), recebido: Math.min(n(r.valor_pago), n(r.valor_empresa)) })
     }
     if (!data || data.length < PAGINA) break
   }

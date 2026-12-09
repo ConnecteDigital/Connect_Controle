@@ -48,7 +48,9 @@ export interface TelaOsProps {
   zonas?: ZonaCurta[]
 }
 
-const falta = (o: Pick<OsLista, 'total' | 'valor_pago'>) => Math.max(Math.round((o.total - o.valor_pago) * 100) / 100, 0)
+/** o que a empresa recebe: no terceirizado, sem a parte do terceiro e o aluguel de máquina */
+const daEmpresa = (o: Pick<OsLista, 'total' | 'valor_empresa'>) => o.valor_empresa ?? o.total
+const falta = (o: Pick<OsLista, 'total' | 'valor_empresa' | 'valor_pago'>) => Math.max(Math.round((daEmpresa(o) - o.valor_pago) * 100) / 100, 0)
 
 export function TelaOs(p: TelaOsProps) {
   const [selId, setSelId] = useState<string | null>(p.idInicial ?? null)
@@ -72,7 +74,7 @@ export function TelaOs(p: TelaOsProps) {
   const [soAReceber, setSoAReceber] = useState(false)
   const visiveis = soAReceber ? buscadas.filter((o) => falta(o) > 0) : filtro ? buscadas.filter((o) => o.status_pagamento === filtro) : buscadas
   const conta = (s: StatusPagamento) => buscadas.filter((o) => o.status_pagamento === s).length
-  const faturado = buscadas.reduce((s, o) => s + o.total, 0)
+  const faturado = buscadas.reduce((s, o) => s + daEmpresa(o), 0)
   const aReceber = buscadas.reduce((s, o) => s + falta(o), 0)
   // o que já entrou na conta = faturado − a receber
   const recebido = Math.max(Math.round((faturado - aReceber) * 100) / 100, 0)
@@ -183,7 +185,7 @@ export function TelaOs(p: TelaOsProps) {
         <div key={g.dia}>
           <GrupoDia>
             {rotuloDia(g.dia, p.hoje)} · {g.itens.length}
-            <span className="num ml-1.5 font-sans normal-case tracking-normal">{dinheiroCurto(g.itens.reduce((s, o) => s + o.total, 0))}</span>
+            <span className="num ml-1.5 font-sans normal-case tracking-normal">{dinheiroCurto(g.itens.reduce((s, o) => s + daEmpresa(o), 0))}</span>
           </GrupoDia>
           {g.itens.map((o) => (
             <LinhaOs key={o.id} o={o} zona={zonas.find((z) => z.id === o.chamado.regiao_id)} selecionada={o.id === selId} aoClicar={() => selecionar(o.id === selId ? null : o.id)}
@@ -328,7 +330,7 @@ function PainelOs({ o, hoje, podePagar, podeEditar, aoFechar, pracaNome, marca }
   const pago = o.status_pagamento === 'pago'
   const cor = COR_PAGAMENTO[o.status_pagamento]
   const texto = textoResumoOs(o, marca?.nome)
-  const pct = o.total > 0 ? Math.min(o.valor_pago / o.total, 1) : 0
+  const pct = daEmpresa(o) > 0 ? Math.min(o.valor_pago / daEmpresa(o), 1) : pago ? 1 : 0
 
   const copiar = async () => {
     try { await navigator.clipboard.writeText(texto); setCopiado(true); setTimeout(() => setCopiado(false), 1600) } catch { toast('Não deu para copiar.', { tipo: 'erro' }) }
@@ -372,6 +374,12 @@ function PainelOs({ o, hoje, podePagar, podeEditar, aoFechar, pracaNome, marca }
             <span>recebido {formataDinheiro(o.valor_pago)}</span>
             <span>{pago ? 'quitado' : `falta ${formataDinheiro(resta)}`}</span>
           </p>
+          {daEmpresa(o) < o.total && (
+            <p className="num mt-1 text-[11.5px] text-soft">
+              Terceirizado{o.terceiro_nome ? ` (${o.terceiro_nome})` : ''}: {o.terceiro_valor ? `${formataDinheiro(o.terceiro_valor)} com o terceiro` : ''}
+              {o.terceiro_valor && o.aluguel_maquina ? ' · ' : ''}{o.aluguel_maquina ? `${formataDinheiro(o.aluguel_maquina)} de aluguel` : ''} · <b className="text-fg">{formataDinheiro(daEmpresa(o))} pra empresa</b>
+            </p>
+          )}
         </div>
 
         {/* documento da OS: ver/baixar PDF e mandar ao cliente para assinar */}

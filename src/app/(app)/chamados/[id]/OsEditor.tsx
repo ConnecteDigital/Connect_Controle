@@ -179,6 +179,8 @@ export function OsEditor(p: Props) {
   const pago = pagamentos.reduce((s, x) => s + num(x.valor), 0)
   const aReceber = pagamentos.filter((x) => x.pendente).reduce((s, x) => s + num(x.valor), 0)
   const liquido = liquidoTerceirizado(total, num(terceiroValor), num(aluguel))
+  // o que passa pelo caixa da empresa (terceirizado: só o líquido)
+  const alvo = terceirizado ? Math.max(liquido, 0) : total
   const mudaPag = (k: number, mud: Partial<LinhaPag>) => setPagamentos((l) => l.map((y, j) => j === k ? { ...y, ...mud } : y))
 
   function salvar() {
@@ -289,7 +291,8 @@ export function OsEditor(p: Props) {
             <div className="mr-auto flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12.5px] text-soft">
               <span>Total <b className="num font-display text-[20px] font-bold tracking-[-0.02em] text-fg">{formataDinheiro(total)}</b></span>
               <span>Pago <b className="num text-fg">{formataDinheiro(pago)}</b></span>
-              {pago < total && <span className="text-warning">falta {formataDinheiro(total - pago)}</span>}
+              {terceirizado && <span>Pra empresa <b className="num text-fg">{formataDinheiro(alvo)}</b></span>}
+              {pago < alvo && <span className="text-warning">falta {formataDinheiro(alvo - pago)}</span>}
             </div>
             <button type="button" onClick={() => setAberto(false)} className={btn.fantasma}>Fechar</button>
             <button type="button" disabled={pendente} onClick={salvar} className={btn.primario} data-testid="salvar-os">
@@ -422,8 +425,8 @@ export function OsEditor(p: Props) {
             <div className="flex flex-wrap gap-2">
               {METODOS.map((m) => (
                 <button key={m.v} type="button" className={`${btn.secundario} ${btn.pequeno}`} data-testid={`pagar-${m.v}`}
-                  onClick={() => setPagamentos((l) => [...l, { metodo: m.v, valor: Math.max(total - pago, 0).toFixed(2).replace('.', ','), parcelas: 1, pendente: false, vencimento: '' }])}>
-                  + {m.l}{total - pago > 0 ? ` ${formataDinheiro(total - pago)}` : ''}
+                  onClick={() => setPagamentos((l) => [...l, { metodo: m.v, valor: Math.max(alvo - pago, 0).toFixed(2).replace('.', ','), parcelas: 1, pendente: false, vencimento: '' }])}>
+                  + {m.l}{alvo - pago > 0 ? ` ${formataDinheiro(alvo - pago)}` : ''}
                 </button>
               ))}
             </div>

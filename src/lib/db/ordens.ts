@@ -76,7 +76,8 @@ function achata(r: Linha): OsLista {
   void _ignorado
   return {
     ...o,
-    subtotal: Number(o.subtotal), desconto: Number(o.desconto), total: Number(o.total), valor_pago: Number(o.valor_pago),
+    subtotal: Number(o.subtotal), desconto: Number(o.desconto), total: Number(o.total), valor_empresa: Number(o.valor_empresa ?? o.total), valor_pago: Number(o.valor_pago),
+    terceiro_valor: o.terceiro_valor == null ? null : Number(o.terceiro_valor), aluguel_maquina: o.aluguel_maquina == null ? null : Number(o.aluguel_maquina),
     comissao_valor: Number(o.comissao_valor), comissao_percentual: o.comissao_percentual === null ? null : Number(o.comissao_percentual),
     comissao2_valor: Number(o.comissao2_valor ?? 0), comissao2_percentual: o.comissao2_percentual == null ? null : Number(o.comissao2_percentual),
     pagamentos: Array.isArray(o.pagamentos) ? o.pagamentos.map((p) => ({ ...p, valor: Number(p.valor) })) : [],
@@ -120,13 +121,14 @@ export interface NovoPagamento {
 export async function registrarPagamento(sb: SupabaseClient, osId: string, p: NovoPagamento): Promise<OrdemServico> {
   if (!(p.valor > 0)) throw new Error('Informe um valor maior que zero.')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(p.data)) throw new Error('Data inválida.')
-  const { data: atual, error: e1 } = await sb.from('ordens_servico').select('id, total, valor_pago, pagamentos, updated_at').eq('id', osId).maybeSingle()
+  const { data: atual, error: e1 } = await sb.from('ordens_servico').select('id, total, valor_empresa, valor_pago, pagamentos, updated_at').eq('id', osId).maybeSingle()
   if (e1) throw new Error(traduzErro(e1.message))
   if (!atual) throw new Error('OS não encontrada.')
   const linhas: Pagamento[] = Array.isArray(atual.pagamentos) ? atual.pagamentos : []
   // OS antiga marcada como paga sem linhas: o que já constava vira uma linha, para a soma não zerar
   if (!linhas.length && Number(atual.valor_pago) > 0) linhas.push({ metodo: 'dinheiro', valor: Number(atual.valor_pago) })
-  const falta = Math.round((Number(atual.total) - linhas.filter((l) => !l.pendente).reduce((s, l) => s + Number(l.valor), 0)) * 100) / 100
+  // terceirizado: só a parte da empresa passa pelo caixa
+  const falta = Math.round((Number(atual.valor_empresa ?? atual.total) - linhas.filter((l) => !l.pendente).reduce((s, l) => s + Number(l.valor), 0)) * 100) / 100
   if (p.valor > falta + 0.005) throw new Error(falta > 0 ? `O valor passa do que falta receber (${falta.toFixed(2).replace('.', ',')}).` : 'Essa OS já está paga.')
 
   // updated_at na condição: se alguém registrou outro pagamento no meio, não sobrescreve
