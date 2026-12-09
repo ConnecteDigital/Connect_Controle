@@ -28,6 +28,8 @@ const METODOS: { v: MetodoPagamento; l: string }[] = [
   { v: 'cartao_debito', l: 'Débito' }, { v: 'boleto', l: 'Boleto' },
 ]
 type ItemEdit = ItemServico
+/** prazos de garantia mais usados (outro prazo: texto livre, ex.: "120 dias", "6 meses") */
+const GARANTIAS = ['Sem garantia', '30 dias', '60 dias', '90 dias']
 
 export interface ClienteOs {
   id: string | null
@@ -98,7 +100,9 @@ export function OsEditor(p: Props) {
     p.os?.pagamentos.map((x) => ({ ...x, valor: virgula(x.valor), parcelas: x.parcelas ?? 1, pendente: !!x.pendente, vencimento: x.vencimento ?? '' })) ?? [],
   )
   const [dadosPagamento, setDadosPagamento] = useState(p.os?.dados_pagamento ?? '')
-  const [garantia, setGarantia] = useState(p.os?.garantia ?? '90 dias')
+  // garantia: sem padrão, quem lança escolhe em toda OS
+  const [garantia, setGarantia] = useState(p.os?.garantia ?? '')
+  const [garantiaOutra, setGarantiaOutra] = useState(() => !!p.os?.garantia && !GARANTIAS.includes(p.os.garantia))
   const [cpf, setCpf] = useState(p.cliente.cpf_cnpj ?? '')
   // serviço terceirizado (técnico "Terceiros"): quem fez, repasse e aluguel de máquina
   const [terceiroNome, setTerceiroNome] = useState(p.os?.terceiro_nome ?? '')
@@ -169,7 +173,10 @@ export function OsEditor(p: Props) {
     if (s.equipe.length) setEquipe(s.equipe.join(', '))
     if (s.desconto) setDesconto(virgula(s.desconto))
     if (s.pagamentos.length) setPagamentos(s.pagamentos.map((x) => ({ ...x, valor: virgula(x.valor) })))
-    if (s.garantia) setGarantia(s.garantia)
+    if (s.garantia) {
+      setGarantia(s.garantia)
+      setGarantiaOutra(!GARANTIAS.includes(s.garantia))
+    }
     if (s.obsPagamento) setDadosPagamento(s.obsPagamento)
   }
 
@@ -187,6 +194,7 @@ export function OsEditor(p: Props) {
     setErro(null)
     if (!itens.length) return setErro('Adicione pelo menos um serviço.')
     if (itens.some((i) => !(num(i.valor) > 0) && !/taxa/i.test(i.descricao))) return setErro('Informe o valor de cada serviço.')
+    if (!garantia.trim()) return setErro('Escolha a garantia do serviço (ou "Sem garantia").')
     if (pagamentos.some((x) => x.pendente && num(x.valor) > 0 && !x.vencimento)) return setErro('Informe a data de vencimento da parte a receber.')
     // técnico escrito só na equipe ("Leonardo", "Técnico Mayck"): vira o responsável
     let tecFinal = tecnicoId
@@ -223,7 +231,7 @@ export function OsEditor(p: Props) {
           ...(x.pendente ? { pendente: true, vencimento: x.vencimento } : {}),
         })),
         dados_pagamento: dadosPagamento.trim() || null,
-        garantia: garantia || null,
+        garantia: garantia.trim() || null,
         terceiro_nome: terceirizado ? terceiroNome.trim() || null : null,
         terceiro_valor: terceirizado && num(terceiroValor) > 0 ? num(terceiroValor) : null,
         aluguel_maquina: terceirizado && num(aluguel) > 0 ? num(aluguel) : null,
@@ -350,7 +358,26 @@ export function OsEditor(p: Props) {
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Campo className="col-span-2 sm:col-span-1" label="Data da execução"><input type="date" value={data} onChange={(e) => setData(e.target.value)} className={inputCls} /></Campo>
             <Campo label="Desconto"><input value={desconto} inputMode="decimal" placeholder="R$" onChange={(e) => setDesconto(e.target.value)} className={`${inputCls} num`} /></Campo>
-            <Campo label="Garantia"><input value={garantia} onChange={(e) => setGarantia(e.target.value)} placeholder="ex.: 90 dias" className={inputCls} /></Campo>
+            <div className="col-span-2 sm:col-span-3">
+              <p className="mb-1.5 text-[12px] font-medium text-soft">Garantia <span className="font-normal text-faint">· sai assim na OS</span></p>
+              <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Garantia" data-testid="os-garantia">
+                {GARANTIAS.map((g) => {
+                  const sel = !garantiaOutra && garantia === g
+                  return (
+                    <button key={g} type="button" role="radio" aria-checked={sel}
+                      onClick={() => { setGarantiaOutra(false); setGarantia(g) }}
+                      className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${sel ? 'bg-ink font-semibold text-on-ink' : 'bg-chip text-soft hover:text-fg'}`}>{g}</button>
+                  )
+                })}
+                <button type="button" role="radio" aria-checked={garantiaOutra}
+                  onClick={() => { if (!garantiaOutra) { setGarantiaOutra(true); setGarantia('') } }}
+                  className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${garantiaOutra ? 'bg-ink font-semibold text-on-ink' : 'bg-chip text-soft hover:text-fg'}`}>Outro prazo</button>
+                {garantiaOutra && (
+                  <input value={garantia} onChange={(e) => setGarantia(e.target.value)} autoFocus aria-label="Prazo da garantia"
+                    placeholder="ex.: 120 dias, 6 meses" className={`${inputCls} h-8 w-48`} />
+                )}
+              </div>
+            </div>
             <div className="col-span-2 sm:col-span-3">
               <p className="mb-1.5 text-[12px] font-medium text-soft">Técnico responsável <span className="font-normal text-faint">· toque em até 2</span></p>
               <EscolhaTecnicos tecnicos={p.tecnicos} valor={tecs} aoMudar={setTecs} testid="os-tecnicos" />

@@ -117,6 +117,7 @@ export function descricaoDaOs(os: {
     partes.push(`Pagamento: ${linhas.join(', ')}.`)
   }
   const g = os.garantia?.trim()
-  if (g) partes.push(`Garantia: ${/^\d+$/.test(g) ? `${g} dias` : g}.`.replace(/\.\.$/, '.'))
+  if (g && /^sem\b/i.test(g)) partes.push('Sem garantia.')
+  else if (g) partes.push(`Garantia: ${/^\d+$/.test(g) ? `${g} dias` : g}.`.replace(/\.\.$/, '.'))
   return partes.join(' ')
 }
