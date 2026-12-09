@@ -109,6 +109,7 @@ export async function emitirNota(osId: string, form: FormNota): Promise<Resultad
 
     const c = conferir(form, cfg.reter_iss)
     const os = await osParaNota(sb, osId)
+    if (!(os.total > 0)) throw new Error('Essa OS está sem valor (serviço sem custo), não dá pra emitir nota fiscal.')
     const { valorIss, liquido } = valoresDaNota(os.total, c.retido, cfg.aliquota_iss)
     const t = form.tomador
     const { data: ini, error: eIni } = await sb.rpc('nfse_iniciar', {

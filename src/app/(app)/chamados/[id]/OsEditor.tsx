@@ -193,7 +193,8 @@ export function OsEditor(p: Props) {
   function salvar() {
     setErro(null)
     if (!itens.length) return setErro('Adicione pelo menos um serviço.')
-    if (itens.some((i) => !(num(i.valor) > 0) && !/taxa/i.test(i.descricao))) return setErro('Informe o valor de cada serviço.')
+    // serviço sem valor (cortesia, retorno, garantia) vale: só precisa estar escrito 0
+    if (itens.some((i) => !i.valor.trim() && !/taxa/i.test(i.descricao))) return setErro('Informe o valor de cada serviço. Se foi sem custo, coloque 0.')
     if (!garantia.trim()) return setErro('Escolha a garantia do serviço (ou "Sem garantia").')
     if (pagamentos.some((x) => x.pendente && num(x.valor) > 0 && !x.vencimento)) return setErro('Informe a data de vencimento da parte a receber.')
     // técnico escrito só na equipe ("Leonardo", "Técnico Mayck"): vira o responsável

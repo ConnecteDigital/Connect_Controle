@@ -65,7 +65,10 @@ export async function salvarOs(sb: SupabaseClient, e: OsEntrada): Promise<OrdemS
     ...(e.tecnico2_id !== undefined ? { tecnico2_id: e.tecnico2_id || null } : {}),
     desconto: e.desconto ?? 0,
     pagamentos: e.pagamentos ?? [],
-    status_pagamento: e.pagamentos?.length ? 'pendente' : (e.status_pagamento ?? 'pendente'),
+    // OS sem valor (cortesia, retorno): nada a receber, já fica quitada
+    status_pagamento: e.pagamentos?.length ? 'pendente'
+      : e.itens.reduce((s, i) => s + i.quantidade * i.valor_unitario, 0) - (e.desconto ?? 0) <= 0 ? 'pago'
+      : (e.status_pagamento ?? 'pendente'),
     garantia: e.garantia ?? null,
     observacoes: e.observacoes ?? null,
     equipe: e.equipe ?? null,
