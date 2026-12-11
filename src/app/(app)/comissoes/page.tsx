@@ -5,6 +5,7 @@ import { podeFinanceiro, podeVer, telaInicial } from '@/lib/permissoes'
 import { hojeSP } from '@/lib/domain/periodo'
 import { comissoesPorTecnico, osComissaoPendente, pagamentosComissao, somaDias } from '@/lib/db/financeiro'
 import { filtroDaUrl } from '@/app/(app)/financeiro/filtro'
+import { termosADescontar } from '@/lib/db/multas'
 import { TelaComissoes } from './TelaComissoes'
 
 export const metadata: Metadata = { title: 'Comissões' }
@@ -19,8 +20,9 @@ export default async function ComissoesPage({ searchParams }: { searchParams: Pr
   const filtro = filtroDaUrl(sp, cad.pracas, hoje)
   const f = { inicio: filtro.inicio, fim: filtro.fim, praca_id: filtro.praca_id }
   // histórico: do período até ~3 meses antes (para o painel do técnico)
-  const [comissoes, osPendentes, pagamentos] = await Promise.all([
+  const [comissoes, osPendentes, pagamentos, multas] = await Promise.all([
     comissoesPorTecnico(sb, f), osComissaoPendente(sb, f), pagamentosComissao(sb, somaDias(filtro.inicio, -92), filtro.praca_id),
+    termosADescontar(sb).catch(() => []),
   ])
   const id = typeof sp.id === 'string' ? sp.id : null
 
@@ -33,6 +35,7 @@ export default async function ComissoesPage({ searchParams }: { searchParams: Pr
       comissoes={comissoes}
       osPendentes={osPendentes}
       pagamentos={pagamentos.filter((p) => p.pago_em <= filtro.fim)}
+      multas={multas}
       podeEditar={podeFinanceiro(papel)}
       selecionadoInicial={id && comissoes.some((c) => c.tecnico_id === id) ? id : null}
     />

@@ -64,12 +64,13 @@ export async function cancelarLancamento(id: string): Promise<Resultado> {
   })
 }
 
-/** Marca as OS como pagas e lança a saída no financeiro (RPC pagar_comissoes). */
-export async function pagarComissoes(tecnicoId: string, osIds: string[], data: string): Promise<Resultado<string>> {
+/** Marca as OS como pagas e lança a saída no financeiro (RPC pagar_comissoes); desconta os termos de multa marcados. */
+export async function pagarComissoes(tecnicoId: string, osIds: string[], data: string, termosMulta: string[] = []): Promise<Resultado<string>> {
   return executa(async () => {
     await exigeFinanceiro()
-    const id = await db.pagarComissoes(await createClient(), tecnicoId, osIds, data)
+    const id = await db.pagarComissoes(await createClient(), tecnicoId, osIds, data, termosMulta)
     revalida()
+    if (termosMulta.length) revalidatePath('/multas')
     return id
   })
 }

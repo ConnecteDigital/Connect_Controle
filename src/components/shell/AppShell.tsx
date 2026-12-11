@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'motion/react'
 import {
   BarChart3, CalendarDays, Check, ChevronDown, FileText, Home, LayoutGrid, ListChecks, LogOut, MapPin, Moon, Plus, Receipt,
-  Search, Settings, Sun, Users, Wallet, Wrench, HandCoins, UserCog, Sparkles,
+  Search, Settings, Sun, Users, Wallet, Wrench, HandCoins, UserCog, Sparkles, CarFront,
 } from 'lucide-react'
 import { trocarContexto } from '@/app/actions/chamados'
 import { sair } from '@/app/actions/auth'
@@ -45,6 +45,7 @@ export const MODULOS: Record<Modulo, { href: string; label: string; curto?: stri
   os: { href: '/os', label: 'Ordens de serviço', curto: 'OS', icone: Wrench },
   financeiro: { href: '/financeiro', label: 'Financeiro', icone: Wallet },
   comissoes: { href: '/comissoes', label: 'Comissões', icone: HandCoins },
+  multas: { href: '/multas', label: 'Multas', icone: CarFront },
   notas: { href: '/notas', label: 'Notas fiscais', icone: Receipt },
   relatorios: { href: '/relatorios', label: 'Relatórios', icone: BarChart3 },
   painel: { href: '/painel', label: 'Painel', icone: LayoutGrid },
@@ -54,7 +55,7 @@ export const MODULOS: Record<Modulo, { href: string; label: string; curto?: stri
   ia: { href: '/ia', label: 'Uso da IA', icone: Sparkles },
 }
 /** Telas com o próprio botão laranja de criar: o "+ Novo" do topo some (N continua abrindo). */
-const TELAS_COM_BOTAO_PROPRIO = ['/financeiro', '/comissoes', '/notas', '/orcamentos']
+const TELAS_COM_BOTAO_PROPRIO = ['/financeiro', '/comissoes', '/notas', '/orcamentos', '/multas']
 /** Até 7 módulos ficam na pílula; o resto vai para "Mais". */
 const NA_PILULA = 7
 
@@ -62,7 +63,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
   children: React.ReactNode
   linhas: Linha[]
   contexto: Contexto
-  usuario: { nome: string; papel: Papel }
+  usuario: { nome: string; papel: Papel; multas?: boolean }
   cadastros: Pick<DadosChamadoRapido, 'problemas' | 'tecnicos' | 'motivosRecusa' | 'regioes' | 'pracasPorCidade' | 'cidadesDasPracas'>
   horario: HorarioComercial
   novoAbertoInicial?: boolean
@@ -82,7 +83,7 @@ export function AppShell({ children, linhas, contexto, usuario, cadastros, horar
 
   const linha = linhas.find((l) => l.praca_id === ctx.praca_id && l.marca_id === ctx.marca_id) ?? linhas[0]
   const opera = podeOperar(usuario.papel)
-  const modulos = modulosDe(usuario.papel)
+  const modulos = modulosDe(usuario.papel, { multas: usuario.multas })
   const naPilula = modulos.slice(0, NA_PILULA)
   const noMais = modulos.slice(NA_PILULA)
 

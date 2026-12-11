@@ -21,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       linhas={linhas}
       contexto={contexto}
       todasMarcas={todasMarcas}
-      usuario={{ nome: sessao.profile.nome, papel: sessao.profile.papel }}
+      usuario={{ nome: sessao.profile.nome, papel: sessao.profile.papel, multas: !!sessao.profile.pode_multas }}
       horario={sessao.empresa.config.horario_comercial ?? HORARIO_PADRAO}
       cadastros={{
         problemas: cad.problemas.map((p) => p.nome),

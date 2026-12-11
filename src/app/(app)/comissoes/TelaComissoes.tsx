@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'motion/react'
-import { Check, HandCoins } from 'lucide-react'
+import { CarFront, Check, HandCoins } from 'lucide-react'
 import { formataDinheiro } from '@/lib/domain/dinheiro'
 import { Iniciais, Kpi, Vazio, btn, chipFiltro, inputCls } from '@/components/ui'
 import {
@@ -12,6 +12,7 @@ import {
 import { useToast } from '@/components/Toast'
 import { pagarComissoes } from '@/app/actions/financeiro'
 import { rotuloPeriodo, type ComissaoTecnico, type OsComissao, type PagamentoComissao } from '@/lib/db/financeiro'
+import type { TermoMulta } from '@/lib/db/multas'
 import {
   BarraFiltros, Pilula, TopoTela, ddmm, dinheiroCurto, dinheiroKpi, rotuloDia, type FiltroTela, type PracaOpcao,
 } from '@/app/(app)/financeiro/comum'
@@ -26,6 +27,8 @@ export interface TelaComissoesProps {
   comissoes: ComissaoTecnico[]
   osPendentes: OsComissao[]
   pagamentos: PagamentoComissao[]
+  /** termos de multa assinados e ainda não descontados (de qualquer período) */
+  multas?: TermoMulta[]
   podeEditar: boolean
   selecionadoInicial?: string | null
 }
@@ -34,6 +37,8 @@ const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits:
 
 export function TelaComissoes(p: TelaComissoesProps) {
   const { base, filtro, hoje, pracas, comissoes, osPendentes, pagamentos, podeEditar } = p
+  const multas = p.multas ?? []
+  const multaDe = (id: string) => multas.filter((t) => t.tecnico_id === id).reduce((s, t) => s + t.total, 0)
   const [sel, setSel] = useState<string | null>(p.selecionadoInicial ?? null)
   const [aba, setAba] = useState<Aba>('pendentes')
 
@@ -83,13 +88,14 @@ export function TelaComissoes(p: TelaComissoesProps) {
                 {aba === 'pendentes' ? `Todas as comissões das OS ${quando} já foram pagas.` : 'Nenhuma OS com técnico no período.'}
               </Vazio>
             ) : lista.map((c) => (
-              <LinhaTecnico key={c.tecnico_id} c={c} sel={sel === c.tecnico_id} compacto={!!atual} aoClicar={() => abrir(sel === c.tecnico_id ? null : c.tecnico_id)} />
+              <LinhaTecnico key={c.tecnico_id} c={c} multa={multaDe(c.tecnico_id)} sel={sel === c.tecnico_id} compacto={!!atual} aoClicar={() => abrir(sel === c.tecnico_id ? null : c.tecnico_id)} />
             ))}
           </FolhaLista>
         }
         peek={atual && (
           <PainelTecnico key={`${atual.tecnico_id}-${atual.a_pagar}`} c={atual} hoje={hoje} podeEditar={podeEditar} aoFechar={fechar}
             os={osPendentes.filter((o) => o.tecnico_id === atual.tecnico_id)}
+            multas={multas.filter((t) => t.tecnico_id === atual.tecnico_id)}
             pagamentos={pagamentos.filter((x) => x.tecnico_id === atual.tecnico_id)} />
         )}
       />
@@ -101,7 +107,7 @@ export function TelaComissoes(p: TelaComissoesProps) {
 
 /* ------------------------------------------------------------------ linha */
 
-function LinhaTecnico({ c, sel, compacto, aoClicar }: { c: ComissaoTecnico; sel: boolean; compacto: boolean; aoClicar: () => void }) {
+function LinhaTecnico({ c, multa, sel, compacto, aoClicar }: { c: ComissaoTecnico; multa: number; sel: boolean; compacto: boolean; aoClicar: () => void }) {
   const quitado = c.a_pagar <= 0
   return (
     <div role="button" tabIndex={0} onClick={aoClicar} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aoClicar() } }}
@@ -127,7 +133,7 @@ function LinhaTecnico({ c, sel, compacto, aoClicar }: { c: ComissaoTecnico; sel:
         ) : (
           <>
             <span className="num font-display text-[15px] font-bold tracking-[-0.01em]">{formataDinheiro(c.a_pagar)}</span>
-            <span className="num text-[11.5px] text-faint">{c.paga > 0 ? `já pago ${dinheiroCurto(c.paga)}` : 'a pagar'}</span>
+            <span className="num text-[11.5px] text-faint">{multa > 0 ? <span className="text-negative">− multa {dinheiroCurto(multa)}</span> : c.paga > 0 ? `já pago ${dinheiroCurto(c.paga)}` : 'a pagar'}</span>
           </>
         )}
       </span>
@@ -137,15 +143,24 @@ function LinhaTecnico({ c, sel, compacto, aoClicar }: { c: ComissaoTecnico; sel:
 
 /* ------------------------------------------------------------------ painel */
 
-function PainelTecnico({ c, os, pagamentos, hoje, podeEditar, aoFechar }: {
-  c: ComissaoTecnico; os: OsComissao[]; pagamentos: PagamentoComissao[]; hoje: string; podeEditar: boolean; aoFechar: () => void
+function PainelTecnico({ c, os, multas, pagamentos, hoje, podeEditar, aoFechar }: {
+  c: ComissaoTecnico; os: OsComissao[]; multas: TermoMulta[]; pagamentos: PagamentoComissao[]; hoje: string; podeEditar: boolean; aoFechar: () => void
 }) {
   const toast = useToast()
   const router = useRouter()
   const [pendente, start] = useTransition()
   const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set(os.map((o) => o.id)))
   const [data, setData] = useState(hoje)
-  const total = os.filter((o) => marcadas.has(o.id)).reduce((s, o) => s + o.comissao_valor, 0)
+  const [termos, setTermos] = useState<Set<string>>(() => new Set(multas.map((t) => t.id)))
+  const bruto = os.filter((o) => marcadas.has(o.id)).reduce((s, o) => s + o.comissao_valor, 0)
+  const desconto = multas.filter((t) => termos.has(t.id)).reduce((s, t) => s + t.total, 0)
+  const total = bruto - desconto
+  const alternaTermo = (id: string) => setTermos((m) => {
+    const n = new Set(m)
+    if (n.has(id)) n.delete(id)
+    else n.add(id)
+    return n
+  })
   const todas = marcadas.size === os.length && os.length > 0
 
   const alterna = (id: string) => setMarcadas((m) => {
@@ -157,9 +172,9 @@ function PainelTecnico({ c, os, pagamentos, hoje, podeEditar, aoFechar }: {
 
   const pagar = () => start(async () => {
     const ids = os.filter((o) => marcadas.has(o.id)).map((o) => o.id)
-    const r = await pagarComissoes(c.tecnico_id, ids, data)
+    const r = await pagarComissoes(c.tecnico_id, ids, data, multas.filter((t) => termos.has(t.id)).map((t) => t.id))
     if (!r.ok) { toast(r.erro, { tipo: 'erro' }); return }
-    toast(`${formataDinheiro(total)} pagos a ${c.tecnico.split(' ')[0]} · saída lançada`, {
+    toast(`${formataDinheiro(total)} pagos a ${c.tecnico.split(' ')[0]}${desconto > 0 ? ` (descontado ${formataDinheiro(desconto)} de multa)` : ''} · saída lançada`, {
       acao: { label: 'Ver no financeiro', fazer: () => router.push(`/financeiro?id=${r.data}`) },
     })
   })
@@ -212,6 +227,33 @@ function PainelTecnico({ c, os, pagamentos, hoje, podeEditar, aoFechar }: {
           )}
         </PeekSecao>
 
+        {multas.length > 0 && (
+          <PeekSecao titulo={`Multas a descontar · ${multas.length}`}>
+            <div className="flex flex-col px-2.5 pb-3">
+              {multas.map((t) => {
+                const on = termos.has(t.id)
+                return (
+                  <label key={t.id} className={`flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2 transition-[background,opacity] hover:bg-surface-2 ${on ? '' : 'opacity-60'}`}>
+                    <input type="checkbox" checked={on} disabled={!podeEditar} onChange={() => alternaTermo(t.id)} className="peer sr-only" />
+                    <span className={`grid size-[18px] shrink-0 place-items-center rounded-[6px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 ${on ? 'bg-ink text-on-ink' : 'shadow-[inset_0_0_0_1.5px_var(--border-strong)]'}`}>
+                      {on && <Check size={12} strokeWidth={3} />}
+                    </span>
+                    <CarFront size={16} className="shrink-0 text-soft" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium">Termo de multa Nº {String(t.numero).padStart(5, '0')}</span>
+                      <span className="block truncate text-[11.5px] text-soft">assinado {t.assinado_em ? ddmm(t.assinado_em.slice(0, 10)) : ''} · desconto à vista</span>
+                    </span>
+                    <span className="num text-[13px] font-semibold text-negative">− {formataDinheiro(t.total)}</span>
+                  </label>
+                )
+              })}
+              {desconto > bruto && (
+                <p className="px-3 pt-1 text-[12px] font-medium text-negative">A multa é maior que a comissão marcada. Desmarque a multa e desconte no próximo pagamento.</p>
+              )}
+            </div>
+          </PeekSecao>
+        )}
+
         <PeekSecao titulo="Pagamentos anteriores">
           {pagamentos.length ? (
             <div className="pb-5">
@@ -227,7 +269,10 @@ function PainelTecnico({ c, os, pagamentos, hoje, podeEditar, aoFechar }: {
       {podeEditar && os.length > 0 && (
         <footer className="shrink-0 border-t border-line bg-surface px-[22px] py-3.5">
           <div className="mb-2.5 flex items-baseline justify-between gap-3">
-            <span className="text-[12.5px] text-soft"><span className="num font-semibold text-fg">{marcadas.size}</span> de {os.length} OS selecionadas</span>
+            <span className="text-[12.5px] text-soft">
+              <span className="num font-semibold text-fg">{marcadas.size}</span> de {os.length} OS selecionadas
+              {desconto > 0 && <span className="block text-[11.5px]"><span className="num">{formataDinheiro(bruto)}</span> − multa <span className="num">{formataDinheiro(desconto)}</span></span>}
+            </span>
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span key={total} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.14 }}
                 className="num font-display text-[20px] font-bold tracking-[-0.02em]">{formataDinheiro(total)}</motion.span>
@@ -237,7 +282,7 @@ function PainelTecnico({ c, os, pagamentos, hoje, podeEditar, aoFechar }: {
             <span className="w-[148px] shrink-0">
               <input type="date" value={data} max={hoje} onChange={(e) => setData(e.target.value)} aria-label="Data do pagamento" title="Data do pagamento" className={inputCls} />
             </span>
-            <button type="button" onClick={pagar} disabled={pendente || !marcadas.size || !data} className={`${btn.primario} flex-1`}>
+            <button type="button" onClick={pagar} disabled={pendente || !marcadas.size || !data || total < 0} className={`${btn.primario} flex-1`}>
               <HandCoins size={16} /> {pendente ? 'Pagando…' : 'Pagar comissão'}
             </button>
           </div>

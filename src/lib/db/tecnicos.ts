@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { StatusPagamento, Tecnico } from '@/lib/types'
 import { traduzErro } from './chamados'
+import { cpfValido, mascaraCpf } from '@/lib/domain/multas'
 
 /** Números do técnico no período (normalmente o mês corrente). */
 export interface NumerosTecnico {
@@ -36,7 +37,7 @@ export interface UltimaOs {
   problema: string | null
 }
 
-export type DadosTecnico = Pick<Tecnico, 'nome' | 'telefone' | 'praca_id' | 'grupo_whatsapp_url' | 'percentual_comissao' | 'ativo'>
+export type DadosTecnico = Pick<Tecnico, 'nome' | 'telefone' | 'praca_id' | 'grupo_whatsapp_url' | 'percentual_comissao' | 'ativo'> & Pick<Partial<Tecnico>, 'cpf' | 'cnh'>
 
 const zero = (): NumerosTecnico => ({ visitas: 0, executadas: 0, faturado: 0, comissao: 0, comissao_a_pagar: 0 })
 
@@ -90,6 +91,7 @@ export function validaTecnico(d: Partial<DadosTecnico>): string | null {
     if (!Number.isFinite(p) || p < 0 || p > 100) return 'A comissão precisa ficar entre 0% e 100%.'
   }
   if (d.grupo_whatsapp_url && !/^https?:\/\//i.test(d.grupo_whatsapp_url.trim())) return 'O link do grupo precisa começar com https://'
+  if (d.cpf && d.cpf.trim() && !cpfValido(d.cpf)) return 'CPF inválido. Confira os números.'
   return null
 }
 
@@ -100,6 +102,8 @@ function limpa(d: Partial<DadosTecnico>): Partial<DadosTecnico> {
   if (r.grupo_whatsapp_url !== undefined) r.grupo_whatsapp_url = r.grupo_whatsapp_url?.trim() || null
   if (r.praca_id !== undefined) r.praca_id = r.praca_id || null
   if (r.percentual_comissao !== undefined) r.percentual_comissao = Number(r.percentual_comissao)
+  if (r.cpf !== undefined) r.cpf = r.cpf?.trim() ? mascaraCpf(r.cpf) : null
+  if (r.cnh !== undefined) r.cnh = r.cnh?.replace(/\D/g, '') || null
   return r
 }
 

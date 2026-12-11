@@ -43,6 +43,8 @@ export interface Profile {
   praca_padrao_id?: string | null
   /** null = todas; atendente fixa só nas dela */
   pracas_permitidas?: string[] | null
+  /** cuida da frota: lança multas e gera termos (além do master) */
+  pode_multas?: boolean
 }
 
 export interface Marca {
@@ -96,6 +98,9 @@ export interface Tecnico {
   ativo: boolean
   /** outras praças que também atende (ex.: Rio → Petrópolis) */
   pracas_extra?: string[]
+  /** "123.456.789-09" — confere a assinatura do termo de multa */
+  cpf?: string | null
+  cnh?: string | null
 }
 
 export interface Problema {

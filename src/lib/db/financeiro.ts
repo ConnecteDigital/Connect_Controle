@@ -377,10 +377,12 @@ export async function pagamentosComissao(sb: SupabaseClient, desde: string, prac
   }))
 }
 
-export async function pagarComissoes(sb: SupabaseClient, tecnicoId: string, osIds: string[], data: string): Promise<string> {
+export async function pagarComissoes(sb: SupabaseClient, tecnicoId: string, osIds: string[], data: string, termosMulta: string[] = []): Promise<string> {
   if (!osIds.length) throw new Error('Selecione pelo menos uma OS.')
   if (!DATA_RE.test(data)) throw new Error('Informe a data do pagamento.')
-  const { data: id, error } = await sb.rpc('pagar_comissoes', { p_tecnico: tecnicoId, p_os: osIds, p_data: data })
+  const { data: id, error } = await sb.rpc('pagar_comissoes', {
+    p_tecnico: tecnicoId, p_os: osIds, p_data: data, ...(termosMulta.length ? { p_termos: termosMulta } : {}),
+  })
   if (error) throw new Error(traduzErro(error.message))
   return id as string
 }

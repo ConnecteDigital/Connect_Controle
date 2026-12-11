@@ -1,0 +1,537 @@
+-- =====================================================================
+-- 0047 · Multas de trânsito da frota (carros locados)
+--
+-- Só entra aqui a multa em que o técnico NÃO se indicou como condutor:
+-- a locadora cobra da empresa a multa + a multa por não indicação, e o
+-- técnico reembolsa à vista, descontado das comissões.
+--
+--   viaturas            placa, modelo, base e motorista de costume
+--   multas              cada infração (técnico escolhido na hora)
+--   termos_multa        recibo/termo de desconto com link público e
+--                       assinatura com o dedo (como a OS virtual)
+--   termo_multa_eventos trilha de auditoria (gerado, enviado, aberto,
+--                       assinado, descontado, cancelado)
+--
+-- Quem mexe: master e quem tiver profiles.pode_multas (frota).
+-- Financeiro só lê (para descontar nas comissões).
+-- O anon só usa termo_multa_publico / termo_multa_aberto /
+-- assinar_termo_multa, sempre com o token.
+-- Idempotente.
+-- =====================================================================
+
+alter table public.profiles add column if not exists pode_multas boolean not null default false;
+comment on column public.profiles.pode_multas is 'Cuida da frota: lança multas e gera termos de desconto (além do master).';
+
+alter table public.tecnicos add column if not exists cpf text;
+alter table public.tecnicos add column if not exists cnh text;
+
+-- ---------------------------------------------------------------------
+-- quem pode
+-- ---------------------------------------------------------------------
+create or replace function public.pode_multas()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select papel = 'master' or pode_multas from public.profiles where id = auth.uid() and ativo), false)
+$$;
+
+create or replace function public.ve_multas()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select papel in ('master', 'financeiro') or pode_multas from public.profiles where id = auth.uid() and ativo), false)
+$$;
+
+revoke execute on function public.pode_multas() from public, anon;
+revoke execute on function public.ve_multas() from public, anon;
+grant execute on function public.pode_multas() to authenticated;
+grant execute on function public.ve_multas() to authenticated;
+
+-- "123.456.789-09" → true se os dígitos verificadores batem
+create or replace function public.cpf_valido(p text)
+returns boolean language plpgsql immutable set search_path = public as $$
+declare
+  d text := regexp_replace(coalesce(p, ''), '\D', '', 'g');
+  s int; r int; i int;
+begin
+  if length(d) <> 11 or d ~ '^(\d)\1{10}$' then return false; end if;
+  s := 0;
+  for i in 1..9 loop s := s + substr(d, i, 1)::int * (11 - i); end loop;
+  r := (s * 10) % 11; if r = 10 then r := 0; end if;
+  if r <> substr(d, 10, 1)::int then return false; end if;
+  s := 0;
+  for i in 1..10 loop s := s + substr(d, i, 1)::int * (12 - i); end loop;
+  r := (s * 10) % 11; if r = 10 then r := 0; end if;
+  return r = substr(d, 11, 1)::int;
+end $$;
+
+-- "12345678909" → "123.456.789-09"
+create or replace function public._cpf_formatado(p text)
+returns text language sql immutable set search_path = public as $$
+  select case when length(d) = 11 then substr(d,1,3)||'.'||substr(d,4,3)||'.'||substr(d,7,3)||'-'||substr(d,10,2) else nullif(trim(p), '') end
+  from (select regexp_replace(coalesce(p, ''), '\D', '', 'g') d) x
+$$;
+
+-- "12345678909" → "***.456.789-**" (o que sai no link público)
+create or replace function public._cpf_mascarado(p text)
+returns text language sql immutable set search_path = public as $$
+  select case when length(d) = 11 then '***.'||substr(d,4,3)||'.'||substr(d,7,3)||'-**' else null end
+  from (select regexp_replace(coalesce(p, ''), '\D', '', 'g') d) x
+$$;
+
+-- ---------------------------------------------------------------------
+-- viaturas
+-- ---------------------------------------------------------------------
+create table if not exists public.viaturas (
+  id uuid primary key default gen_random_uuid(),
+  empresa_id uuid not null references public.empresas(id) on delete cascade,
+  placa text not null check (placa ~ '^[A-Z0-9]{7}$'),
+  modelo text,
+  praca_id uuid references public.pracas(id) on delete set null,
+  tecnico_id uuid references public.tecnicos(id) on delete set null,
+  ativo boolean not null default true,
+  observacoes text,
+  created_at timestamptz not null default now(),
+  unique (empresa_id, placa)
+);
+create index if not exists viaturas_praca_idx on public.viaturas (praca_id);
+
+-- ---------------------------------------------------------------------
+-- termos (recibo + autorização de desconto)
+-- ---------------------------------------------------------------------
+create table if not exists public.termos_multa (
+  id uuid primary key default gen_random_uuid(),
+  empresa_id uuid not null references public.empresas(id) on delete cascade,
+  numero bigint generated by default as identity unique,
+  token_publico uuid not null unique default gen_random_uuid(),
+  tecnico_id uuid not null references public.tecnicos(id),
+  praca_id uuid references public.pracas(id) on delete set null,
+  tecnico_nome text not null,
+  total numeric(12,2) not null check (total > 0),
+  criado_por uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  -- assinatura (só por assinar_termo_multa)
+  assinatura_png text,
+  assinado_em timestamptz,
+  assinado_nome text,
+  assinado_cpf text,
+  assinado_ip text,
+  assinado_ua text,
+  documento_hash text,
+  -- desconto nas comissões (só por pagar_comissoes)
+  descontado_em date,
+  lancamento_id uuid references public.lancamentos(id) on delete set null,
+  -- cancelamento
+  cancelado_em timestamptz,
+  cancelado_por uuid references public.profiles(id) on delete set null,
+  motivo_cancelamento text
+);
+create index if not exists termos_multa_tecnico_idx on public.termos_multa (tecnico_id) where cancelado_em is null;
+
+create table if not exists public.termo_multa_eventos (
+  id bigint generated by default as identity primary key,
+  termo_id uuid not null references public.termos_multa(id) on delete cascade,
+  evento text not null check (evento in ('criado', 'enviado', 'aberto', 'assinado', 'descontado', 'cancelado')),
+  quando timestamptz not null default now(),
+  autor text,
+  ip text,
+  user_agent text,
+  detalhe text
+);
+create index if not exists termo_multa_eventos_termo_idx on public.termo_multa_eventos (termo_id, quando);
+
+-- ---------------------------------------------------------------------
+-- multas
+-- ---------------------------------------------------------------------
+create table if not exists public.multas (
+  id uuid primary key default gen_random_uuid(),
+  empresa_id uuid not null references public.empresas(id) on delete cascade,
+  praca_id uuid references public.pracas(id) on delete set null,
+  viatura_id uuid references public.viaturas(id) on delete set null,
+  placa text not null check (placa ~ '^[A-Z0-9]{7}$'),
+  tecnico_id uuid not null references public.tecnicos(id),
+  data_infracao date not null,
+  hora_infracao time,
+  local text,
+  infracao text not null,
+  auto_infracao text,
+  valor_multa numeric(12,2) not null check (valor_multa > 0),
+  valor_nao_indicacao numeric(12,2) not null default 0 check (valor_nao_indicacao >= 0),
+  outras_taxas numeric(12,2) not null default 0 check (outras_taxas >= 0),
+  valor_total numeric(12,2) generated always as (valor_multa + valor_nao_indicacao + outras_taxas) stored,
+  observacoes text,
+  termo_id uuid references public.termos_multa(id) on delete set null,
+  criado_por uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists multas_tecnico_idx on public.multas (tecnico_id);
+create index if not exists multas_termo_idx on public.multas (termo_id);
+
+-- multa que já está num termo não muda (cancele o termo para corrigir)
+create or replace function public._multa_travada()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    if old.termo_id is not null then
+      raise exception 'Essa multa está no termo Nº %. Cancele o termo para excluir.', (select numero from public.termos_multa where id = old.termo_id) using errcode = 'P0001';
+    end if;
+    return old;
+  end if;
+  new.placa := upper(regexp_replace(new.placa, '[^A-Za-z0-9]', '', 'g'));
+  if tg_op = 'UPDATE' then
+    new.updated_at := now();
+    if old.termo_id is not null and new.termo_id is not distinct from old.termo_id and (
+         new.tecnico_id, new.placa, new.data_infracao, new.hora_infracao, new.local, new.infracao, new.auto_infracao,
+         new.valor_multa, new.valor_nao_indicacao, new.outras_taxas)
+       is distinct from (
+         old.tecnico_id, old.placa, old.data_infracao, old.hora_infracao, old.local, old.infracao, old.auto_infracao,
+         old.valor_multa, old.valor_nao_indicacao, old.outras_taxas) then
+      raise exception 'Essa multa já está num termo. Cancele o termo para corrigir.' using errcode = 'P0001';
+    end if;
+    -- termo_id só muda pelas funções (gerar/cancelar termo)
+    if new.termo_id is distinct from old.termo_id and coalesce(current_setting('app.termo_multa', true), '') <> 'sim' then
+      new.termo_id := old.termo_id;
+    end if;
+  elsif tg_op = 'INSERT' and coalesce(current_setting('app.termo_multa', true), '') <> 'sim' then
+    new.termo_id := null;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists multas_b_travada on public.multas;
+create trigger multas_b_travada before insert or update or delete on public.multas
+  for each row execute function public._multa_travada();
+
+create or replace function public._viatura_placa()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.placa := upper(regexp_replace(new.placa, '[^A-Za-z0-9]', '', 'g'));
+  return new;
+end $$;
+drop trigger if exists viaturas_b_placa on public.viaturas;
+create trigger viaturas_b_placa before insert or update on public.viaturas
+  for each row execute function public._viatura_placa();
+
+-- ---------------------------------------------------------------------
+-- RLS
+-- ---------------------------------------------------------------------
+alter table public.viaturas enable row level security;
+alter table public.multas enable row level security;
+alter table public.termos_multa enable row level security;
+alter table public.termo_multa_eventos enable row level security;
+
+drop policy if exists viaturas_select on public.viaturas;
+create policy viaturas_select on public.viaturas for select to authenticated
+  using (empresa_id = (select public.minha_empresa()) and (select public.ve_multas()));
+drop policy if exists viaturas_write on public.viaturas;
+create policy viaturas_write on public.viaturas for all to authenticated
+  using (empresa_id = (select public.minha_empresa()) and (select public.pode_multas()))
+  with check (empresa_id = (select public.minha_empresa()) and (select public.pode_multas()));
+
+drop policy if exists multas_select on public.multas;
+create policy multas_select on public.multas for select to authenticated
+  using (empresa_id = (select public.minha_empresa()) and (select public.ve_multas()));
+drop policy if exists multas_write on public.multas;
+create policy multas_write on public.multas for all to authenticated
+  using (empresa_id = (select public.minha_empresa()) and (select public.pode_multas()))
+  with check (empresa_id = (select public.minha_empresa()) and (select public.pode_multas()));
+
+-- termos e eventos: só leitura; gravação só pelas funções abaixo
+drop policy if exists termos_multa_select on public.termos_multa;
+create policy termos_multa_select on public.termos_multa for select to authenticated
+  using (empresa_id = (select public.minha_empresa()) and (select public.ve_multas()));
+drop policy if exists termo_multa_eventos_select on public.termo_multa_eventos;
+create policy termo_multa_eventos_select on public.termo_multa_eventos for select to authenticated
+  using (exists (select 1 from public.termos_multa t where t.id = termo_id
+                  and t.empresa_id = (select public.minha_empresa())) and (select public.ve_multas()));
+
+revoke all on public.viaturas, public.multas, public.termos_multa, public.termo_multa_eventos from anon;
+grant select, insert, update, delete on public.viaturas, public.multas to authenticated;
+grant select on public.termos_multa, public.termo_multa_eventos to authenticated;
+
+-- ---------------------------------------------------------------------
+-- gerar termo: junta multas sem termo de um técnico
+-- ---------------------------------------------------------------------
+create or replace function public.gerar_termo_multa(p_tecnico uuid, p_multas uuid[])
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_emp uuid := public.minha_empresa();
+  v_qtd int;
+  v_total numeric(12,2);
+  v_praca uuid;
+  v_tec public.tecnicos;
+  v_termo public.termos_multa;
+begin
+  if not public.pode_multas() then raise exception 'Sem permissão.' using errcode = '42501'; end if;
+  if p_multas is null or cardinality(p_multas) = 0 then raise exception 'Selecione pelo menos uma multa.' using errcode = '22023'; end if;
+  select * into v_tec from public.tecnicos where id = p_tecnico and empresa_id = v_emp;
+  if not found then raise exception 'Técnico não encontrado.' using errcode = 'P0002'; end if;
+
+  perform 1 from public.multas where id = any (p_multas) for update;
+  select count(*), sum(valor_total), (array_agg(praca_id order by data_infracao desc))[1]
+    into v_qtd, v_total, v_praca
+    from public.multas
+   where id = any (p_multas) and empresa_id = v_emp and tecnico_id = p_tecnico and termo_id is null;
+  if v_qtd <> cardinality(array(select distinct unnest(p_multas))) then
+    raise exception 'Alguma multa já está em outro termo ou é de outro técnico. Atualize a tela.' using errcode = 'P0001';
+  end if;
+
+  insert into public.termos_multa (empresa_id, tecnico_id, praca_id, tecnico_nome, total, criado_por)
+  values (v_emp, p_tecnico, coalesce(v_praca, v_tec.praca_id), v_tec.nome, v_total, auth.uid())
+  returning * into v_termo;
+
+  perform set_config('app.termo_multa', 'sim', true);
+  update public.multas set termo_id = v_termo.id where id = any (p_multas);
+  perform set_config('app.termo_multa', '', true);
+
+  insert into public.termo_multa_eventos (termo_id, evento, autor)
+  values (v_termo.id, 'criado', (select nome from public.profiles where id = auth.uid()));
+
+  return jsonb_build_object('id', v_termo.id, 'numero', v_termo.numero, 'token', v_termo.token_publico, 'total', v_termo.total);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- cancelar termo: as multas voltam a ficar "sem termo"
+-- ---------------------------------------------------------------------
+create or replace function public.cancelar_termo_multa(p_termo uuid, p_motivo text)
+returns void language plpgsql volatile security definer set search_path = public as $$
+declare
+  v public.termos_multa;
+  v_motivo text := nullif(trim(coalesce(p_motivo, '')), '');
+begin
+  if not public.pode_multas() then raise exception 'Sem permissão.' using errcode = '42501'; end if;
+  select * into v from public.termos_multa where id = p_termo and empresa_id = public.minha_empresa() for update;
+  if not found then raise exception 'Termo não encontrado.' using errcode = 'P0002'; end if;
+  if v.cancelado_em is not null then raise exception 'Esse termo já foi cancelado.' using errcode = 'P0001'; end if;
+  if v.descontado_em is not null then raise exception 'Esse termo já foi descontado na comissão. Não dá para cancelar.' using errcode = 'P0001'; end if;
+  if v.assinado_em is not null and v_motivo is null then raise exception 'Informe o motivo do cancelamento.' using errcode = '22023'; end if;
+
+  update public.termos_multa set cancelado_em = now(), cancelado_por = auth.uid(), motivo_cancelamento = left(v_motivo, 300)
+   where id = p_termo;
+  perform set_config('app.termo_multa', 'sim', true);
+  update public.multas set termo_id = null where termo_id = p_termo;
+  perform set_config('app.termo_multa', '', true);
+  insert into public.termo_multa_eventos (termo_id, evento, autor, detalhe)
+  values (p_termo, 'cancelado', (select nome from public.profiles where id = auth.uid()), left(v_motivo, 300));
+end $$;
+
+-- link copiado / mandado no WhatsApp
+create or replace function public.registrar_envio_termo(p_termo uuid)
+returns void language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.pode_multas() then raise exception 'Sem permissão.' using errcode = '42501'; end if;
+  if not exists (select 1 from public.termos_multa where id = p_termo and empresa_id = public.minha_empresa() and cancelado_em is null) then
+    raise exception 'Termo não encontrado.' using errcode = 'P0002';
+  end if;
+  -- um registro por minuto basta
+  if exists (select 1 from public.termo_multa_eventos where termo_id = p_termo and evento = 'enviado' and quando > now() - interval '1 minute') then
+    return;
+  end if;
+  insert into public.termo_multa_eventos (termo_id, evento, autor)
+  values (p_termo, 'enviado', (select nome from public.profiles where id = auth.uid()));
+end $$;
+
+-- ---------------------------------------------------------------------
+-- público (anon, só com o token)
+-- ---------------------------------------------------------------------
+create or replace function public.termo_multa_publico(p_token uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'numero', t.numero,
+    'emitido_em', t.created_at,
+    'status', case when t.cancelado_em is not null then 'cancelado'
+                   when t.descontado_em is not null then 'descontado'
+                   when t.assinado_em is not null then 'assinado' else 'aguardando' end,
+    'tecnico', jsonb_build_object(
+      'nome', t.tecnico_nome,
+      'cpf', public._cpf_mascarado(coalesce(t.assinado_cpf, tc.cpf)),
+      'tem_cpf', tc.cpf is not null,
+      'telefone', tc.telefone),
+    'praca', jsonb_build_object('nome', p.nome, 'uf', p.uf),
+    'itens', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'data', m.data_infracao, 'hora', to_char(m.hora_infracao, 'HH24:MI'),
+               'local', nullif(trim(m.local), ''), 'infracao', m.infracao, 'auto', nullif(trim(m.auto_infracao), ''),
+               'placa', m.placa, 'modelo', v.modelo,
+               'valor_multa', m.valor_multa, 'valor_nao_indicacao', m.valor_nao_indicacao,
+               'outras_taxas', m.outras_taxas, 'total', m.valor_total)
+             order by m.data_infracao, m.hora_infracao nulls first, m.created_at)
+        from public.multas m left join public.viaturas v on v.id = m.viatura_id
+       where m.termo_id = t.id), '[]'::jsonb),
+    'total', t.total,
+    'assinatura', case when t.assinado_em is null then null else jsonb_build_object(
+      'png', t.assinatura_png,
+      'assinado_em', t.assinado_em,
+      'assinado_nome', t.assinado_nome,
+      'assinado_cpf', public._cpf_mascarado(t.assinado_cpf),
+      'ip', t.assinado_ip,
+      'dispositivo', t.assinado_ua,
+      'hash', t.documento_hash) end,
+    'eventos', coalesce((
+      select jsonb_agg(jsonb_build_object('evento', e.evento, 'quando', e.quando, 'autor', split_part(e.autor, ' ', 1),
+               'ip', e.ip, 'dispositivo', e.user_agent) order by e.quando, e.id)
+        from public.termo_multa_eventos e where e.termo_id = t.id and e.evento <> 'cancelado'), '[]'::jsonb)
+  )
+  from public.termos_multa t
+  join public.tecnicos tc on tc.id = t.tecnico_id
+  left join public.pracas p on p.id = t.praca_id
+  where t.token_publico = p_token
+$$;
+
+-- registra que o link foi aberto (a página chama ao carregar; robôs de prévia ficam de fora no app)
+create or replace function public.termo_multa_aberto(p_token uuid, p_ip text default null, p_ua text default null)
+returns void language plpgsql volatile security definer set search_path = public as $$
+declare v uuid;
+begin
+  select id into v from public.termos_multa where token_publico = p_token and cancelado_em is null and assinado_em is null;
+  if v is null then return; end if;
+  if exists (select 1 from public.termo_multa_eventos where termo_id = v and evento = 'aberto' and quando > now() - interval '30 minutes') then
+    return;
+  end if;
+  insert into public.termo_multa_eventos (termo_id, evento, ip, user_agent)
+  values (v, 'aberto', left(nullif(trim(p_ip), ''), 60), left(nullif(trim(p_ua), ''), 300));
+end $$;
+
+create or replace function public.assinar_termo_multa(p_token uuid, p_nome text, p_cpf text, p_png text, p_ip text default null, p_ua text default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  v public.termos_multa;
+  v_cpf_cad text;
+  v_nome text := nullif(regexp_replace(trim(coalesce(p_nome, '')), '\s+', ' ', 'g'), '');
+  v_cpf text := regexp_replace(coalesce(p_cpf, ''), '\D', '', 'g');
+  v_ip text := left(nullif(trim(coalesce(p_ip,
+                 split_part(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-forwarded-for', ',', 1), '')), ''), 60);
+  v_ua text := left(nullif(trim(coalesce(p_ua, '')), ''), 300);
+  v_quando timestamptz := now();
+  v_doc jsonb;
+  v_hash text;
+begin
+  if p_token is null then raise exception 'Link inválido.' using errcode = '22023'; end if;
+  if v_nome is null or length(v_nome) < 5 or v_nome !~ '\s' then raise exception 'Informe seu nome completo.' using errcode = '22023'; end if;
+  if length(v_nome) > 120 then raise exception 'Nome muito longo.' using errcode = '22023'; end if;
+  if not public.cpf_valido(v_cpf) then raise exception 'CPF inválido. Confira os números.' using errcode = '22023'; end if;
+  if p_png is null or left(p_png, 22) <> 'data:image/png;base64,' or length(p_png) < 200 then
+    raise exception 'Faça a assinatura no quadro.' using errcode = '22023';
+  end if;
+  if length(p_png) > 400 * 1024 then raise exception 'Assinatura muito grande. Limpe e assine de novo.' using errcode = '22023'; end if;
+  if substr(p_png, 23) !~ '^[A-Za-z0-9+/]+={0,2}$' then raise exception 'Assinatura inválida.' using errcode = '22023'; end if;
+
+  select * into v from public.termos_multa where token_publico = p_token for update;
+  if not found then raise exception 'Termo não encontrado.' using errcode = 'P0002'; end if;
+  if v.cancelado_em is not null then raise exception 'Esse termo foi cancelado pela empresa.' using errcode = 'P0001'; end if;
+  if v.assinado_em is not null then raise exception 'Esse termo já foi assinado.' using errcode = '23505'; end if;
+
+  -- o CPF tem que ser o do técnico; sem CPF no cadastro, a 1ª assinatura cadastra
+  select regexp_replace(coalesce(cpf, ''), '\D', '', 'g') into v_cpf_cad from public.tecnicos where id = v.tecnico_id for update;
+  if v_cpf_cad <> '' and v_cpf_cad <> v_cpf then
+    raise exception 'Esse CPF não é o do técnico cadastrado. Confira os números ou fale com a empresa.' using errcode = 'P0001';
+  end if;
+  if v_cpf_cad = '' then
+    update public.tecnicos set cpf = public._cpf_formatado(v_cpf) where id = v.tecnico_id;
+  end if;
+
+  -- impressão digital do que foi assinado (conteúdo + assinatura + quando)
+  v_doc := jsonb_build_object(
+    'versao_texto', 1,
+    'termo', v.numero, 'tecnico_id', v.tecnico_id, 'total', v.total,
+    'itens', (select jsonb_agg(jsonb_build_object('id', m.id, 'data', m.data_infracao, 'hora', m.hora_infracao, 'placa', m.placa,
+                'infracao', m.infracao, 'local', m.local, 'auto', m.auto_infracao,
+                'multa', m.valor_multa, 'nao_indicacao', m.valor_nao_indicacao, 'taxas', m.outras_taxas) order by m.id)
+                from public.multas m where m.termo_id = v.id),
+    'assinado_nome', v_nome, 'assinado_cpf', v_cpf, 'assinado_em', v_quando,
+    'assinatura_sha256', encode(extensions.digest(p_png, 'sha256'), 'hex'));
+  v_hash := encode(extensions.digest(convert_to(v_doc::text, 'UTF8'), 'sha256'), 'hex');
+
+  update public.termos_multa
+     set assinatura_png = p_png, assinado_em = v_quando, assinado_nome = v_nome,
+         assinado_cpf = public._cpf_formatado(v_cpf), assinado_ip = v_ip, assinado_ua = v_ua, documento_hash = v_hash
+   where id = v.id;
+  insert into public.termo_multa_eventos (termo_id, evento, quando, autor, ip, user_agent)
+  values (v.id, 'assinado', v_quando, v_nome, v_ip, v_ua);
+
+  return jsonb_build_object('assinado_em', v_quando, 'hash', v_hash);
+end $$;
+
+revoke execute on function public.gerar_termo_multa(uuid, uuid[]) from public, anon;
+revoke execute on function public.cancelar_termo_multa(uuid, text) from public, anon;
+revoke execute on function public.registrar_envio_termo(uuid) from public, anon;
+grant execute on function public.gerar_termo_multa(uuid, uuid[]) to authenticated;
+grant execute on function public.cancelar_termo_multa(uuid, text) to authenticated;
+grant execute on function public.registrar_envio_termo(uuid) to authenticated;
+grant execute on function public.termo_multa_publico(uuid) to anon, authenticated;
+grant execute on function public.termo_multa_aberto(uuid, text, text) to anon, authenticated;
+grant execute on function public.assinar_termo_multa(uuid, text, text, text, text, text) to anon, authenticated;
+revoke execute on function public._multa_travada() from public, anon, authenticated;
+
+-- 1234.5 → "1.234,50"
+create or replace function public._brl(v numeric)
+returns text language sql immutable set search_path = public as $$
+  select translate(to_char(coalesce(v, 0), 'FM999G999G990D00'), ',.', '.,')
+$$;
+
+-- ---------------------------------------------------------------------
+-- comissões: paga as OS e desconta os termos assinados (à vista)
+-- ---------------------------------------------------------------------
+drop function if exists public.pagar_comissoes(uuid, uuid[], date);
+-- security definer: grava também o termo (sem política de escrita); tudo filtrado por minha_empresa()
+create or replace function public.pagar_comissoes(p_tecnico uuid, p_os uuid[], p_data date default null, p_termos uuid[] default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_total numeric(12,2);
+  v_desc numeric(12,2) := 0;
+  v_qtd_termos int := 0;
+  v_nome text;
+  v_lanc uuid;
+  v_cat uuid;
+  v_data date := coalesce(p_data, (now() at time zone 'America/Sao_Paulo')::date);
+  v_desc_txt text := '';
+begin
+  if not public.pode_financeiro() then raise exception 'Sem permissão.' using errcode = '42501'; end if;
+  select coalesce(sum(case when tecnico_id = p_tecnico and not comissao_paga then comissao_valor else 0 end), 0)
+       + coalesce(sum(case when tecnico2_id = p_tecnico and not comissao2_paga then comissao2_valor else 0 end), 0)
+    into v_total
+  from public.ordens_servico
+  where id = any (p_os) and (tecnico_id = p_tecnico or tecnico2_id = p_tecnico) and empresa_id = public.minha_empresa();
+  if v_total <= 0 then raise exception 'Nada a pagar para esse técnico.' using errcode = 'P0001'; end if;
+
+  if p_termos is not null and cardinality(p_termos) > 0 then
+    perform 1 from public.termos_multa where id = any (p_termos) for update;
+    select count(*), coalesce(sum(total), 0) into v_qtd_termos, v_desc
+      from public.termos_multa
+     where id = any (p_termos) and empresa_id = public.minha_empresa() and tecnico_id = p_tecnico
+       and assinado_em is not null and descontado_em is null and cancelado_em is null;
+    if v_qtd_termos <> cardinality(array(select distinct unnest(p_termos))) then
+      raise exception 'Algum termo de multa não está assinado ou já foi descontado. Atualize a tela.' using errcode = 'P0001';
+    end if;
+    if v_desc > v_total then
+      raise exception 'O desconto das multas (R$ %) é maior que a comissão selecionada (R$ %). Deixe a multa para o próximo pagamento.',
+        public._brl(v_desc), public._brl(v_total) using errcode = 'P0001';
+    end if;
+    v_desc_txt := ' · desconto multa R$ ' || public._brl(v_desc);
+  end if;
+
+  update public.ordens_servico set comissao_paga = true, comissao_paga_em = v_data
+  where id = any (p_os) and tecnico_id = p_tecnico and not comissao_paga and empresa_id = public.minha_empresa();
+  update public.ordens_servico set comissao2_paga = true, comissao2_paga_em = v_data
+  where id = any (p_os) and tecnico2_id = p_tecnico and not comissao2_paga and empresa_id = public.minha_empresa();
+
+  select nome into v_nome from public.tecnicos where id = p_tecnico;
+  select id into v_cat from public.categorias_financeiras
+   where empresa_id = public.minha_empresa() and tipo = 'saida' and nome = 'Comissão de técnico';
+  insert into public.lancamentos (empresa_id, tipo, categoria_id, descricao, valor, data_competencia, vencimento, status, tecnico_id,
+    praca_id, observacoes)
+  values (public.minha_empresa(), 'saida', v_cat, 'Comissão · ' || coalesce(v_nome, 'técnico') || ' · ' || array_length(p_os, 1) || ' OS' || v_desc_txt,
+    v_total - v_desc, v_data, v_data, 'pago', p_tecnico, (select praca_id from public.tecnicos where id = p_tecnico),
+    case when v_desc > 0 then 'Comissão bruta R$ ' || public._brl(v_total) || ' − multas R$ ' || public._brl(v_desc) end)
+  returning id into v_lanc;
+
+  if v_qtd_termos > 0 then
+    update public.termos_multa set descontado_em = v_data, lancamento_id = v_lanc where id = any (p_termos);
+    insert into public.termo_multa_eventos (termo_id, evento, autor, detalhe)
+    select id, 'descontado', (select nome from public.profiles where id = auth.uid()), 'Descontado da comissão paga em ' || to_char(v_data, 'DD/MM/YYYY')
+      from unnest(p_termos) as id;
+  end if;
+  return v_lanc;
+end $$;
+
+revoke execute on function public.pagar_comissoes(uuid, uuid[], date, uuid[]) from public, anon;
+grant execute on function public.pagar_comissoes(uuid, uuid[], date, uuid[]) to authenticated;
+
+notify pgrst, 'reload schema';

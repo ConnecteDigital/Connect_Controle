@@ -14,6 +14,7 @@ import { btn, Campo, Iniciais, inputCls, Vazio, chipFiltro } from '@/components/
 import { formataDinheiro } from '@/lib/domain/dinheiro'
 import { dataHoraCurta } from '@/lib/domain/formato'
 import { formataTelefone, linkWhatsappCliente, mascaraTelefone } from '@/lib/domain/telefone'
+import { mascaraCpf } from '@/lib/domain/multas'
 import type { DadosTecnico, TecnicoLinha, UltimaOs } from '@/lib/db/tecnicos'
 import type { Praca, Tecnico } from '@/lib/types'
 import { Editavel, InterruptorSalvo, SelecaoEditavel, Interruptor } from '../configuracoes/Editavel'
@@ -204,6 +205,8 @@ function PainelTecnico({ t, pracas, quando, nomePraca, ultimas, aoFechar, salvar
                 aoSalvar={(v) => salvar({ praca_id: v || null })} />
               <Editavel rotulo="Comissão" tipo="number" valor={String(t.percentual_comissao)} sufixo="%" className="max-w-[88px]"
                 aoSalvar={(v) => salvar({ percentual_comissao: Number(v.replace(',', '.')) })} />
+              <Editavel rotulo="CPF" valor={t.cpf ?? ''} placeholder="000.000.000-00" formatar={mascaraCpf} aoSalvar={(v) => salvar({ cpf: v })} />
+              <Editavel rotulo="CNH (opcional)" valor={t.cnh ?? ''} placeholder="Nº de registro" aoSalvar={(v) => salvar({ cnh: v })} />
               <Editavel largo rotulo="Link do grupo de WhatsApp (romaneio)" tipo="url" valor={t.grupo_whatsapp_url ?? ''}
                 placeholder="https://chat.whatsapp.com/…" aoSalvar={(v) => salvar({ grupo_whatsapp_url: v })} inputClassName="text-[13px]" />
               <div className="col-span-2 mt-1 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--border)]">
