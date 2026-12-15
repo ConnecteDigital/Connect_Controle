@@ -7,8 +7,8 @@ import { CabecalhoEmpresa, Celula, CSS_DOCUMENTO, LINHA, T13, T8, T9, u } from '
 
 /* =====================================================================
    Relatório do plantão de um fim de semana (para anexar ao acerto das
-   atendentes): os serviços dos chamados pegos no sábado/domingo (feitos
-   e pagos quando for), separados por atendente, com subtotal de cada uma e o total geral.
+   atendentes): os serviços já pagos dos chamados pegos no sábado/domingo
+   (feitos e pagos quando for), separados por atendente, com subtotal de cada uma e o total geral.
    Mesmo papel da OS (A4, Roboto), com o laranja da marca.
    ===================================================================== */
 
@@ -25,7 +25,7 @@ export function domingoDe(sab: string): string {
 
 export interface GrupoPlantao { chave: string; nome: string; itens: ChamadoPlantao[]; total: number }
 
-/** Só os chamados que viraram serviço, por atendente — maior total primeiro. */
+/** Só os chamados que viraram serviço pago, por atendente — maior total primeiro. */
 export function gruposPlantao(cs: ChamadoPlantao[]): GrupoPlantao[] {
   const m = new Map<string, GrupoPlantao>()
   for (const c of cs) {
@@ -74,11 +74,11 @@ export function DocumentoPlantao({ sabado, chamados, emitidoEm, className = '' }
           </div>
         </section>
         <p style={{ ...T8, marginTop: u(8) }}>
-          Entram os serviços com chamado pego no sábado ou no domingo, mesmo que feitos ou pagos depois. Chamado pego na sexta
+          Entram os serviços já pagos com chamado pego no sábado ou no domingo, mesmo que feitos ou pagos depois. Pagamento pendente e chamado pego na sexta
           não entra. Valores líquidos para a empresa (sem a parte de terceiros).
         </p>
 
-        {!grupos.length && <p className="m" style={{ ...T9, marginTop: u(18) }}>Nenhum chamado deste fim de semana virou serviço ainda.</p>}
+        {!grupos.length && <p className="m" style={{ ...T9, marginTop: u(18) }}>Nenhum serviço pago deste fim de semana ainda.</p>}
 
         {grupos.map((g) => (
           <section key={g.chave} style={{ marginTop: u(14) }}>

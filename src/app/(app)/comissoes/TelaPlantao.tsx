@@ -19,20 +19,21 @@ import { TopoTela, ddmm, dinheiroCurto, dinheiroKpi } from '@/app/(app)/financei
    ===================================================================== */
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
-const REGRA = <>Entra todo serviço com chamado <b className="font-semibold text-fg">pego no sábado ou domingo</b>, não importa quando foi feito ou pago (pegou no sábado, fez na quinta, pagou na terça: entra). Pegou na sexta e agendou pro sábado: não entra.</>
+const REGRA = <>Entra todo serviço com chamado <b className="font-semibold text-fg">pego no sábado ou domingo</b> e <b className="font-semibold text-fg">já pago</b>, não importa quando foi feito ou pago (pegou no sábado, fez na quinta, pagou na terça: entra). Pagamento pendente não entra. Pegou na sexta e agendou pro sábado: não entra.</>
 const EM_ABERTO = new Set(['orcamento', 'agendado', 'no_local'])
 
-interface Soma { chave: string; nome: string; pegos: number; feitos: number; faturado: number; abertos: number; itens: ChamadoPlantao[] }
+interface Soma { chave: string; nome: string; pegos: number; feitos: number; faturado: number; abertos: number; pendentes: number; itens: ChamadoPlantao[] }
 
 function somaPorAtendente(cs: ChamadoPlantao[]): Soma[] {
   const m = new Map<string, Soma>()
   for (const c of cs) {
     const chave = c.atendente_id ?? `nome:${c.atendente}`
     let s = m.get(chave)
-    if (!s) { s = { chave, nome: c.atendente, pegos: 0, feitos: 0, faturado: 0, abertos: 0, itens: [] }; m.set(chave, s) }
+    if (!s) { s = { chave, nome: c.atendente, pegos: 0, feitos: 0, faturado: 0, abertos: 0, pendentes: 0, itens: [] }; m.set(chave, s) }
     s.pegos++
     s.itens.push(c)
     if (c.feito) { s.feitos++; s.faturado += c.faturado }
+    else if (c.fora_motivo) s.pendentes++
     else if (EM_ABERTO.has(c.status)) s.abertos++
   }
   return [...m.values()].sort((a, b) => b.faturado - a.faturado || b.feitos - a.feitos)
@@ -148,6 +149,7 @@ function LinhaAtendente({ a, maior }: { a: Soma; maior: number }) {
           </span>
           <span className="mt-1 block truncate text-[12px] text-soft">
             <span className="num">{a.feitos}</span> {a.feitos === 1 ? 'serviço feito' : 'serviços feitos'} de <span className="num">{a.pegos}</span> pegos · {pct(a.feitos, a.pegos)}
+            {a.pendentes > 0 && <> · <span className="num">{a.pendentes}</span> aguardando pagamento</>}
             {a.abertos > 0 && <> · <span className="num">{a.abertos}</span> em aberto</>}
           </span>
         </span>
@@ -171,9 +173,10 @@ function LinhaAtendente({ a, maior }: { a: Soma; maior: number }) {
   )
 }
 
-/** Um fim de semana aberto: o relatório (o mesmo que sai na impressão) + o que ainda está em aberto. */
+/** Um fim de semana aberto: o relatório (o mesmo que sai na impressão) + o que aguarda pagamento ou ainda está em aberto. */
 function DetalheFds({ sabado, chamados, emitidoEm }: { sabado: string; chamados: ChamadoPlantao[]; emitidoEm: string }) {
-  const abertos = chamados.filter((c) => !c.feito && EM_ABERTO.has(c.status))
+  const abertos = chamados.filter((c) => !c.feito && !c.fora_motivo && EM_ABERTO.has(c.status))
+  const pendentes = chamados.filter((c) => !c.feito && c.fora_motivo)
   const total = chamados.reduce((s, c) => s + (c.feito ? c.faturado : 0), 0)
   return (
     <>
@@ -194,6 +197,22 @@ function DetalheFds({ sabado, chamados, emitidoEm }: { sabado: string; chamados:
 
       <DocumentoPlantao sabado={sabado} chamados={chamados} emitidoEm={emitidoEm} className="print:hidden" />
       <ImpressaoPortal><DocumentoPlantao sabado={sabado} chamados={chamados} emitidoEm={emitidoEm} /></ImpressaoPortal>
+
+      {pendentes.length > 0 && (
+        <section className="mx-auto mt-4 max-w-[820px] rounded-[26px] bg-surface p-5 shadow-sombra print:hidden">
+          <h2 className="font-display text-[15px] font-semibold">Aguardando pagamento · {pendentes.length}</h2>
+          <p className="mt-0.5 text-[12.5px] text-faint">Serviços deste plantão que o cliente ainda não pagou (tudo ou parte). Entram no relatório quando o pagamento for lançado. Não saem na impressão.</p>
+          <div className="mt-2">
+            {pendentes.map((c) => (
+              <Link key={c.chamado_id} href={`/chamados?id=${c.chamado_id}`} className="flex items-center gap-3 border-b border-line py-2 text-[12.5px] last:border-0 hover:opacity-80">
+                <span className="num w-[64px] shrink-0 text-soft">{c.numero}</span>
+                <span className="min-w-0 flex-1 truncate">{c.cliente ?? 'Cliente'} <span className="text-faint">· {c.atendente}{c.praca ? ` · ${c.praca}` : ''}</span></span>
+                <span className="num shrink-0 text-soft">{formataDinheiro(c.fora_valor)}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {abertos.length > 0 && (
         <section className="mx-auto mt-4 max-w-[820px] rounded-[26px] bg-surface p-5 shadow-sombra print:hidden">
