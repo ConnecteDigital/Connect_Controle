@@ -37,11 +37,13 @@ export default async function ComissoesPage({ searchParams }: { searchParams: Pr
     const mes = typeof sp.mes === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes) && sp.mes <= mesAtual ? sp.mes : mesAtual
     const [y, m] = mes.split('-').map(Number)
     const fim = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
-    const chamados = await chamadosPlantao(sb, `${mes}-01`, fim)
+    // ?fds=sábado abre o relatório daquele fim de semana (pode cruzar a virada do mês)
+    const fds = typeof sp.fds === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sp.fds) && new Date(`${sp.fds}T12:00:00Z`).getUTCDay() === 6 && sp.fds <= hoje ? sp.fds : null
+    const chamados = fds ? await chamadosPlantao(sb, fds, somaDias(fds, 1)) : await chamadosPlantao(sb, `${mes}-01`, fim)
     return (
       <>
-        <Abas ativa="plantao" />
-        <TelaPlantao mes={mes} mesAtual={mesAtual} chamados={chamados} />
+        <div className="print:hidden"><Abas ativa="plantao" /></div>
+        <TelaPlantao mes={mes} mesAtual={mesAtual} chamados={chamados} fds={fds} emitidoEm={`${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)}`} />
       </>
     )
   }

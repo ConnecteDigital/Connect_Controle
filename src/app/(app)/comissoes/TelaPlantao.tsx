@@ -2,33 +2,37 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Printer } from 'lucide-react'
 import { formataDinheiro } from '@/lib/domain/dinheiro'
-import { Iniciais, Kpi, Vazio } from '@/components/ui'
+import { btn, Iniciais, Kpi, Vazio } from '@/components/ui'
+import { DocumentoPlantao, domingoDe } from '@/components/os/DocumentoPlantao'
+import { ImpressaoPortal } from '@/components/os/ImpressaoPortal'
 import type { ChamadoPlantao } from '@/lib/db/plantao'
 import { TopoTela, ddmm, dinheiroCurto, dinheiroKpi } from '@/app/(app)/financeiro/comum'
 
 /* =====================================================================
    Plantão de fim de semana: por atendente, quantos serviços saíram dos
-   chamados que ela pegou no sábado/domingo e quanto faturaram. Base da
-   comissão extra do plantão (a gerente fecha no fim do mês).
+   chamados que ela pegou no sábado/domingo — feitos e pagos no mesmo fim
+   de semana — e quanto faturaram. Base da comissão extra do plantão (a
+   gerente fecha no fim do mês). Cada fim de semana abre o relatório para
+   imprimir e anexar ao acerto.
    ===================================================================== */
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
-const EM_ABERTO = new Set(['orcamento', 'agendado', 'no_local'])
+const REGRA = <>Entra o serviço com chamado <b className="font-semibold text-fg">pego no sábado ou domingo</b>, feito nesse mesmo fim de semana e <b className="font-semibold text-fg">pago até o domingo</b>. Pago a partir de segunda não entra.</>
 
-interface Soma { chave: string; nome: string; pegos: number; feitos: number; faturado: number; abertos: number; itens: ChamadoPlantao[] }
+interface Soma { chave: string; nome: string; pegos: number; feitos: number; faturado: number; fora: number; itens: ChamadoPlantao[] }
 
 function somaPorAtendente(cs: ChamadoPlantao[]): Soma[] {
   const m = new Map<string, Soma>()
   for (const c of cs) {
     const chave = c.atendente_id ?? `nome:${c.atendente}`
     let s = m.get(chave)
-    if (!s) { s = { chave, nome: c.atendente, pegos: 0, feitos: 0, faturado: 0, abertos: 0, itens: [] }; m.set(chave, s) }
+    if (!s) { s = { chave, nome: c.atendente, pegos: 0, feitos: 0, faturado: 0, fora: 0, itens: [] }; m.set(chave, s) }
     s.pegos++
     s.itens.push(c)
     if (c.feito) { s.feitos++; s.faturado += c.faturado }
-    else if (EM_ABERTO.has(c.status)) s.abertos++
+    else if (c.fora_motivo) s.fora++
   }
   return [...m.values()].sort((a, b) => b.faturado - a.faturado || b.feitos - a.feitos)
 }
@@ -42,38 +46,49 @@ function outroMes(mes: string, n: number): string {
 
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((100 * a) / b)}%` : '—')
 
-export function TelaPlantao({ mes, mesAtual, chamados }: { mes: string; mesAtual: string; chamados: ChamadoPlantao[] }) {
+const linkMes = (mes: string) => `/comissoes?aba=plantao&mes=${mes}`
+
+export function TelaPlantao({ mes, mesAtual, chamados, fds, emitidoEm }: {
+  mes: string
+  mesAtual: string
+  chamados: ChamadoPlantao[]
+  /** sábado do fim de semana aberto (relatório para imprimir) */
+  fds?: string | null
+  /** "15/12/2026" */
+  emitidoEm: string
+}) {
+  if (fds) return <DetalheFds sabado={fds} chamados={chamados.filter((c) => c.fim_de_semana === fds)} emitidoEm={emitidoEm} />
   const [y, m] = mes.split('-').map(Number)
   const nomeMes = `${MESES[m - 1]} de ${y}`
   const total = somaPorAtendente(chamados)
   const feitos = total.reduce((s, a) => s + a.feitos, 0)
   const faturado = total.reduce((s, a) => s + a.faturado, 0)
-  const abertos = total.reduce((s, a) => s + a.abertos, 0)
+  const fora = total.reduce((s, a) => s + a.fora, 0)
   const maior = Math.max(...total.map((a) => a.faturado), 1)
-  const fds = [...new Set(chamados.map((c) => c.fim_de_semana))].sort()
+  const semanas = [...new Set(chamados.map((c) => c.fim_de_semana))].sort()
 
   return (
     <>
       <TopoTela
         titulo="Plantão."
         frase={feitos ? <>{dinheiroCurto(faturado)} em {feitos} {feitos === 1 ? 'serviço' : 'serviços'} de fim de semana.</> : <>Nenhum serviço de plantão ainda.</>}
-        sub={<>Só chamados <b className="font-semibold text-fg">pegos no sábado ou domingo</b>. O serviço pode ser feito depois (pegou no sábado, fez na quarta: entra). Pegou na sexta e agendou pro sábado: não entra.</>}
+        sub={REGRA}
         acoes={
           <div className="flex items-center gap-1 rounded-full bg-surface p-1 shadow-sombra">
-            <Link href={`/comissoes?aba=plantao&mes=${outroMes(mes, -1)}`} scroll={false} aria-label="Mês anterior" className="grid size-8 place-items-center rounded-full text-soft hover:bg-chip hover:text-fg"><ChevronLeft size={16} /></Link>
+            <Link href={linkMes(outroMes(mes, -1))} scroll={false} aria-label="Mês anterior" className="grid size-8 place-items-center rounded-full text-soft hover:bg-chip hover:text-fg"><ChevronLeft size={16} /></Link>
             <span className="min-w-[132px] text-center text-[13px] font-semibold capitalize">{nomeMes}</span>
             {mes < mesAtual
-              ? <Link href={`/comissoes?aba=plantao&mes=${outroMes(mes, 1)}`} scroll={false} aria-label="Próximo mês" className="grid size-8 place-items-center rounded-full text-soft hover:bg-chip hover:text-fg"><ChevronRight size={16} /></Link>
+              ? <Link href={linkMes(outroMes(mes, 1))} scroll={false} aria-label="Próximo mês" className="grid size-8 place-items-center rounded-full text-soft hover:bg-chip hover:text-fg"><ChevronRight size={16} /></Link>
               : <span className="size-8" />}
           </div>
         }
       />
 
       <div className="mb-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-        <Kpi label="Faturado no plantão" valor={dinheiroKpi(faturado)} destaque detalhe={`${fds.length} ${fds.length === 1 ? 'fim de semana' : 'fins de semana'}`} />
+        <Kpi label="Faturado no plantão" valor={dinheiroKpi(faturado)} destaque detalhe={`${semanas.length} ${semanas.length === 1 ? 'fim de semana' : 'fins de semana'}`} />
         <Kpi label="Serviços feitos" valor={feitos} detalhe={`de ${chamados.length} chamados pegos`} />
         <Kpi label="Conversão" valor={pct(feitos, chamados.length)} detalhe="feitos ÷ pegos" />
-        <Kpi label="Ainda em aberto" valor={abertos} detalhe={abertos ? 'agendados/orçamento: podem entrar' : 'nada pendente'} />
+        <Kpi label="Fora da regra" valor={fora} detalhe={fora ? 'feitos ou pagos depois do domingo' : 'nenhum'} />
       </div>
 
       <section className="rounded-[26px] bg-surface p-5 shadow-sombra sm:p-6">
@@ -86,18 +101,17 @@ export function TelaPlantao({ mes, mesAtual, chamados }: { mes: string; mesAtual
         ) : total.map((a) => <LinhaAtendente key={a.chave} a={a} maior={maior} />)}
       </section>
 
-      {fds.length > 0 && (
+      {semanas.length > 0 && (
         <section className="mt-3.5 grid gap-3.5 md:grid-cols-2">
-          {fds.map((sab) => {
+          {semanas.map((sab) => {
             const linhas = somaPorAtendente(chamados.filter((c) => c.fim_de_semana === sab))
-            const dom = new Date(`${sab}T12:00:00Z`)
-            dom.setUTCDate(dom.getUTCDate() + 1)
             const fat = linhas.reduce((s, a) => s + a.faturado, 0)
             const fe = linhas.reduce((s, a) => s + a.feitos, 0)
             return (
-              <div key={sab} className="rounded-[26px] bg-surface p-5 shadow-sombra">
+              <Link key={sab} href={`/comissoes?aba=plantao&mes=${mes}&fds=${sab}`}
+                className="group rounded-[26px] bg-surface p-5 shadow-sombra transition-shadow hover:shadow-[0_0_0_2px_var(--primary)]">
                 <div className="mb-2 flex items-baseline justify-between gap-3">
-                  <h3 className="font-display text-[15px] font-semibold">Sáb {ddmm(sab)} e Dom {ddmm(dom.toISOString().slice(0, 10))}</h3>
+                  <h3 className="font-display text-[15px] font-semibold">Sáb {ddmm(sab)} e Dom {ddmm(domingoDe(sab))}</h3>
                   <span className="num text-[13px] font-semibold">{formataDinheiro(fat)} <span className="font-normal text-faint">· {fe} feitos</span></span>
                 </div>
                 {linhas.map((a) => (
@@ -106,7 +120,10 @@ export function TelaPlantao({ mes, mesAtual, chamados }: { mes: string; mesAtual
                     <span className="num shrink-0 text-soft">{a.feitos} de {a.pegos} · <b className="font-semibold text-fg">{formataDinheiro(a.faturado)}</b></span>
                   </div>
                 ))}
-              </div>
+                <p className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-primary-ink group-hover:underline">
+                  <Printer size={14} /> Ver todos os serviços e imprimir
+                </p>
+              </Link>
             )
           })}
         </section>
@@ -130,7 +147,7 @@ function LinhaAtendente({ a, maior }: { a: Soma; maior: number }) {
           </span>
           <span className="mt-1 block truncate text-[12px] text-soft">
             <span className="num">{a.feitos}</span> {a.feitos === 1 ? 'serviço feito' : 'serviços feitos'} de <span className="num">{a.pegos}</span> pegos · {pct(a.feitos, a.pegos)}
-            {a.abertos > 0 && <> · <span className="num">{a.abertos}</span> em aberto</>}
+            {a.fora > 0 && <> · <span className="num">{a.fora}</span> fora da regra</>}
           </span>
         </span>
         <span className="num font-display text-[17px] font-bold tracking-[-0.01em]">{formataDinheiro(a.faturado)}</span>
@@ -142,7 +159,7 @@ function LinhaAtendente({ a, maior }: { a: Soma; maior: number }) {
             <Link key={c.chamado_id} href={`/chamados?id=${c.chamado_id}`} className="flex items-center gap-3 border-b border-line py-2 text-[12.5px] last:border-0 hover:opacity-80">
               <span className="num w-[64px] shrink-0 text-soft">{c.numero}</span>
               <span className="min-w-0 flex-1 truncate">
-                {c.cliente ?? 'Cliente'} <span className="text-faint">· pego {ddmm(c.data_contato)}{c.data_execucao ? ` · feito ${ddmm(c.data_execucao)}` : ''}{c.praca ? ` · ${c.praca}` : ''}</span>
+                {c.cliente ?? 'Cliente'} <span className="text-faint">· pego {ddmm(c.data_contato)}{c.data_execucao ? ` · feito ${ddmm(c.data_execucao)}` : ''}{c.pago_em ? ` · pago ${ddmm(c.pago_em)}` : ''}{c.praca ? ` · ${c.praca}` : ''}</span>
               </span>
               <span className="num shrink-0 font-semibold">{formataDinheiro(c.faturado)}</span>
             </Link>
@@ -150,5 +167,48 @@ function LinhaAtendente({ a, maior }: { a: Soma; maior: number }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Um fim de semana aberto: o relatório (o mesmo que sai na impressão) + o que ficou fora da regra. */
+function DetalheFds({ sabado, chamados, emitidoEm }: { sabado: string; chamados: ChamadoPlantao[]; emitidoEm: string }) {
+  const fora = chamados.filter((c) => !c.feito && c.fora_motivo)
+  const total = chamados.reduce((s, c) => s + (c.feito ? c.faturado : 0), 0)
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div>
+          <Link href={linkMes(sabado.slice(0, 7))} scroll={false} className="inline-flex items-center gap-1.5 text-[12.5px] text-soft transition-colors hover:text-fg">
+            <ArrowLeft size={14} /> Plantão do mês
+          </Link>
+          <h1 className="mt-1 font-display text-[22px] font-semibold tracking-[-0.02em]">
+            Sáb {ddmm(sabado)} e Dom {ddmm(domingoDe(sabado))} · <span className="num">{formataDinheiro(total)}</span>
+          </h1>
+          <p className="mt-0.5 max-w-[640px] text-[12.5px] text-soft">{REGRA}</p>
+        </div>
+        <button type="button" onClick={() => window.print()} className={btn.primario}>
+          <Printer size={15} /> Imprimir
+        </button>
+      </div>
+
+      <DocumentoPlantao sabado={sabado} chamados={chamados} emitidoEm={emitidoEm} className="print:hidden" />
+      <ImpressaoPortal><DocumentoPlantao sabado={sabado} chamados={chamados} emitidoEm={emitidoEm} /></ImpressaoPortal>
+
+      {fora.length > 0 && (
+        <section className="mx-auto mt-4 max-w-[820px] rounded-[26px] bg-surface p-5 shadow-sombra print:hidden">
+          <h2 className="font-display text-[15px] font-semibold">Fora da regra · {fora.length}</h2>
+          <p className="mt-0.5 text-[12.5px] text-faint">Chamados do plantão que viraram serviço, mas feito ou pago depois do domingo. Não saem na impressão.</p>
+          <div className="mt-2">
+            {fora.map((c) => (
+              <Link key={c.chamado_id} href={`/chamados?id=${c.chamado_id}`} className="flex items-center gap-3 border-b border-line py-2 text-[12.5px] last:border-0 hover:opacity-80">
+                <span className="num w-[64px] shrink-0 text-soft">{c.numero}</span>
+                <span className="min-w-0 flex-1 truncate">{c.cliente ?? 'Cliente'} <span className="text-faint">· {c.atendente} · {c.fora_motivo}</span></span>
+                <span className="num shrink-0 text-soft">{formataDinheiro(c.fora_valor)}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
   )
 }
