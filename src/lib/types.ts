@@ -45,6 +45,8 @@ export interface Profile {
   pracas_permitidas?: string[] | null
   /** cuida da frota: lança multas e gera termos (além do master) */
   pode_multas?: boolean
+  /** vê a aba Plantão (comissão de fim de semana das atendentes) */
+  ve_plantao?: boolean
 }
 
 export interface Marca {

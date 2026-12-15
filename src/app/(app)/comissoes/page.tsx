@@ -6,7 +6,21 @@ import { hojeSP } from '@/lib/domain/periodo'
 import { comissoesPorTecnico, osComissaoPendente, pagamentosComissao, somaDias } from '@/lib/db/financeiro'
 import { filtroDaUrl } from '@/app/(app)/financeiro/filtro'
 import { termosADescontar } from '@/lib/db/multas'
+import Link from 'next/link'
+import { chamadosPlantao } from '@/lib/db/plantao'
+import { segItem, Segmentado } from '@/components/ui'
 import { TelaComissoes } from './TelaComissoes'
+import { TelaPlantao } from './TelaPlantao'
+
+/** Técnicos × Plantão das atendentes (a aba Plantão só aparece pra quem tem profiles.ve_plantao). */
+function Abas({ ativa }: { ativa: 'tecnicos' | 'plantao' }) {
+  return (
+    <Segmentado className="mb-3">
+      <Link href="/comissoes" scroll={false} className={segItem(ativa === 'tecnicos')}>Técnicos</Link>
+      <Link href="/comissoes?aba=plantao" scroll={false} className={segItem(ativa === 'plantao')}>Plantão das atendentes</Link>
+    </Segmentado>
+  )
+}
 
 export const metadata: Metadata = { title: 'Comissões' }
 
@@ -17,6 +31,20 @@ export default async function ComissoesPage({ searchParams }: { searchParams: Pr
   if (!podeVer(papel, 'comissoes')) redirect(telaInicial(papel))
 
   const hoje = hojeSP()
+  const vePlantao = !!sessao.profile.ve_plantao
+  if (vePlantao && sp.aba === 'plantao') {
+    const mesAtual = hoje.slice(0, 7)
+    const mes = typeof sp.mes === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes) && sp.mes <= mesAtual ? sp.mes : mesAtual
+    const [y, m] = mes.split('-').map(Number)
+    const fim = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+    const chamados = await chamadosPlantao(sb, `${mes}-01`, fim)
+    return (
+      <>
+        <Abas ativa="plantao" />
+        <TelaPlantao mes={mes} mesAtual={mesAtual} chamados={chamados} />
+      </>
+    )
+  }
   const filtro = filtroDaUrl(sp, cad.pracas, hoje)
   const f = { inicio: filtro.inicio, fim: filtro.fim, praca_id: filtro.praca_id }
   // histórico: do período até ~3 meses antes (para o painel do técnico)
@@ -27,6 +55,8 @@ export default async function ComissoesPage({ searchParams }: { searchParams: Pr
   const id = typeof sp.id === 'string' ? sp.id : null
 
   return (
+    <>
+    {vePlantao && <Abas ativa="tecnicos" />}
     <TelaComissoes
       base="/comissoes"
       filtro={filtro}
@@ -39,5 +69,6 @@ export default async function ComissoesPage({ searchParams }: { searchParams: Pr
       podeEditar={podeFinanceiro(papel)}
       selecionadoInicial={id && comissoes.some((c) => c.tecnico_id === id) ? id : null}
     />
+    </>
   )
 }
