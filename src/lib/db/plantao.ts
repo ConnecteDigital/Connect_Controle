@@ -3,10 +3,10 @@ import { semFuncao } from './config'
 import { traduzErro } from './chamados'
 
 /* =====================================================================
-   Plantão de fim de semana das atendentes (migrations 0048–0051). Entra
-   todo chamado PEGO no sábado ou domingo que virou serviço já pago, não
-   importa quando foi feito ou pago. Pagamento pendente não entra; pegou
-   na sexta: não entra. Uma linha por chamado pego.
+   Plantão de fim de semana das atendentes (migrations 0048–0052). Entra
+   todo chamado PEGO no sábado ou domingo que virou serviço, com o valor
+   já pago (feito e pago quando for). Pago pela metade: entra a metade e o
+   resto fica aguardando. Pegou na sexta: não entra. Uma linha por chamado.
    ===================================================================== */
 
 export interface ChamadoPlantao {
@@ -21,7 +21,7 @@ export interface ChamadoPlantao {
   cliente: string | null
   problema: string | null
   status: string
-  /** virou serviço e o cliente já pagou */
+  /** virou serviço e o cliente já pagou (tudo ou parte) */
   feito: boolean
   os_numeros: string | null
   tecnico: string | null
@@ -29,8 +29,11 @@ export interface ChamadoPlantao {
   /** último pagamento (null = ainda tem parte a receber) */
   pago_em: string | null
   formas: string | null
+  /** parte já paga (valor da empresa) — é o que entra */
   faturado: number
-  /** OS feita mas não entra: "pagamento pendente" */
+  /** valor cheio das OS que entram (≠ faturado quando pago em parte) */
+  valor_os: number
+  /** "falta receber" quando parte (ou tudo) ainda não foi paga */
   fora_motivo: string | null
   fora_valor: number
 }
@@ -41,5 +44,5 @@ export async function chamadosPlantao(sb: SupabaseClient, inicio: string, fim: s
     if (semFuncao(error)) return []
     throw new Error(traduzErro(error.message))
   }
-  return ((data ?? []) as ChamadoPlantao[]).map((c) => ({ ...c, feito: !!c.feito, faturado: Number(c.faturado ?? 0) || 0, fora_valor: Number(c.fora_valor ?? 0) || 0 }))
+  return ((data ?? []) as ChamadoPlantao[]).map((c) => ({ ...c, feito: !!c.feito, faturado: Number(c.faturado ?? 0) || 0, fora_valor: Number(c.fora_valor ?? 0) || 0, valor_os: Number(c.valor_os ?? 0) || 0 }))
 }

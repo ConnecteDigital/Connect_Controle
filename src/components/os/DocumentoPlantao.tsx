@@ -74,7 +74,7 @@ export function DocumentoPlantao({ sabado, chamados, emitidoEm, className = '' }
           </div>
         </section>
         <p style={{ ...T8, marginTop: u(8) }}>
-          Entram os serviços já pagos com chamado pego no sábado ou no domingo, mesmo que feitos ou pagos depois. Pagamento pendente e chamado pego na sexta
+          Entram os serviços com chamado pego no sábado ou no domingo, pelo valor já pago, mesmo que feitos ou pagos depois. Pago em parte entra só a parte paga. Chamado pego na sexta
           não entra. Valores líquidos para a empresa (sem a parte de terceiros).
         </p>
 
@@ -112,7 +112,10 @@ export function DocumentoPlantao({ sabado, chamados, emitidoEm, className = '' }
                     <td style={{ ...TD, textAlign: 'center' }}>{dm(c.data_execucao)}</td>
                     <td style={{ ...TD, textAlign: 'center', whiteSpace: 'nowrap' }}>{c.pago_em ? dm(c.pago_em) : 'a receber'}</td>
                     <td style={TD}>{c.formas ?? '—'}</td>
-                    <td style={{ ...TD, textAlign: 'right', whiteSpace: 'nowrap' }}>{formataDinheiro(c.faturado)}</td>
+                    <td style={{ ...TD, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {formataDinheiro(c.faturado)}
+                      {c.valor_os - c.faturado > 0.009 && <span style={{ display: 'block', color: '#555' }}>de {formataDinheiro(c.valor_os)}</span>}
+                    </td>
                   </tr>
                 ))}
                 <tr className="dos-bloco">
