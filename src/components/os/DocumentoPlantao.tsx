@@ -7,8 +7,8 @@ import { CabecalhoEmpresa, Celula, CSS_DOCUMENTO, LINHA, T13, T8, T9, u } from '
 
 /* =====================================================================
    Relatório do plantão de um fim de semana (para anexar ao acerto das
-   atendentes): os serviços pegos, feitos e pagos no sábado/domingo,
-   separados por atendente, com subtotal de cada uma e o total geral.
+   atendentes): os serviços dos chamados pegos no sábado/domingo (feitos
+   e pagos quando for), separados por atendente, com subtotal de cada uma e o total geral.
    Mesmo papel da OS (A4, Roboto), com o laranja da marca.
    ===================================================================== */
 
@@ -25,7 +25,7 @@ export function domingoDe(sab: string): string {
 
 export interface GrupoPlantao { chave: string; nome: string; itens: ChamadoPlantao[]; total: number }
 
-/** Só os serviços que entram (feitos e pagos no fim de semana), por atendente — maior total primeiro. */
+/** Só os chamados que viraram serviço, por atendente — maior total primeiro. */
 export function gruposPlantao(cs: ChamadoPlantao[]): GrupoPlantao[] {
   const m = new Map<string, GrupoPlantao>()
   for (const c of cs) {
@@ -74,18 +74,18 @@ export function DocumentoPlantao({ sabado, chamados, emitidoEm, className = '' }
           </div>
         </section>
         <p style={{ ...T8, marginTop: u(8) }}>
-          Entram só os serviços com chamado pego no sábado ou no domingo, feitos nesse mesmo fim de semana e pagos até o domingo.
-          Valores líquidos para a empresa (sem a parte de terceiros).
+          Entram os serviços com chamado pego no sábado ou no domingo, mesmo que feitos ou pagos depois. Chamado pego na sexta
+          não entra. Valores líquidos para a empresa (sem a parte de terceiros).
         </p>
 
-        {!grupos.length && <p className="m" style={{ ...T9, marginTop: u(18) }}>Nenhum serviço entrou na regra neste fim de semana.</p>}
+        {!grupos.length && <p className="m" style={{ ...T9, marginTop: u(18) }}>Nenhum chamado deste fim de semana virou serviço ainda.</p>}
 
         {grupos.map((g) => (
           <section key={g.chave} style={{ marginTop: u(14) }}>
             <table style={{ width: '100%' }}>
               <colgroup>
                 <col style={{ width: u(48) }} /><col style={{ width: u(48) }} /><col /><col style={{ width: u(34) }} />
-                <col style={{ width: u(34) }} /><col style={{ width: u(34) }} /><col style={{ width: u(78) }} /><col style={{ width: u(72) }} />
+                <col style={{ width: u(34) }} /><col style={{ width: u(46) }} /><col style={{ width: u(66) }} /><col style={{ width: u(72) }} />
               </colgroup>
               <thead>
                 <tr className="dos-bloco">
@@ -110,7 +110,7 @@ export function DocumentoPlantao({ sabado, chamados, emitidoEm, className = '' }
                     <td style={TD}>{c.cliente ?? 'Cliente'}{c.praca ? <span style={{ color: '#555' }}> · {c.praca}</span> : null}</td>
                     <td style={{ ...TD, textAlign: 'center' }}>{dm(c.data_contato)}</td>
                     <td style={{ ...TD, textAlign: 'center' }}>{dm(c.data_execucao)}</td>
-                    <td style={{ ...TD, textAlign: 'center' }}>{dm(c.pago_em)}</td>
+                    <td style={{ ...TD, textAlign: 'center', whiteSpace: 'nowrap' }}>{c.pago_em ? dm(c.pago_em) : 'a receber'}</td>
                     <td style={TD}>{c.formas ?? '—'}</td>
                     <td style={{ ...TD, textAlign: 'right', whiteSpace: 'nowrap' }}>{formataDinheiro(c.faturado)}</td>
                   </tr>

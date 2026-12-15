@@ -3,9 +3,10 @@ import { semFuncao } from './config'
 import { traduzErro } from './chamados'
 
 /* =====================================================================
-   Plantão de fim de semana das atendentes (migrations 0048/0049). Entra
-   só o serviço com chamado PEGO no sábado ou domingo, feito nesse mesmo
-   fim de semana e pago até o domingo. Uma linha por chamado pego.
+   Plantão de fim de semana das atendentes (migrations 0048–0050). Entra
+   todo chamado PEGO no sábado ou domingo que virou serviço, não importa
+   quando foi feito ou pago. Pegou na sexta: não entra. Uma linha por
+   chamado pego.
    ===================================================================== */
 
 export interface ChamadoPlantao {
@@ -20,16 +21,16 @@ export interface ChamadoPlantao {
   cliente: string | null
   problema: string | null
   status: string
-  /** tem OS que entra na regra (feita e paga no fim de semana) */
+  /** virou serviço (tem OS) */
   feito: boolean
   os_numeros: string | null
   tecnico: string | null
   data_execucao: string | null
-  /** último pagamento das OS que entram */
+  /** último pagamento (null = ainda tem parte a receber) */
   pago_em: string | null
   formas: string | null
   faturado: number
-  /** OS feitas que não entram: "feito em 07/12", "pago em 08/12", "pagamento pendente" */
+  /** não usado desde a 0050 (sempre vazio) */
   fora_motivo: string | null
   fora_valor: number
 }
