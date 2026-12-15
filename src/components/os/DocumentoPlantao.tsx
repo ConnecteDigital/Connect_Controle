@@ -13,6 +13,8 @@ import { CabecalhoEmpresa, Celula, CSS_DOCUMENTO, LINHA, T13, T8, T9, u } from '
    ===================================================================== */
 
 const LARANJA = '#F97316'
+/** desconto aplicado sobre o total do fim de semana (pedido da gerência) */
+const DESCONTO = 0.1
 const LINHA_LARANJA = `max(2px, ${u(2)}) solid ${LARANJA}`
 const dm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—')
 const dataBR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
@@ -51,6 +53,7 @@ export function DocumentoPlantao({ sabado, chamados, emitidoEm, className = '' }
   const grupos = gruposPlantao(chamados)
   const total = grupos.reduce((s, g) => s + g.total, 0)
   const qtd = grupos.reduce((s, g) => s + g.itens.length, 0)
+  const desconto = Math.round(total * DESCONTO * 100) / 100
   const domingo = domingoDe(sabado)
 
   return (
@@ -70,7 +73,7 @@ export function DocumentoPlantao({ sabado, chamados, emitidoEm, className = '' }
           <div>
             <p style={T9}>Referente: comissão de plantão das atendentes</p>
             <p style={T9}>Emitido em: {emitidoEm}</p>
-            <p style={T9}>{qtd} {qtd === 1 ? 'serviço' : 'serviços'} · {formataDinheiro(total)}</p>
+            <p style={T9}>{qtd} {qtd === 1 ? 'serviço' : 'serviços'} · {formataDinheiro(total - desconto)} (com desconto de {DESCONTO * 100}%)</p>
           </div>
         </section>
         <p style={{ ...T8, marginTop: u(8) }}>
@@ -142,10 +145,20 @@ export function DocumentoPlantao({ sabado, chamados, emitidoEm, className = '' }
                     <td style={{ ...T9, textAlign: 'right', padding: `${u(3)} ${u(4)} ${u(3)} 0`, whiteSpace: 'nowrap' }}>{formataDinheiro(g.total)}</td>
                   </tr>
                 ))}
+                <tr style={{ borderBottom: LINHA }}>
+                  <td className="m" style={{ ...T9, padding: `${u(4)} ${u(4)} ${u(4)} 0` }}>Subtotal</td>
+                  <td className="m" style={{ ...T9, textAlign: 'center', padding: `${u(4)} 0` }}>{qtd}</td>
+                  <td className="m" style={{ ...T9, textAlign: 'right', padding: `${u(4)} ${u(4)} ${u(4)} 0`, whiteSpace: 'nowrap' }}>{formataDinheiro(total)}</td>
+                </tr>
+                <tr style={{ borderBottom: LINHA }}>
+                  <td style={{ ...T9, padding: `${u(4)} ${u(4)} ${u(4)} 0` }}>Desconto ({DESCONTO * 100}%)</td>
+                  <td />
+                  <td style={{ ...T9, textAlign: 'right', padding: `${u(4)} ${u(4)} ${u(4)} 0`, whiteSpace: 'nowrap' }}>- {formataDinheiro(desconto)}</td>
+                </tr>
                 <tr>
                   <td className="m" style={{ ...T9, padding: `${u(5)} ${u(4)} ${u(5)} 0` }}>Total do fim de semana</td>
-                  <td className="m" style={{ ...T9, textAlign: 'center', padding: `${u(5)} 0` }}>{qtd}</td>
-                  <td className="m" style={{ ...T9, textAlign: 'right', padding: `${u(5)} ${u(4)} ${u(5)} ${u(6)}`, whiteSpace: 'nowrap', background: LARANJA, color: '#111' }}>{formataDinheiro(total)}</td>
+                  <td />
+                  <td className="m" style={{ ...T9, textAlign: 'right', padding: `${u(5)} ${u(4)} ${u(5)} ${u(6)}`, whiteSpace: 'nowrap', background: LARANJA, color: '#111' }}>{formataDinheiro(total - desconto)}</td>
                 </tr>
               </tbody>
             </table>
