@@ -39,6 +39,7 @@ export default async function OsPage({ searchParams }: { searchParams: Promise<R
       podeEditar={podeOperar(papel)}
       zonas={zonasDaPraca(cad.regioes, pracaId)}
       idInicial={sp.id ?? null}
+      tecInicial={sp.tec ?? null}
       statusInicial={STATUS_PAGAMENTO.some((s) => s.v === sp.s) ? (sp.s as StatusPagamento) : null}
     />
   )

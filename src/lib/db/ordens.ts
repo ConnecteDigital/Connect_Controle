@@ -175,7 +175,12 @@ export interface OsRelatorio {
  * mesma regra do Painel (chamado não excluído). Busca em páginas de 1000
  * (limite da API), em ordem de data.
  */
-export async function osDoPeriodo(sb: SupabaseClient, f: { de: string; ate: string; praca_id: string | null; marca_id: string | null }): Promise<OsRelatorio[]> {
+export async function osDoPeriodo(sb: SupabaseClient, f: {
+  de: string | null; ate: string | null; praca_id: string | null; marca_id: string | null
+  /** só as OS deste técnico (sozinho ou dividindo o serviço) */
+  tecnico_id?: string | null
+  status?: StatusPagamento | null
+}): Promise<OsRelatorio[]> {
   const sel = `id, numero, data_execucao, total, valor_empresa, valor_pago, status_pagamento, pagamentos, created_at,
     tecnico:tecnicos!ordens_servico_tecnico_id_fkey(nome), tecnico2:tecnicos!ordens_servico_tecnico2_id_fkey(nome),
     chamado:chamados!inner(numero, praca_id, marca_id, nome_contato, excluido_em)`
@@ -185,14 +190,18 @@ export async function osDoPeriodo(sb: SupabaseClient, f: { de: string; ate: stri
     tecnico: { nome: string } | null; tecnico2: { nome: string } | null
     chamado: { numero: string; praca_id: string; marca_id: string; nome_contato: string | null }
   }
+  if (f.tecnico_id && !/^[0-9a-f-]{36}$/i.test(f.tecnico_id)) return []
   const out: OsRelatorio[] = []
   for (let de = 0; de < 20000; de += 1000) {
     let q = sb.from('ordens_servico').select(sel).is('chamado.excluido_em', null)
-      .gte('data_execucao', f.de).lte('data_execucao', f.ate)
-      .order('data_execucao').order('created_at').order('id').range(de, de + 999)
+    if (f.de) q = q.gte('data_execucao', f.de)
+    if (f.ate) q = q.lte('data_execucao', f.ate)
+    if (f.tecnico_id) q = q.or(`tecnico_id.eq.${f.tecnico_id},tecnico2_id.eq.${f.tecnico_id}`)
+    if (f.status) q = q.eq('status_pagamento', f.status)
+    q = q.order('data_execucao').order('created_at').order('id')
     if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)
     if (f.marca_id) q = q.eq('chamado.marca_id', f.marca_id)
-    const { data, error } = await q
+    const { data, error } = await q.range(de, de + 999)
     if (error) throw new Error(traduzErro(error.message))
     const linhas = (data ?? []) as unknown as R[]
     for (const r of linhas) {

@@ -8,7 +8,7 @@ import { hojeSP, lerPeriodo } from '@/lib/domain/periodo'
 import { dataBR } from '@/lib/domain/formato'
 import { DocumentoRelatorioOs, type ResumoBase } from '@/components/os/DocumentoRelatorioOs'
 import { ImpressaoPortal } from '@/components/os/ImpressaoPortal'
-import { BarraRelatorio } from './BotaoImprimir'
+import { BarraRelatorio } from '@/components/os/BarraRelatorio'
 
 /* =====================================================================
    Relatório de OS para imprimir / salvar em PDF, com os mesmos filtros do
@@ -64,7 +64,7 @@ export default async function ImprimirPainelPage({ searchParams }: { searchParam
   const doc = { periodo: intervalo.label, datas, filtro, resumo, os, emitidoEm: dataBR(hoje) }
   return (
     <div className="flex flex-col">
-      <BarraRelatorio voltar={voltar} titulo={`Relatório de OS · ${filtro}`} sub={`${intervalo.label} · ${datas} · ${os.length} OS`} />
+      <BarraRelatorio voltar={voltar} rotuloVoltar="Painel" titulo={`Relatório de OS · ${filtro}`} sub={`${intervalo.label} · ${datas} · ${os.length} OS`} />
       <DocumentoRelatorioOs {...doc} className="print:hidden" />
       <ImpressaoPortal><DocumentoRelatorioOs {...doc} /></ImpressaoPortal>
     </div>

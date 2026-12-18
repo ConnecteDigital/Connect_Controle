@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, useTransition, type CSSProperties } fro
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, Link2, Pencil, QrCode, Search, Send, Wallet } from 'lucide-react'
+import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, Link2, Pencil, Printer, QrCode, Search, Send, Wallet } from 'lucide-react'
 import { AreaPeek, Bolha, FolhaLista, GrupoDia, Info, InfoGrade, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
   linhaLista, selecionarNaUrl } from '@/components/peek'
 import { Segmentado, Vazio, btn, chipFiltro, inputCls, segItem } from '@/components/ui'
@@ -44,6 +44,8 @@ export interface TelaOsProps {
   podeEditar?: boolean
   idInicial?: string | null
   statusInicial?: StatusPagamento | null
+  /** técnico escolhido (?tec=) */
+  tecInicial?: string | null
   /** zonas da praça escolhida (Rio) — vazio nas outras */
   zonas?: ZonaCurta[]
 }
@@ -58,18 +60,37 @@ export function TelaOs(p: TelaOsProps) {
   const [busca, setBusca] = useState('')
   const [zona, setZona] = useState<string | null>(null)
   const zonas = p.zonas ?? []
+  // técnicos que fizeram OS no período/base (sozinhos ou dividindo o serviço)
+  const tecnicos = useMemo(() => {
+    const m = new Map<string, { id: string; nome: string; qtd: number; praca: string }>()
+    for (const o of p.ordens) {
+      for (const [id, nome] of [[o.tecnico_id, o.tecnico_nome], [o.tecnico2_id, o.tecnico2_nome]] as const) {
+        if (!id) continue
+        const t = m.get(id) ?? { id, nome: nome ?? 'Técnico', qtd: 0, praca: o.chamado.praca_id }
+        t.qtd += 1
+        m.set(id, t)
+      }
+    }
+    const l = [...m.values()]
+    // mesmo nome em bases diferentes (ex.: dois Leonardos): mostra a base junto
+    return l.map((t) => ({ ...t, rotulo: l.some((x) => x.id !== t.id && x.nome === t.nome) ? `${t.nome} · ${p.pracas.find((x) => x.id === t.praca)?.nome ?? ''}` : t.nome }))
+      .sort((a, b) => a.rotulo.localeCompare(b.rotulo))
+  }, [p.ordens, p.pracas])
+  const [tec, setTec] = useState<string | null>(p.tecInicial ?? null)
+  const mudarTec = (id: string | null) => { setTec(id); selecionarNaUrl(id, 'tec') }
 
   const praca = (id: string | null) => p.pracas.find((x) => x.id === id)
   const marca = (id: string | null) => p.marcas.find((x) => x.id === id)
 
   const buscadas = useMemo(() => {
     const b = semAcento(busca.trim())
-    const daZona = zona ? p.ordens.filter((o) => o.chamado.regiao_id === zona) : p.ordens
+    const doTec = tec ? p.ordens.filter((o) => o.tecnico_id === tec || o.tecnico2_id === tec) : p.ordens
+    const daZona = zona ? doTec.filter((o) => o.chamado.regiao_id === zona) : doTec
     if (!b) return daZona
     const dig = b.replace(/\D/g, '')
     return daZona.filter((o) => semAcento([o.numero, o.chamado.numero, o.chamado.nome_contato, o.chamado.bairro, o.tecnico_nome, o.tecnico2_nome, ...o.itens.map((i) => i.descricao)].join(' ')).includes(b)
       || (dig.length >= 4 && (o.chamado.telefone ?? '').replace(/\D/g, '').includes(dig)))
-  }, [p.ordens, busca, zona])
+  }, [p.ordens, busca, zona, tec])
   // clicou em "A receber": só as OS que ainda têm valor a receber
   const [soAReceber, setSoAReceber] = useState(false)
   const visiveis = soAReceber ? buscadas.filter((o) => falta(o) > 0) : filtro ? buscadas.filter((o) => o.status_pagamento === filtro) : buscadas
@@ -104,6 +125,14 @@ export function TelaOs(p: TelaOsProps) {
     }
     return `/os?${q}`
   }
+  // relatório para imprimir / PDF: mesmos filtros (período, base, marca, técnico, situação)
+  const linkRelatorio = (() => {
+    const q = new URLSearchParams(link({}).split('?')[1])
+    if (tec) q.set('tec', tec)
+    if (filtro && !soAReceber) q.set('s', filtro)
+    return `/os/relatorio?${q}`
+  })()
+  const nomeTec = tecnicos.find((t) => t.id === tec)?.nome
 
   const onde = p.rede
     ? `${p.pracaId ? praca(p.pracaId)?.nome : 'Rede toda'} · ${p.marcaId ? marca(p.marcaId)?.nome_curto : 'todas as marcas'}`
@@ -125,7 +154,13 @@ export function TelaOs(p: TelaOsProps) {
         <span className="text-faint"> · {buscadas.length} OS {perNo}</span>
       </>}
       direita={
-        <FiltroPeriodo chave={p.per} de={p.de} ate={p.ate} comTudo />
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <FiltroPeriodo chave={p.per} de={p.de} ate={p.ate} comTudo />
+          <Link href={linkRelatorio} className={chipFiltro(false)} data-testid="os-relatorio"
+            title={`Relatório de OS${nomeTec ? ` de ${nomeTec}` : ''} para imprimir ou salvar em PDF`}>
+            <Printer size={13} strokeWidth={2.25} />Imprimir / PDF
+          </Link>
+        </div>
       }
       filtros={
         <div className="flex min-w-full flex-col gap-2">
@@ -144,6 +179,17 @@ export function TelaOs(p: TelaOsProps) {
             )}
             {campoBusca('ml-auto hidden w-56 shrink-0 md:block')}
           </div>
+          {(tecnicos.length > 0 || tec) && (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="filtro-tecnico">
+              <span className="mr-0.5 text-[12px] font-medium text-faint">Técnico</span>
+              <button type="button" onClick={() => mudarTec(null)} className={chipFiltro(tec === null)}>Todos</button>
+              {tecnicos.map((t) => (
+                <button key={t.id} type="button" onClick={() => mudarTec(tec === t.id ? null : t.id)} className={chipFiltro(tec === t.id)}>
+                  {t.rotulo}<em className="num not-italic opacity-60">{t.qtd}</em>
+                </button>
+              ))}
+            </div>
+          )}
           {zonas.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="filtro-zona">
               <span className="mr-0.5 text-[12px] font-medium text-faint">Zona</span>

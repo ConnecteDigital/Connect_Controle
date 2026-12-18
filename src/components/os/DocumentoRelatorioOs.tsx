@@ -34,11 +34,29 @@ function formas(o: OsRelatorio): string {
 export interface ResumoBase {
   praca_id: string
   nome: string
-  contatos: number
+  /** contatos do período (Painel); null no relatório da tela de OS (ex.: por técnico) */
+  contatos: number | null
   os: number
   faturado: number
   recebido: number
   a_receber: number
+}
+
+/** Resumo por base feito das próprias OS (tela de OS, filtro de técnico): sem contatos. */
+export function resumoDasOs(os: OsRelatorio[], nomeDaBase: (id: string) => string): ResumoBase[] {
+  const m = new Map<string, ResumoBase>()
+  for (const o of os) {
+    const r = m.get(o.praca_id) ?? { praca_id: o.praca_id, nome: nomeDaBase(o.praca_id), contatos: null, os: 0, faturado: 0, recebido: 0, a_receber: 0 }
+    const rec = Math.min(o.valor_pago, o.valor_empresa)
+    r.os += 1
+    r.faturado += o.valor_empresa
+    r.recebido += rec
+    r.a_receber += Math.max(o.valor_empresa - rec, 0)
+    m.set(o.praca_id, r)
+  }
+  const c = (v: number) => Math.round(v * 100) / 100
+  return [...m.values()].map((r) => ({ ...r, faturado: c(r.faturado), recebido: c(r.recebido), a_receber: c(r.a_receber) }))
+    .sort((a, b) => b.faturado - a.faturado || a.nome.localeCompare(b.nome))
 }
 
 const TD: CSSProperties = { ...T8, padding: `${u(4)} ${u(4)} ${u(3)} ${u(5)}`, verticalAlign: 'top' }
@@ -57,8 +75,9 @@ export function DocumentoRelatorioOs({ periodo, datas, filtro, resumo, os, emiti
   emitidoEm: string
   className?: string
 }) {
+  const comContatos = resumo.some((r) => r.contatos !== null)
   const tot = resumo.reduce((a, r) => ({
-    contatos: a.contatos + r.contatos, os: a.os + r.os, faturado: a.faturado + r.faturado, recebido: a.recebido + r.recebido, a_receber: a.a_receber + r.a_receber,
+    contatos: a.contatos + (r.contatos ?? 0), os: a.os + r.os, faturado: a.faturado + r.faturado, recebido: a.recebido + r.recebido, a_receber: a.a_receber + r.a_receber,
   }), { contatos: 0, os: 0, faturado: 0, recebido: 0, a_receber: 0 })
   const bases = resumo.filter((r) => os.some((o) => o.praca_id === r.praca_id))
 
@@ -83,19 +102,19 @@ export function DocumentoRelatorioOs({ periodo, datas, filtro, resumo, os, emiti
           </div>
         </section>
         <p style={{ ...T8, marginTop: u(8) }}>
-          OS pela data em que o serviço foi feito. Valores para a empresa (serviço terceirizado: só a parte da empresa), como no Painel.
+          OS pela data em que o serviço foi feito. Valores para a empresa (serviço terceirizado: só a parte da empresa).
         </p>
 
         {/* ------------------------------------------------ resumo por base */}
         <table style={{ width: '100%', marginTop: u(14) }}>
           <colgroup>
-            <col /><col style={{ width: u(52) }} /><col style={{ width: u(36) }} /><col style={{ width: u(80) }} />
+            <col />{comContatos && <col style={{ width: u(52) }} />}<col style={{ width: u(36) }} /><col style={{ width: u(80) }} />
             <col style={{ width: u(80) }} /><col style={{ width: u(76) }} /><col style={{ width: u(70) }} />
           </colgroup>
           <thead>
             <tr style={{ background: '#111', color: '#fff' }}>
               <Celula cab medio alinhar="left">Base</Celula>
-              <Celula cab medio alinhar="right">Contatos</Celula>
+              {comContatos && <Celula cab medio alinhar="right">Contatos</Celula>}
               <Celula cab medio alinhar="right">OS</Celula>
               <Celula cab medio alinhar="right">Faturado</Celula>
               <Celula cab medio alinhar="right">Recebido</Celula>
@@ -107,7 +126,7 @@ export function DocumentoRelatorioOs({ periodo, datas, filtro, resumo, os, emiti
             {resumo.map((r) => (
               <tr key={r.praca_id} className="dos-bloco" style={{ borderBottom: LINHA }}>
                 <td style={TD}>{r.nome}</td>
-                <td style={NUM}>{r.contatos}</td>
+                {comContatos && <td style={NUM}>{r.contatos ?? '—'}</td>}
                 <td style={NUM}>{r.os}</td>
                 <td style={NUM}>{formataDinheiro(r.faturado)}</td>
                 <td style={NUM}>{formataDinheiro(r.recebido)}</td>
@@ -118,7 +137,7 @@ export function DocumentoRelatorioOs({ periodo, datas, filtro, resumo, os, emiti
             {resumo.length > 1 && (
               <tr className="dos-bloco">
                 <td className="m" style={{ ...TD, ...T9 }}>Total</td>
-                <td className="m" style={{ ...NUM, ...T9 }}>{tot.contatos}</td>
+                {comContatos && <td className="m" style={{ ...NUM, ...T9 }}>{tot.contatos}</td>}
                 <td className="m" style={{ ...NUM, ...T9 }}>{tot.os}</td>
                 <td className="m" style={{ ...NUM, ...T9, background: LARANJA, color: '#111' }}>{formataDinheiro(tot.faturado)}</td>
                 <td className="m" style={{ ...NUM, ...T9 }}>{formataDinheiro(tot.recebido)}</td>
