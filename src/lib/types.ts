@@ -12,7 +12,7 @@ export type StatusChamado =
   | 'terceirizado'
   | 'cancelado'
 export type StatusPagamento = 'pago' | 'parcial' | 'pendente'
-export type MetodoPagamento = 'pix' | 'dinheiro' | 'cartao_credito' | 'cartao_debito' | 'boleto'
+export type MetodoPagamento = 'pix' | 'dinheiro' | 'cartao_credito' | 'cartao_debito' | 'boleto' | 'link_pagamento'
 
 export interface HorarioComercial {
   /** dias ISO: 1 = segunda ... 7 = domingo */
@@ -268,6 +268,12 @@ export interface PagamentoLinha {
   pendente?: boolean
   /** vencimento da parte a receber (yyyy-mm-dd) */
   vencimento?: string
+  /** link de pagamento (cartão de crédito, até 12x): o cliente pagou juros do parcelamento */
+  juros?: boolean
+  /** link de pagamento: total cobrado no link/maquininha (com juros, se teve) */
+  valor_cobrado?: number
+  /** link de pagamento: o que entrou líquido na conta (depois das taxas), se já se sabe */
+  valor_liquido?: number
 }
 
 export interface OrdemServico {

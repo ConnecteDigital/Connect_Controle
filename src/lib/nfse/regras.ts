@@ -65,6 +65,7 @@ export function valoresDaNota(valor: number, retido: boolean, aliquota: number):
 
 const METODO: Record<string, string> = {
   pix: 'Pix', dinheiro: 'dinheiro', cartao_credito: 'cartão de crédito', cartao_debito: 'cartão de débito', boleto: 'boleto',
+  link_pagamento: 'cartão de crédito (link de pagamento)',
 }
 
 const qtd = (n: number) => (Number.isInteger(n) ? String(n) : String(n).replace('.', ','))

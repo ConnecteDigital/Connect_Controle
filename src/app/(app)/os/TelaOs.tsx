@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, useTransition, type CSSProperties } fro
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, Pencil, QrCode, Search, Send, Wallet } from 'lucide-react'
+import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, Link2, Pencil, QrCode, Search, Send, Wallet } from 'lucide-react'
 import { AreaPeek, Bolha, FolhaLista, GrupoDia, Info, InfoGrade, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
   linhaLista, selecionarNaUrl } from '@/components/peek'
 import { Segmentado, Vazio, btn, chipFiltro, inputCls, segItem } from '@/components/ui'
@@ -308,7 +308,7 @@ export function textoResumoOs(o: OsLista, marcaNome: string | undefined): string
 /* ------------------------------------------------------------------ painel */
 
 const ICONE_METODO: Record<MetodoPagamento, typeof Wallet> = {
-  pix: QrCode, dinheiro: Banknote, cartao_credito: CreditCard, cartao_debito: CreditCard, boleto: FileText,
+  pix: QrCode, dinheiro: Banknote, cartao_credito: CreditCard, cartao_debito: CreditCard, boleto: FileText, link_pagamento: Link2,
 }
 
 function PainelOs({ o, hoje, podePagar, podeEditar, aoFechar, pracaNome, marca }: {
@@ -482,6 +482,13 @@ function PainelOs({ o, hoje, podePagar, podeEditar, aoFechar, pracaNome, marca }
                         <span className="block text-[13.5px]">{ROTULO_METODO[pg.metodo] ?? pg.metodo}{pg.parcelas && pg.parcelas > 1 ? ` · ${pg.parcelas}x` : ''}
                           {pg.pendente && <span className="ml-1.5 rounded-full bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-warning">a receber</span>}</span>
                         <span className="num block text-[12px] text-faint">{pg.pendente ? (pg.vencimento ? `vence ${ddmmaaaa(pg.vencimento)}` : 'sem vencimento') : pg.data ? ddmmaaaa(pg.data) : 'sem data'}</span>
+                        {pg.metodo === 'link_pagamento' && (
+                          <span className="num block text-[12px] text-soft">
+                            {pg.juros ? 'com juros' : 'sem juros'}
+                            {pg.valor_cobrado ? ` · cobrado ${formataDinheiro(pg.valor_cobrado)}` : ''}
+                            {pg.valor_liquido ? ` · entrou líquido ${formataDinheiro(pg.valor_liquido)}` : ''}
+                          </span>
+                        )}
                       </span>
                       <span className="num text-[13.5px] font-medium">{formataDinheiro(pg.valor)}</span>
                     </li>

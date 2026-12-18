@@ -39,7 +39,7 @@ export interface RespostaOS {
 
 const s = (d: string) => ({ type: 'string', description: d })
 const n = (d: string) => ({ type: 'number', description: d })
-const METODOS: MetodoPagamento[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'boleto']
+const METODOS: MetodoPagamento[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'boleto', 'link_pagamento']
 
 export const ESQUEMA_OS = {
   type: 'object',
@@ -108,7 +108,7 @@ Regras:
 - Desentupir/desobstruir com máquina (roto rooter, mola, máquina) = "Desobstrução". Hidrojato = "Hidrojateamento" (ou equipamento "Hidrojateamento" na Desobstrução, se ele falou que desentupiu com hidrojato).
 - Se cobrou por metro ("5 metros a 80 o metro"), por_metro = true, metros = 5, valor = 80 (valor do METRO).
 - Taxa de visita/deslocamento cobrada à parte vai em taxa_visita.
-- Pagamento: "pix", "dinheiro", "cartao_credito" (crédito, parcelado), "cartao_debito", "boleto". Se o cliente vai pagar depois, a_receber = true e o vencimento se foi dito.
+- Pagamento: "pix", "dinheiro", "cartao_credito" (crédito na maquininha, parcelado), "cartao_debito", "boleto", "link_pagamento" (link de pagamento enviado ao cliente, cartão de crédito em até 12x). Se o cliente vai pagar depois, a_receber = true e o vencimento se foi dito.
 - Se ele falou só o total pago sem dizer a forma, não invente a forma.
 - "Fui eu e o Fulano" = técnico responsável é quem mandou a mensagem (se der para saber) e o Fulano vai na equipe.
 - Data: se não falou, use a data da visita marcada; "ontem" e dias da semana viram AAAA-MM-DD.`
@@ -195,7 +195,7 @@ export function normalizaOS(r: RespostaOS, ctx: {
     const pendente = p?.a_receber === true
     const venc = data(p?.vencimento)
     if (pendente && !venc) avisos.push('Tem pagamento a receber sem data de vencimento. Preencha o vencimento.')
-    pagamentos.push({ metodo: p!.metodo as MetodoPagamento, valor: v, parcelas: Math.min(Math.max(Math.round(Number(p?.parcelas) || 1), 1), 24), pendente, vencimento: venc ?? '' })
+    pagamentos.push({ metodo: p!.metodo as MetodoPagamento, valor: v, parcelas: Math.min(Math.max(Math.round(Number(p?.parcelas) || 1), 1), p?.metodo === 'link_pagamento' ? 12 : 24), pendente, vencimento: venc ?? '' })
   }
 
   // pagamento × total dos serviços (só quando todos os valores vieram)

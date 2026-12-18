@@ -40,10 +40,11 @@ export interface OsLista extends Omit<OrdemServico, 'pagamentos'> {
 
 export const METODOS: { v: MetodoPagamento; l: string }[] = [
   { v: 'pix', l: 'Pix' }, { v: 'dinheiro', l: 'Dinheiro' }, { v: 'cartao_credito', l: 'Cartão' },
-  { v: 'cartao_debito', l: 'Débito' }, { v: 'boleto', l: 'Boleto' },
+  { v: 'cartao_debito', l: 'Débito' }, { v: 'boleto', l: 'Boleto' }, { v: 'link_pagamento', l: 'Link' },
 ]
 export const ROTULO_METODO: Record<MetodoPagamento, string> = {
   pix: 'Pix', dinheiro: 'Dinheiro', cartao_credito: 'Cartão de crédito', cartao_debito: 'Cartão de débito', boleto: 'Boleto',
+  link_pagamento: 'Link de pagamento',
 }
 
 export const STATUS_PAGAMENTO: { v: StatusPagamento; l: string; cor: string }[] = [

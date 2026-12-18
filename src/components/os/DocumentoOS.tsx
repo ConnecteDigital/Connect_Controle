@@ -69,8 +69,11 @@ const SO_FORMA = /\b(pagamentos?|pago|paga|efetuado|realizado|feito|via|no|na|em
 function textoPagamento(os: DocumentoOSDados): string[] {
   // as linhas lançadas (forma, parcelas e valor) saem sempre — é o que o financeiro confere
   const linhas = (os.pagamentos ?? []).filter((p) => p && p.valor > 0).map((p) => {
-    const parc = p.metodo === 'cartao_credito' && p.parcelas && p.parcelas > 1 ? ` EM ${p.parcelas}X` : ''
-    const forma = `${(ROTULO_METODO[p.metodo] ?? p.metodo).toUpperCase()}${parc} ${formataDinheiro(p.valor)}`
+    const parc = (p.metodo === 'cartao_credito' || p.metodo === 'link_pagamento') && p.parcelas && p.parcelas > 1 ? ` EM ${p.parcelas}X` : ''
+    // link com juros: o cliente vê o total que pagou no cartão (o líquido que entrou é só interno)
+    const juros = p.metodo === 'link_pagamento' && p.juros && p.valor_cobrado && p.valor_cobrado > p.valor
+      ? ` (TOTAL COBRADO NO CARTÃO COM JUROS ${formataDinheiro(p.valor_cobrado)})` : ''
+    const forma = `${(ROTULO_METODO[p.metodo] ?? p.metodo).toUpperCase()}${parc} ${formataDinheiro(p.valor)}${juros}`
     // parte que o cliente ainda vai pagar: sai com o vencimento
     if (p.pendente) return `A RECEBER VIA ${forma}${p.vencimento ? ` COM VENCIMENTO EM ${dataBR(p.vencimento)}` : ''}`
     return `PAGAMENTO VIA ${forma}`

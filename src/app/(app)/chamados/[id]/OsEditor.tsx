@@ -25,8 +25,10 @@ import type { MetodoPagamento, OrdemServico, OsItem, Servico } from '@/lib/types
 
 const METODOS: { v: MetodoPagamento; l: string }[] = [
   { v: 'pix', l: 'PIX' }, { v: 'dinheiro', l: 'Dinheiro' }, { v: 'cartao_credito', l: 'Crédito' },
-  { v: 'cartao_debito', l: 'Débito' }, { v: 'boleto', l: 'Boleto' },
+  { v: 'cartao_debito', l: 'Débito' }, { v: 'boleto', l: 'Boleto' }, { v: 'link_pagamento', l: 'Link de pagamento' },
 ]
+/** link de pagamento: cartão de crédito em até 12x */
+const MAX_PARCELAS_LINK = 12
 type ItemEdit = ItemServico
 /** prazos de garantia mais usados (outro prazo: texto livre, ex.: "120 dias", "6 meses") */
 const GARANTIAS = ['Sem garantia', '30 dias', '60 dias', '90 dias']
@@ -64,7 +66,12 @@ interface Props {
  * pagamento como no documento do sistema antigo.
  */
 /** linha de pagamento no formulário (valor como texto) */
-type LinhaPag = { metodo: MetodoPagamento; valor: string; parcelas: number; pendente: boolean; vencimento: string; data?: string }
+type LinhaPag = {
+  metodo: MetodoPagamento; valor: string; parcelas: number; pendente: boolean; vencimento: string; data?: string
+  /** link de pagamento: teve juros, total cobrado no link e o líquido que entrou (texto) */
+  juros: boolean; cobrado: string; liquido: string
+}
+const LINHA_VAZIA = { juros: false, cobrado: '', liquido: '' }
 
 export function OsEditor(p: Props) {
   const router = useRouter()
@@ -97,7 +104,10 @@ export function OsEditor(p: Props) {
   const [equipe, setEquipe] = useState(p.os?.equipe ?? '')
   const [desconto, setDesconto] = useState(p.os?.desconto ? virgula(p.os.desconto) : '')
   const [pagamentos, setPagamentos] = useState<LinhaPag[]>(
-    p.os?.pagamentos.map((x) => ({ ...x, valor: virgula(x.valor), parcelas: x.parcelas ?? 1, pendente: !!x.pendente, vencimento: x.vencimento ?? '' })) ?? [],
+    p.os?.pagamentos.map((x) => ({
+      ...x, valor: virgula(x.valor), parcelas: x.parcelas ?? 1, pendente: !!x.pendente, vencimento: x.vencimento ?? '',
+      juros: !!x.juros, cobrado: x.valor_cobrado ? virgula(x.valor_cobrado) : '', liquido: x.valor_liquido ? virgula(x.valor_liquido) : '',
+    })) ?? [],
   )
   const [dadosPagamento, setDadosPagamento] = useState(p.os?.dados_pagamento ?? '')
   // garantia: sem padrão, quem lança escolhe em toda OS
@@ -131,7 +141,7 @@ export function OsEditor(p: Props) {
       return `${nome}${extras ? ` (${extras})` : ''} ${i.quantidade || '?'} ${i.unidade} ${din(num(i.valor))}`
     }).sort().join('; ')
     const pags = pagamentos.filter((x) => num(x.valor) > 0)
-      .map((x) => `${METODOS.find((m) => m.v === x.metodo)?.l ?? x.metodo} ${din(num(x.valor))}${x.metodo === 'cartao_credito' ? ` ${x.parcelas || 1}x` : ''}${x.pendente ? ` a receber ${x.vencimento}` : ''}`)
+      .map((x) => `${METODOS.find((m) => m.v === x.metodo)?.l ?? x.metodo} ${din(num(x.valor))}${x.metodo === 'cartao_credito' || x.metodo === 'link_pagamento' ? ` ${x.parcelas || 1}x` : ''}${x.pendente ? ` a receber ${x.vencimento}` : ''}`)
       .sort().join('; ')
     return {
       servicos: servicos || null, total: din(Math.max(itens.reduce((t, i) => t + qtd(i.quantidade) * num(i.valor), 0) - num(desconto), 0)), desconto: num(desconto) ? din(num(desconto)) : null,
@@ -172,7 +182,7 @@ export function OsEditor(p: Props) {
     if (s.tecnicoId) setTecs((t) => (t.includes(s.tecnicoId!) ? t : [s.tecnicoId!]))
     if (s.equipe.length) setEquipe(s.equipe.join(', '))
     if (s.desconto) setDesconto(virgula(s.desconto))
-    if (s.pagamentos.length) setPagamentos(s.pagamentos.map((x) => ({ ...x, valor: virgula(x.valor) })))
+    if (s.pagamentos.length) setPagamentos(s.pagamentos.map((x) => ({ ...x, ...LINHA_VAZIA, valor: virgula(x.valor) })))
     if (s.garantia) {
       setGarantia(s.garantia)
       setGarantiaOutra(!GARANTIAS.includes(s.garantia))
@@ -197,6 +207,11 @@ export function OsEditor(p: Props) {
     if (itens.some((i) => !i.valor.trim() && !/taxa/i.test(i.descricao))) return setErro('Informe o valor de cada serviço. Se foi sem custo, coloque 0.')
     if (!garantia.trim()) return setErro('Escolha a garantia do serviço (ou "Sem garantia").')
     if (pagamentos.some((x) => x.pendente && num(x.valor) > 0 && !x.vencimento)) return setErro('Informe a data de vencimento da parte a receber.')
+    for (const x of pagamentos.filter((y) => y.metodo === 'link_pagamento' && num(y.valor) > 0)) {
+      const cobrado = num(x.cobrado) || num(x.valor)
+      if (x.juros && num(x.cobrado) > 0 && num(x.cobrado) < num(x.valor)) return setErro('No link com juros, o valor cobrado no cartão não pode ser menor que o valor do serviço.')
+      if (num(x.liquido) > cobrado + 0.005) return setErro('O valor líquido do link não pode ser maior que o valor cobrado no cartão.')
+    }
     // técnico escrito só na equipe ("Leonardo", "Técnico Mayck"): vira o responsável
     let tecFinal = tecnicoId
     let equipeFinal = equipe.trim()
@@ -228,6 +243,11 @@ export function OsEditor(p: Props) {
         pagamentos: pagamentos.filter((x) => num(x.valor) > 0).map((x) => ({
           metodo: x.metodo, valor: num(x.valor),
           ...(x.metodo === 'cartao_credito' ? { parcelas: x.parcelas || 1 } : {}),
+          ...(x.metodo === 'link_pagamento' ? {
+            parcelas: Math.min(x.parcelas || 1, MAX_PARCELAS_LINK), juros: x.juros,
+            ...(num(x.cobrado) > 0 ? { valor_cobrado: num(x.cobrado) } : {}),
+            ...(num(x.liquido) > 0 ? { valor_liquido: num(x.liquido) } : {}),
+          } : {}),
           ...(x.data ? { data: x.data } : {}),
           ...(x.pendente ? { pendente: true, vencimento: x.vencimento } : {}),
         })),
@@ -424,9 +444,9 @@ export function OsEditor(p: Props) {
                   {METODOS.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
                 </select>
                 <input value={x.valor} inputMode="decimal" placeholder="R$" onChange={(e) => mudaPag(k, { valor: e.target.value })} className={`${inputCls} num w-36`} />
-                {x.metodo === 'cartao_credito' && (
-                  <select value={x.parcelas} aria-label="Parcelas" onChange={(e) => mudaPag(k, { parcelas: Number(e.target.value) })} className={`${inputCls} w-24`}>
-                    {Array.from({ length: 24 }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}x</option>)}
+                {(x.metodo === 'cartao_credito' || x.metodo === 'link_pagamento') && (
+                  <select value={Math.min(x.parcelas, x.metodo === 'link_pagamento' ? MAX_PARCELAS_LINK : 24)} aria-label="Parcelas" onChange={(e) => mudaPag(k, { parcelas: Number(e.target.value) })} className={`${inputCls} w-24`}>
+                    {Array.from({ length: x.metodo === 'link_pagamento' ? MAX_PARCELAS_LINK : 24 }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}x</option>)}
                   </select>
                 )}
                 {/* pago agora × o cliente ainda vai pagar (boleto, PIX ou cartão numa data) */}
@@ -442,6 +462,33 @@ export function OsEditor(p: Props) {
                   </label>
                 )}
                 <button type="button" aria-label="Remover pagamento" className="grid size-10 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-negative" onClick={() => setPagamentos((l) => l.filter((_, j) => j !== k))}><X size={14} /></button>
+                {x.metodo === 'link_pagamento' && (
+                  <div className="flex w-full flex-wrap items-end gap-2 rounded-2xl bg-surface-2 p-2.5 shadow-[inset_0_0_0_1px_var(--border)]" data-testid="link-pagamento">
+                    <p className="w-full text-[11.5px] text-faint">O valor ao lado é o do serviço (o que conta na OS). Aqui vai o que passou no cartão pelo link, até 12x.</p>
+                    <div className="flex h-10 shrink-0 items-center rounded-full bg-chip p-1 text-[12.5px]" role="radiogroup" aria-label="Juros do parcelamento">
+                      <button type="button" role="radio" aria-checked={!x.juros} onClick={() => mudaPag(k, { juros: false })}
+                        className={`h-8 rounded-full px-3 ${!x.juros ? 'bg-surface font-semibold text-fg shadow-sm' : 'text-soft'}`}>Sem juros</button>
+                      <button type="button" role="radio" aria-checked={x.juros} onClick={() => mudaPag(k, { juros: true })}
+                        className={`h-8 rounded-full px-3 ${x.juros ? 'bg-surface font-semibold text-fg shadow-sm' : 'text-soft'}`}>Com juros</button>
+                    </div>
+                    <label className="flex flex-col gap-1 text-[11.5px] text-faint">Cobrado no cartão
+                      <input value={x.cobrado} inputMode="decimal" placeholder={x.juros ? 'R$ com juros' : x.valor || 'R$'} onChange={(e) => mudaPag(k, { cobrado: e.target.value })} className={`${inputCls} num w-36 bg-surface`} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[11.5px] text-faint">Entrou líquido (se souber)
+                      <input value={x.liquido} inputMode="decimal" placeholder="R$" onChange={(e) => mudaPag(k, { liquido: e.target.value })} className={`${inputCls} num w-36 bg-surface`} />
+                    </label>
+                    {(() => {
+                      const cobrado = num(x.cobrado) || num(x.valor)
+                      const liq = num(x.liquido)
+                      return (
+                        <p className="num pb-2.5 text-[12px] text-soft">
+                          {x.juros && num(x.cobrado) > num(x.valor) && <>juros {formataDinheiro(num(x.cobrado) - num(x.valor))}</>}
+                          {liq > 0 && cobrado > liq && <>{x.juros && num(x.cobrado) > num(x.valor) ? ' · ' : ''}taxas {formataDinheiro(cobrado - liq)}</>}
+                        </p>
+                      )
+                    })()}
+                  </div>
+                )}
               </div>
             ))}
             {aReceber > 0 && (
@@ -453,7 +500,7 @@ export function OsEditor(p: Props) {
             <div className="flex flex-wrap gap-2">
               {METODOS.map((m) => (
                 <button key={m.v} type="button" className={`${btn.secundario} ${btn.pequeno}`} data-testid={`pagar-${m.v}`}
-                  onClick={() => setPagamentos((l) => [...l, { metodo: m.v, valor: Math.max(alvo - pago, 0).toFixed(2).replace('.', ','), parcelas: 1, pendente: false, vencimento: '' }])}>
+                  onClick={() => setPagamentos((l) => [...l, { metodo: m.v, valor: Math.max(alvo - pago, 0).toFixed(2).replace('.', ','), parcelas: 1, pendente: false, vencimento: '', ...LINHA_VAZIA }])}>
                   + {m.l}{alvo - pago > 0 ? ` ${formataDinheiro(alvo - pago)}` : ''}
                 </button>
               ))}
