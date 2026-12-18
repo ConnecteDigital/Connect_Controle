@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'motion/react'
-import { RefreshCw, Truck, X } from 'lucide-react'
+import { Printer, RefreshCw, Truck, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Card, Kpi, Ponto, Vazio, chipFiltro } from '@/components/ui'
 import { agrupaPorPraca, totalGeral, type PontoFaturado } from '@/lib/db/painel'
@@ -145,6 +145,10 @@ export function Painel(props: PropsPainel) {
       {/* ------------------------------------------------------------ filtros */}
       <div className="flex flex-wrap items-center gap-2">
         <FiltroPeriodo chave={per} de={props.inicio} ate={props.fim} limpar={[]} />
+        {/* relatório de OS do mesmo período/base/marca, para imprimir ou salvar em PDF */}
+        <Link href={'/painel/imprimir' + href({}).slice(base.length)} className={chipFiltro(false)} title="Relatório de OS para imprimir ou salvar em PDF">
+          <Printer size={13} strokeWidth={2.25} />Imprimir / PDF
+        </Link>
         {rede && (
           <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
             <Link href={href({ m: null })} scroll={false} className={chipFiltro(!marcaSel)}>Todas</Link>

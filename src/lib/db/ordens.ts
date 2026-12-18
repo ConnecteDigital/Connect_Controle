@@ -151,3 +151,62 @@ export async function registrarPagamento(sb: SupabaseClient, osId: string, p: No
   if (!data) throw new Error('A OS mudou enquanto você registrava. Confira e tente de novo.')
   return data as OrdemServico
 }
+
+/** Linha do relatório de OS (impressão do Painel): só o que sai na folha. */
+export interface OsRelatorio {
+  id: string
+  numero: string
+  data_execucao: string
+  total: number
+  valor_empresa: number
+  valor_pago: number
+  status_pagamento: StatusPagamento
+  pagamentos: Pagamento[]
+  tecnico_nome: string | null
+  tecnico2_nome: string | null
+  praca_id: string
+  marca_id: string
+  chamado_numero: string
+  cliente: string | null
+}
+
+/**
+ * Todas as OS do período (data de execução) para o relatório impresso —
+ * mesma regra do Painel (chamado não excluído). Busca em páginas de 1000
+ * (limite da API), em ordem de data.
+ */
+export async function osDoPeriodo(sb: SupabaseClient, f: { de: string; ate: string; praca_id: string | null; marca_id: string | null }): Promise<OsRelatorio[]> {
+  const sel = `id, numero, data_execucao, total, valor_empresa, valor_pago, status_pagamento, pagamentos, created_at,
+    tecnico:tecnicos!ordens_servico_tecnico_id_fkey(nome), tecnico2:tecnicos!ordens_servico_tecnico2_id_fkey(nome),
+    chamado:chamados!inner(numero, praca_id, marca_id, nome_contato, excluido_em)`
+  type R = {
+    id: string; numero: string; data_execucao: string; total: unknown; valor_empresa: unknown; valor_pago: unknown
+    status_pagamento: StatusPagamento; pagamentos: unknown
+    tecnico: { nome: string } | null; tecnico2: { nome: string } | null
+    chamado: { numero: string; praca_id: string; marca_id: string; nome_contato: string | null }
+  }
+  const out: OsRelatorio[] = []
+  for (let de = 0; de < 20000; de += 1000) {
+    let q = sb.from('ordens_servico').select(sel).is('chamado.excluido_em', null)
+      .gte('data_execucao', f.de).lte('data_execucao', f.ate)
+      .order('data_execucao').order('created_at').order('id').range(de, de + 999)
+    if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)
+    if (f.marca_id) q = q.eq('chamado.marca_id', f.marca_id)
+    const { data, error } = await q
+    if (error) throw new Error(traduzErro(error.message))
+    const linhas = (data ?? []) as unknown as R[]
+    for (const r of linhas) {
+      out.push({
+        id: r.id, numero: r.numero, data_execucao: r.data_execucao.slice(0, 10),
+        total: Number(r.total), valor_empresa: Number(r.valor_empresa ?? r.total), valor_pago: Number(r.valor_pago),
+        status_pagamento: r.status_pagamento,
+        pagamentos: Array.isArray(r.pagamentos) ? (r.pagamentos as Pagamento[]).map((p) => ({ ...p, valor: Number(p.valor) })) : [],
+        tecnico_nome: r.tecnico?.nome ?? null, tecnico2_nome: r.tecnico2?.nome ?? null,
+        praca_id: r.chamado.praca_id, marca_id: r.chamado.marca_id, chamado_numero: r.chamado.numero,
+        cliente: r.chamado.nome_contato?.trim() || null,
+      })
+    }
+    if (linhas.length < 1000) break
+  }
+  return out
+}
