@@ -102,6 +102,31 @@ export async function listarOs(sb: SupabaseClient, f: FiltroOs): Promise<OsLista
   return (data as unknown as Linha[]).map(achata)
 }
 
+/** OS de outro mês com parcela paga no período, e quanto entrou nele. */
+export interface OsRecebidaFora { os: OsLista; recebido: number }
+
+/**
+ * OS feitas fora do período (antes ou depois) que tiveram parte paga nele —
+ * ex.: serviço de outubro com boleto pago em dezembro. Mesma regra do
+ * Financeiro (public.recebimentos_os_por_os).
+ */
+export async function osRecebidasForaDoPeriodo(sb: SupabaseClient, f: { de: string; ate: string; praca_id: string | null; marca_id: string | null }): Promise<OsRecebidaFora[]> {
+  const { data, error } = await sb.rpc('recebimentos_os_por_os', { p_inicio: f.de, p_fim: f.ate, p_praca: f.praca_id, p_marca: f.marca_id })
+  if (error) throw new Error(traduzErro(error.message))
+  const soma = new Map<string, number>()
+  for (const r of (data ?? []) as { os_id: string; data_execucao: string; valor: unknown }[]) {
+    const d = String(r.data_execucao).slice(0, 10)
+    if (d >= f.de && d <= f.ate) continue
+    soma.set(r.os_id, Math.round(((soma.get(r.os_id) ?? 0) + Number(r.valor)) * 100) / 100)
+  }
+  if (!soma.size) return []
+  const ids = [...soma.keys()].slice(0, 300)
+  const { data: os, error: e2 } = await sb.from('ordens_servico').select(SELECT).in('id', ids).is('chamado.excluido_em', null)
+    .order('data_execucao', { ascending: false })
+  if (e2) throw new Error(traduzErro(e2.message))
+  return (os as unknown as Linha[]).map(achata).map((o) => ({ os: o, recebido: soma.get(o.id) ?? 0 }))
+}
+
 /** Uma OS (link direto ?id= fora do período/filtro). */
 export async function obterOs(sb: SupabaseClient, id: string): Promise<OsLista | null> {
   const { data, error } = await sb.from('ordens_servico').select(SELECT).eq('id', id).maybeSingle()

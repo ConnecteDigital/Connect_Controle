@@ -14,7 +14,7 @@ import { formataDinheiro, parseDinheiro } from '@/lib/domain/dinheiro'
 import { formataTelefone, linkWhatsappCliente, linkWhatsappCompartilhar } from '@/lib/domain/telefone'
 import { linkAssinatura, textoWhatsappAssinatura } from '@/lib/domain/os-link'
 import type { ZonaCurta } from '@/lib/domain/zonas'
-import { COR_PAGAMENTO, METODOS, ROTULO_METODO, ROTULO_PAGAMENTO, STATUS_PAGAMENTO, type OsLista } from '@/lib/db/ordens'
+import { COR_PAGAMENTO, METODOS, ROTULO_METODO, ROTULO_PAGAMENTO, STATUS_PAGAMENTO, type OsLista, type OsRecebidaFora } from '@/lib/db/ordens'
 import { registrarPagamentoOs } from '@/app/actions/ordens'
 import type { MetodoPagamento, StatusPagamento } from '@/lib/types'
 import {
@@ -28,6 +28,8 @@ export interface TelaOsProps {
   ordens: OsLista[]
   /** OS pedida no ?id= que não está no período/filtro (abre o painel mesmo assim) */
   extra?: OsLista | null
+  /** OS de outro mês com parcela paga neste período (e quanto entrou nele) */
+  recebidasFora?: OsRecebidaFora[]
   per: Per
   de?: string
   ate?: string
@@ -82,15 +84,23 @@ export function TelaOs(p: TelaOsProps) {
   const praca = (id: string | null) => p.pracas.find((x) => x.id === id)
   const marca = (id: string | null) => p.marcas.find((x) => x.id === id)
 
-  const buscadas = useMemo(() => {
+  const filtrar = useCallback((lista: OsLista[]) => {
     const b = semAcento(busca.trim())
-    const doTec = tec ? p.ordens.filter((o) => o.tecnico_id === tec || o.tecnico2_id === tec) : p.ordens
+    const doTec = tec ? lista.filter((o) => o.tecnico_id === tec || o.tecnico2_id === tec) : lista
     const daZona = zona ? doTec.filter((o) => o.chamado.regiao_id === zona) : doTec
     if (!b) return daZona
     const dig = b.replace(/\D/g, '')
     return daZona.filter((o) => semAcento([o.numero, o.chamado.numero, o.chamado.nome_contato, o.chamado.bairro, o.tecnico_nome, o.tecnico2_nome, ...o.itens.map((i) => i.descricao)].join(' ')).includes(b)
       || (dig.length >= 4 && (o.chamado.telefone ?? '').replace(/\D/g, '').includes(dig)))
-  }, [p.ordens, busca, zona, tec])
+  }, [busca, zona, tec])
+  const buscadas = useMemo(() => filtrar(p.ordens), [p.ordens, filtrar])
+  // OS de outros meses com parcela paga neste período (ex.: boleto de outubro pago agora)
+  const fora = useMemo(() => {
+    const r = p.recebidasFora ?? []
+    const ok = new Set(filtrar(r.map((x) => x.os)).map((o) => o.id))
+    return r.filter((x) => ok.has(x.os.id))
+  }, [p.recebidasFora, filtrar])
+  const recebidoFora = Math.round(fora.reduce((s, x) => s + x.recebido, 0) * 100) / 100
   // clicou em "A receber": só as OS que ainda têm valor a receber
   const [soAReceber, setSoAReceber] = useState(false)
   const visiveis = soAReceber ? buscadas.filter((o) => falta(o) > 0) : filtro ? buscadas.filter((o) => o.status_pagamento === filtro) : buscadas
@@ -98,7 +108,10 @@ export function TelaOs(p: TelaOsProps) {
   const faturado = buscadas.reduce((s, o) => s + daEmpresa(o), 0)
   const aReceber = buscadas.reduce((s, o) => s + falta(o), 0)
   // o que já entrou na conta = faturado − a receber
-  const recebido = Math.max(Math.round((faturado - aReceber) * 100) / 100, 0)
+  const recebidoDasOs = Math.max(Math.round((faturado - aReceber) * 100) / 100, 0)
+  // + parcelas de OS de outros meses pagas neste período
+  const recebido = Math.round((recebidoDasOs + recebidoFora) * 100) / 100
+  const foraVisiveis = soAReceber ? [] : filtro ? fora.filter((x) => x.os.status_pagamento === filtro) : fora
   const osAReceber = buscadas.filter((o) => falta(o) > 0).length
   // vencimentos das partes "a receber" (boleto/PIX/cartão com data)
   const vencimentos = buscadas.flatMap((o) => falta(o) > 0 ? o.pagamentos.filter((x) => x.pendente && x.vencimento).map((x) => x.vencimento!) : [])
@@ -107,7 +120,7 @@ export function TelaOs(p: TelaOsProps) {
   const grupos = agruparPorDia(visiveis, (o) => o.data_execucao)
   const perNo = noPeriodo(p.per, p.perLabel)
 
-  const sel = p.ordens.find((o) => o.id === selId) ?? (p.extra?.id === selId ? p.extra : null)
+  const sel = p.ordens.find((o) => o.id === selId) ?? fora.find((x) => x.os.id === selId)?.os ?? (p.extra?.id === selId ? p.extra : null)
   const selecionar = useCallback((id: string | null) => { setSelId(id); selecionarNaUrl(id) }, [])
   const fechar = useCallback(() => selecionar(null), [selecionar])
   const mudarFiltro = (s: StatusPagamento | null) => { setSoAReceber(false); setFiltro(s); selecionarNaUrl(s, 's') }
@@ -215,15 +228,17 @@ export function TelaOs(p: TelaOsProps) {
       {/* dinheiro do período, com os filtros acima (base, marca, zona, busca) */}
       <div className="grid grid-cols-1 gap-2 px-2 pb-3 pt-1 sm:grid-cols-3" data-testid="os-resumo-dinheiro">
         <CaixaValor rotulo="Já recebido (na conta)" valor={recebido} cor="var(--positive)"
-          detalhe={faturado > 0 ? `${Math.round((100 * recebido) / faturado)}% do faturado` : 'nada faturado'} />
+          detalhe={recebidoFora > 0
+            ? `+ ${dinheiroCurto(recebidoFora)} de parcela${fora.length > 1 ? 's' : ''} de OS de outro mês`
+            : faturado > 0 ? `${Math.round((100 * recebido) / faturado)}% do faturado` : 'nada faturado'} />
         <CaixaValor rotulo="A receber" valor={aReceber} cor="var(--warning)" ativo={soAReceber} aoClicar={aReceber > 0 || soAReceber ? alternarAReceber : undefined}
           dica={soAReceber ? 'mostrando só as OS a receber · toque para ver todas' : 'toque para ver as OS a receber'}
           detalhe={aReceber > 0
             ? [`${osAReceber} OS`, vencidas ? `${vencidas} vencida${vencidas > 1 ? 's' : ''}` : null, proximoVenc ? `próximo vence ${ddmm(proximoVenc)}` : null].filter(Boolean).join(' · ')
             : 'tudo recebido'} />
-        <CaixaValor rotulo="Total faturado" valor={faturado} cor="var(--foreground)" detalhe="recebido + a receber" />
+        <CaixaValor rotulo="Total faturado" valor={faturado} cor="var(--foreground)" detalhe={recebidoFora > 0 ? 'OS feitas no período' : 'recebido + a receber'} />
       </div>
-      {!visiveis.length ? (
+      {!visiveis.length && !foraVisiveis.length ? (
         <Vazio titulo={busca ? `Nada encontrado para “${busca}”` : soAReceber ? `Nenhuma OS a receber ${perNo}` : filtro ? `Nenhuma OS ${ROTULO_PAGAMENTO[filtro].toLowerCase()} ${perNo}` : `Nenhuma OS ${perNo}`}>
           {busca ? 'Tente outro trecho do nome, o número da OS ou mude o período para “Tudo”.' : 'A OS nasce no chamado, quando o serviço é marcado como executado.'}
         </Vazio>
@@ -239,6 +254,18 @@ export function TelaOs(p: TelaOsProps) {
           ))}
         </div>
       ))}
+      {foraVisiveis.length > 0 && (
+        <div data-testid="os-pagas-fora">
+          <GrupoDia>
+            Parcelas pagas {perNo} · OS de outros meses · {foraVisiveis.length}
+            <span className="num ml-1.5 font-sans normal-case tracking-normal">{dinheiroCurto(foraVisiveis.reduce((s, x) => s + x.recebido, 0))}</span>
+          </GrupoDia>
+          {foraVisiveis.map(({ os: o, recebido: r }) => (
+            <LinhaOs key={o.id} o={o} zona={zonas.find((z) => z.id === o.chamado.regiao_id)} selecionada={o.id === selId} aoClicar={() => selecionar(o.id === selId ? null : o.id)}
+              onde={[`serviço de ${ddmmaaaa(o.data_execucao)}`, `entrou ${formataDinheiro(r)}`, p.rede && !p.pracaId && praca(o.chamado.praca_id)?.nome].filter(Boolean).join(' · ')} />
+          ))}
+        </div>
+      )}
     </FolhaLista>
   )
 
