@@ -215,13 +215,15 @@ export async function osDoPeriodo(sb: SupabaseClient, f: {
     tecnico: { nome: string } | null; tecnico2: { nome: string } | null
     chamado: { numero: string; praca_id: string; marca_id: string; nome_contato: string | null }
   }
-  if (f.tecnico_id && !/^[0-9a-f-]{36}$/i.test(f.tecnico_id)) return []
+  // um ou mais ids (o mesmo técnico cadastrado em mais de uma base), separados por vírgula
+  const tecIds = f.tecnico_id ? f.tecnico_id.split(',') : []
+  if (tecIds.some((x) => !/^[0-9a-f-]{36}$/i.test(x))) return []
   const out: OsRelatorio[] = []
   for (let de = 0; de < 20000; de += 1000) {
     let q = sb.from('ordens_servico').select(sel).is('chamado.excluido_em', null)
     if (f.de) q = q.gte('data_execucao', f.de)
     if (f.ate) q = q.lte('data_execucao', f.ate)
-    if (f.tecnico_id) q = q.or(`tecnico_id.eq.${f.tecnico_id},tecnico2_id.eq.${f.tecnico_id}`)
+    if (tecIds.length) q = q.or(`tecnico_id.in.(${tecIds.join(',')}),tecnico2_id.in.(${tecIds.join(',')})`)
     if (f.status) q = q.eq('status_pagamento', f.status)
     q = q.order('data_execucao').order('created_at').order('id')
     if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)

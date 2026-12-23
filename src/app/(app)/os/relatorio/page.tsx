@@ -19,6 +19,8 @@ import { periodoDaUrl } from '../../orcamentos/comum'
    ===================================================================== */
 
 const UUID = /^[0-9a-f-]{36}$/i
+/** ?tec= com um ou mais ids (mesmo técnico em mais de uma base), separados por vírgula */
+const tecValido = (v: string) => v.split(',').length <= 20 && v.split(',').every((x) => UUID.test(x))
 const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')
 
 type SP = Record<string, string | undefined>
@@ -27,8 +29,8 @@ type SP = Record<string, string | undefined>
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
   const sp = await searchParams
   const { de, ate } = periodoDaUrl(sp)
-  const tec = sp.tec && UUID.test(sp.tec)
-    ? (await (await createClient()).from('tecnicos').select('nome').eq('id', sp.tec).maybeSingle()).data?.nome ?? null
+  const tec = sp.tec && tecValido(sp.tec)
+    ? (await (await createClient()).from('tecnicos').select('nome').eq('id', sp.tec.split(',')[0]).maybeSingle()).data?.nome ?? null
     : null
   return { title: { absolute: ['Relatorio_OS', tec ? semAcento(tec) : null, de && ate ? `${de}_a_${ate}` : null].filter(Boolean).join('_') } }
 }
@@ -47,12 +49,12 @@ export default async function RelatorioOsPage({ searchParams }: { searchParams: 
     : sp.praca === 'rede' ? null
     : cad.pracas.some((p) => p.id === sp.praca) ? sp.praca! : contexto.praca_id
   const marcaId = !rede ? (todasMarcas ? null : contexto.marca_id) : cad.marcas.some((m) => m.id === sp.marca) ? sp.marca! : null
-  const tecId = sp.tec && UUID.test(sp.tec) ? sp.tec : null
+  const tecId = sp.tec && tecValido(sp.tec) ? sp.tec : null
   const status = STATUS_PAGAMENTO.some((s) => s.v === sp.s) ? (sp.s as StatusPagamento) : null
 
   const [os, tec] = await Promise.all([
     osDoPeriodo(sb, { de: de ?? null, ate: ate ?? null, praca_id: pracaId, marca_id: marcaId, tecnico_id: tecId, status }),
-    tecId ? sb.from('tecnicos').select('nome').eq('id', tecId).maybeSingle().then((r) => r.data) : Promise.resolve(null),
+    tecId ? sb.from('tecnicos').select('nome').eq('id', tecId.split(',')[0]).maybeSingle().then((r) => r.data) : Promise.resolve(null),
   ])
   const nomeBase = (id: string) => cad.pracasTodas.find((p) => p.id === id)?.nome ?? 'Base'
   const resumo = resumoDasOs(os, nomeBase)

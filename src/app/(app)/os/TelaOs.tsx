@@ -62,45 +62,46 @@ export function TelaOs(p: TelaOsProps) {
   const [busca, setBusca] = useState('')
   const [zona, setZona] = useState<string | null>(null)
   const zonas = p.zonas ?? []
-  // técnicos que fizeram OS no período/base (sozinhos ou dividindo o serviço)
+  // técnicos que fizeram OS no período, um por nome: o mesmo técnico cadastrado em mais de uma base
+  // (ex.: Leonardo no Rio e em JF) aparece uma vez só, com as OS de todas as bases
   const tecnicos = useMemo(() => {
-    const m = new Map<string, { id: string; nome: string; qtd: number; praca: string }>()
+    const chave = (n: string) => semAcento(n.trim()).toLowerCase()
+    const m = new Map<string, { nome: string; ids: Set<string>; os: Set<string> }>()
     for (const o of p.ordens) {
       for (const [id, nome] of [[o.tecnico_id, o.tecnico_nome], [o.tecnico2_id, o.tecnico2_nome]] as const) {
         if (!id) continue
-        const t = m.get(id) ?? { id, nome: nome ?? 'Técnico', qtd: 0, praca: o.chamado.praca_id }
-        t.qtd += 1
-        m.set(id, t)
+        const k = chave(nome ?? id)
+        const t = m.get(k) ?? { nome: nome ?? 'Técnico', ids: new Set<string>(), os: new Set<string>() }
+        t.ids.add(id); t.os.add(o.id)
+        m.set(k, t)
       }
     }
-    const l = [...m.values()]
-    // mesmo nome em bases diferentes (ex.: dois Leonardos): mostra a base junto
-    return l.map((t) => ({ ...t, rotulo: l.some((x) => x.id !== t.id && x.nome === t.nome) ? `${t.nome} · ${p.pracas.find((x) => x.id === t.praca)?.nome ?? ''}` : t.nome }))
-      .sort((a, b) => a.rotulo.localeCompare(b.rotulo))
-  }, [p.ordens, p.pracas])
-  // no seletor: separados por base quando a lista é da rede toda
-  const tecnicosPorBase = useMemo(() => {
-    const g = new Map<string, typeof tecnicos>()
-    for (const t of tecnicos) g.set(t.praca, [...(g.get(t.praca) ?? []), t])
-    return [...g.entries()].map(([praca, itens]) => ({ praca, nome: p.pracas.find((x) => x.id === praca)?.nome ?? 'Outra base', itens: itens.sort((a, b) => a.nome.localeCompare(b.nome)) }))
+    return [...m.values()].map((t) => { const ids = [...t.ids].sort(); return { id: ids.join(','), ids, nome: t.nome, qtd: t.os.size } })
       .sort((a, b) => a.nome.localeCompare(b.nome))
-  }, [tecnicos, p.pracas])
+  }, [p.ordens])
   const router = useRouter()
   const [tec, setTec] = useState<string | null>(p.tecInicial ?? null)
   const mudarTec = (id: string | null) => { setTec(id); selecionarNaUrl(id, 'tec') }
+  // ?tec= pode vir com um id só (link antigo): acha o técnico (nome) que tem esse id
+  const tecGrupo = useMemo(() => {
+    if (!tec) return null
+    const ids = tec.split(',')
+    return tecnicos.find((t) => t.ids.some((i) => ids.includes(i))) ?? null
+  }, [tec, tecnicos])
+  const tecIds = useMemo(() => new Set(tecGrupo?.ids ?? (tec ? tec.split(',') : [])), [tecGrupo, tec])
 
   const praca = (id: string | null) => p.pracas.find((x) => x.id === id)
   const marca = (id: string | null) => p.marcas.find((x) => x.id === id)
 
   const filtrar = useCallback((lista: OsLista[]) => {
     const b = semAcento(busca.trim())
-    const doTec = tec ? lista.filter((o) => o.tecnico_id === tec || o.tecnico2_id === tec) : lista
+    const doTec = tecIds.size ? lista.filter((o) => (!!o.tecnico_id && tecIds.has(o.tecnico_id)) || (!!o.tecnico2_id && tecIds.has(o.tecnico2_id))) : lista
     const daZona = zona ? doTec.filter((o) => o.chamado.regiao_id === zona) : doTec
     if (!b) return daZona
     const dig = b.replace(/\D/g, '')
     return daZona.filter((o) => semAcento([o.numero, o.chamado.numero, o.chamado.nome_contato, o.chamado.bairro, o.tecnico_nome, o.tecnico2_nome, ...o.itens.map((i) => i.descricao)].join(' ')).includes(b)
       || (dig.length >= 4 && (o.chamado.telefone ?? '').replace(/\D/g, '').includes(dig)))
-  }, [busca, zona, tec])
+  }, [busca, zona, tecIds])
   const buscadas = useMemo(() => filtrar(p.ordens), [p.ordens, filtrar])
   // OS de outros meses com parcela paga neste período (ex.: boleto de outubro pago agora)
   const fora = useMemo(() => {
@@ -149,11 +150,11 @@ export function TelaOs(p: TelaOsProps) {
   // relatório para imprimir / PDF: mesmos filtros (período, base, marca, técnico, situação)
   const linkRelatorio = (() => {
     const q = new URLSearchParams(link({}).split('?')[1])
-    if (tec) q.set('tec', tec)
+    if (tecIds.size) q.set('tec', [...tecIds].join(','))
     if (filtro && !soAReceber) q.set('s', filtro)
     return `/os/relatorio?${q}`
   })()
-  const nomeTec = tecnicos.find((t) => t.id === tec)?.nome
+  const nomeTec = tecGrupo?.nome
 
   const onde = p.rede
     ? `${p.pracaId ? praca(p.pracaId)?.nome : 'Rede toda'} · ${p.marcaId ? marca(p.marcaId)?.nome_curto : 'todas as marcas'}`
@@ -214,15 +215,9 @@ export function TelaOs(p: TelaOsProps) {
               </Seletor>
             )}
             {(tecnicos.length > 0 || tec) && (
-              <Seletor rotulo="Técnico" testid="filtro-tecnico" valor={tec ?? ''} ativo={!!tec} aoMudar={(v) => mudarTec(v || null)}>
+              <Seletor rotulo="Técnico" testid="filtro-tecnico" valor={tecGrupo?.id ?? ''} ativo={!!tec} aoMudar={(v) => mudarTec(v || null)}>
                 <option value="">Todos ({tecnicos.length})</option>
-                {tecnicosPorBase.length > 1
-                  ? tecnicosPorBase.map((g) => (
-                    <optgroup key={g.praca} label={g.nome}>
-                      {g.itens.map((t) => <option key={t.id} value={t.id}>{t.nome} · {t.qtd} OS</option>)}
-                    </optgroup>
-                  ))
-                  : tecnicos.map((t) => <option key={t.id} value={t.id}>{t.rotulo} · {t.qtd} OS</option>)}
+                {tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nome} · {t.qtd} OS</option>)}
               </Seletor>
             )}
             {zonas.length > 0 && (
@@ -641,7 +636,7 @@ function Seletor({ rotulo, valor, ativo, aoMudar, children, testid }: {
     <label className={`relative inline-flex h-8 max-w-full shrink-0 items-center rounded-full pl-3.5 pr-8 text-[12.5px] transition-colors ${ativo ? 'bg-ink text-on-ink' : 'bg-chip text-soft hover:text-fg'}`}>
       <span className={`mr-1 ${ativo ? 'opacity-70' : 'text-faint'}`}>{rotulo}:</span>
       <select value={valor} onChange={(e) => aoMudar(e.target.value)} data-testid={testid} aria-label={rotulo}
-        className={`absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0`}>
+        className="absolute inset-0 cursor-pointer appearance-none rounded-full bg-surface text-fg opacity-0 [&_optgroup]:bg-surface [&_optgroup]:text-fg [&_option]:bg-surface [&_option]:text-fg">
         {children}
       </select>
       <b className="pointer-events-none truncate font-semibold">{textoDaOpcao(children, valor)}</b>
