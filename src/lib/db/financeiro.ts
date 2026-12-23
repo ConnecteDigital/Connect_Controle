@@ -243,19 +243,20 @@ export function semanasDoPeriodo(inicio: string, fim: string): SemanaFluxo[] {
 }
 
 export interface RecebimentoOs {
-  data_execucao: string
+  /** dia em que o dinheiro entrou (yyyy-mm-dd) */
+  dia: string
   recebido: number
 }
 
 /**
- * Entradas = OS recebidas (pela execução) + lançamentos de entrada pagos;
- * saídas = lançamentos de saída pagos. Mesma base do resumo (vencimento).
+ * Entradas = recebido das OS (no dia em que cada parte foi paga) + lançamentos
+ * de entrada pagos; saídas = lançamentos de saída pagos. Mesma base do resumo.
  */
 export function montarFluxo(inicio: string, fim: string, os: RecebimentoOs[], lancs: Lancamento[]): SemanaFluxo[] {
   const semanas = semanasDoPeriodo(inicio, fim)
   const achar = (d: string) => semanas.find((s) => d >= s.inicio && d <= s.fim)
   for (const o of os) {
-    const s = achar(o.data_execucao)
+    const s = achar(o.dia)
     if (s) s.entradas += o.recebido
   }
   for (const l of lancs) {
@@ -268,26 +269,14 @@ export function montarFluxo(inicio: string, fim: string, os: RecebimentoOs[], la
   return semanas.map((s) => ({ ...s, entradas: r2(s.entradas), saidas: r2(s.saidas) }))
 }
 
-/** Recebido das OS no período (por data de execução), para o gráfico. */
+/**
+ * Recebido das OS por dia no período: cada parte paga conta no dia em que foi
+ * paga (sem data, no dia do serviço) — public.recebimentos_os.
+ */
 export async function recebimentosOs(sb: SupabaseClient, f: FiltroFin): Promise<RecebimentoOs[]> {
-  const out: RecebimentoOs[] = []
-  const PAGINA = 1000
-  for (let pagina = 0; pagina < 20; pagina++) {
-    let q = sb
-      .from('ordens_servico')
-      .select('data_execucao,valor_empresa,valor_pago, chamado:chamados!inner(praca_id,excluido_em)')
-      .gte('data_execucao', f.inicio)
-      .lte('data_execucao', f.fim)
-      .is('chamado.excluido_em', null)
-    if (f.praca_id) q = q.eq('chamado.praca_id', f.praca_id)
-    const { data, error } = await q.order('data_execucao').range(pagina * PAGINA, pagina * PAGINA + PAGINA - 1)
-    if (error) throw new Error(error.message)
-    for (const r of (data ?? []) as { data_execucao: string; valor_empresa: unknown; valor_pago: unknown }[]) {
-      out.push({ data_execucao: r.data_execucao.slice(0, 10), recebido: Math.min(n(r.valor_pago), n(r.valor_empresa)) })
-    }
-    if (!data || data.length < PAGINA) break
-  }
-  return out
+  const { data, error } = await sb.rpc('recebimentos_os', { p_inicio: f.inicio, p_fim: f.fim, p_praca: f.praca_id })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as { dia: string; valor: unknown }[]).map((r) => ({ dia: String(r.dia).slice(0, 10), recebido: n(r.valor) }))
 }
 
 /* ------------------------------------------------------------ comissões */

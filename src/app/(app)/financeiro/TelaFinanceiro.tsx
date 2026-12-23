@@ -70,7 +70,8 @@ export function TelaFinanceiro(p: TelaFinanceiroProps) {
   const vencidos = lancamentos.filter((l) => vencido(l, hoje))
   const valorVencido = vencidos.filter((l) => l.tipo === 'saida').reduce((s, l) => s + l.valor, 0)
   const saidasPagasQtd = lancamentos.filter((l) => l.tipo === 'saida' && l.status === 'pago' && l.vencimento >= filtro.inicio).length
-  const pctRecebido = resumo.receita_os > 0 ? Math.round((resumo.recebido_os / resumo.receita_os) * 100) : null
+  // das OS feitas no período, quanto já foi pago (o recebido em si conta pelo dia do pagamento)
+  const pctRecebido = resumo.receita_os > 0 ? Math.round(((resumo.receita_os - resumo.a_receber_os) / resumo.receita_os) * 100) : null
 
   const conta: Record<FiltroLista, number> = {
     tudo: lancamentos.length,
@@ -131,7 +132,7 @@ export function TelaFinanceiro(p: TelaFinanceiroProps) {
       <div className="mb-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
         <Kpi label="Receita (OS)" valor={dinheiroKpi(resumo.receita_os)} detalhe="serviços executados" />
         <Kpi label="Recebido" valor={dinheiroKpi(recebido)} tomDetalhe="positivo"
-          detalhe={pctRecebido !== null ? `${pctRecebido}% das OS recebido` : 'entradas pagas'} />
+          detalhe={pctRecebido !== null ? `entrou no período · ${pctRecebido}% das OS dele já pagas` : 'entrou no período'} />
         <Kpi label="A receber" valor={dinheiroKpi(resumo.a_receber_os)} detalhe="OS em aberto" />
         <Kpi label="Saídas pagas" valor={dinheiroKpi(resumo.saidas_pagas)} detalhe={`${saidasPagasQtd} ${saidasPagasQtd === 1 ? 'lançamento' : 'lançamentos'}`} />
         <Kpi label="Saídas pendentes" valor={dinheiroKpi(resumo.saidas_pendentes)} className="col-span-2 sm:col-span-1"

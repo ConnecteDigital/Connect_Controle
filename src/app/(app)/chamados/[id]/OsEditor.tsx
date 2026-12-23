@@ -8,6 +8,7 @@ import { salvarOrdemServico } from '@/app/actions/chamados'
 import { editarCliente } from '@/app/actions/clientes'
 import { documentoValido, mascaraCpfCnpj } from '@/lib/domain/documento'
 import { formataDinheiro, parseDinheiro } from '@/lib/domain/dinheiro'
+import { hojeSP } from '@/lib/domain/periodo'
 import { formataTelefone, linkWhatsappCliente, linkWhatsappCompartilhar } from '@/lib/domain/telefone'
 import { linkAssinatura, textoWhatsappAssinatura } from '@/lib/domain/os-link'
 import { Campo, btn, inputCls } from '@/components/ui'
@@ -207,6 +208,7 @@ export function OsEditor(p: Props) {
     if (itens.some((i) => !i.valor.trim() && !/taxa/i.test(i.descricao))) return setErro('Informe o valor de cada serviço. Se foi sem custo, coloque 0.')
     if (!garantia.trim()) return setErro('Escolha a garantia do serviço (ou "Sem garantia").')
     if (pagamentos.some((x) => x.pendente && num(x.valor) > 0 && !x.vencimento)) return setErro('Informe a data de vencimento da parte a receber.')
+    if (pagamentos.some((x) => !x.pendente && x.data && x.data > hojeSP())) return setErro('A data em que foi pago não pode ser depois de hoje. Se ainda vai pagar, marque "A receber".')
     for (const x of pagamentos.filter((y) => y.metodo === 'link_pagamento' && num(y.valor) > 0)) {
       const cobrado = num(x.cobrado) || num(x.valor)
       if (x.juros && num(x.cobrado) > 0 && num(x.cobrado) < num(x.valor)) return setErro('No link com juros, o valor cobrado no cartão não pode ser menor que o valor do serviço.')
@@ -319,7 +321,9 @@ export function OsEditor(p: Props) {
           <div className="flex flex-wrap items-center gap-3">
             <div className="mr-auto flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12.5px] text-soft">
               <span>Total <b className="num font-display text-[20px] font-bold tracking-[-0.02em] text-fg">{formataDinheiro(total)}</b></span>
-              <span>Pago <b className="num text-fg">{formataDinheiro(pago)}</b></span>
+              {/* pago = o que já entrou (a parte "a receber" fica separada) */}
+              <span>Pago <b className="num text-fg">{formataDinheiro(pago - aReceber)}</b></span>
+              {aReceber > 0 && <span>A receber <b className="num text-warning">{formataDinheiro(aReceber)}</b></span>}
               {terceirizado && <span>Pra empresa <b className="num text-fg">{formataDinheiro(alvo)}</b></span>}
               {pago < alvo && <span className="text-warning">falta {formataDinheiro(alvo - pago)}</span>}
             </div>
@@ -451,13 +455,21 @@ export function OsEditor(p: Props) {
                 )}
                 {/* pago agora × o cliente ainda vai pagar (boleto, PIX ou cartão numa data) */}
                 <div className="flex h-10 shrink-0 items-center rounded-full bg-chip p-1 text-[12.5px]" role="radiogroup" aria-label="Situação do pagamento">
-                  <button type="button" role="radio" aria-checked={!x.pendente} onClick={() => mudaPag(k, { pendente: false })}
+                  {/* parcela que era "a receber" e foi paga: já põe a data de hoje (entra no saldo do mês em que foi paga) */}
+                  <button type="button" role="radio" aria-checked={!x.pendente} onClick={() => mudaPag(k, { pendente: false, data: x.pendente ? x.data || hojeSP() : x.data })}
                     className={`h-8 rounded-full px-3 ${!x.pendente ? 'bg-surface font-semibold text-fg shadow-sm' : 'text-soft'}`}>Pago</button>
                   <button type="button" role="radio" aria-checked={x.pendente} onClick={() => mudaPag(k, { pendente: true })}
                     className={`h-8 rounded-full px-3 ${x.pendente ? 'bg-surface font-semibold text-warning shadow-sm' : 'text-soft'}`}>A receber</button>
                 </div>
+                {!x.pendente && (
+                  <label className="flex items-center gap-1.5 whitespace-nowrap text-[12px] text-soft" title="Dia em que o dinheiro entrou. Em branco: o dia do serviço.">pago em
+                    <input type="date" value={x.data ?? ''} max={hojeSP()} aria-label="Pago em" data-testid="pago-em"
+                      onChange={(e) => mudaPag(k, { data: e.target.value || undefined })} className={`${inputCls} num w-40`} />
+                    {!x.data && <span className="text-faint">(dia do serviço)</span>}
+                  </label>
+                )}
                 {x.pendente && (
-                  <label className="flex items-center gap-1.5 text-[12px] text-soft">vence em
+                  <label className="flex items-center gap-1.5 whitespace-nowrap text-[12px] text-soft">vence em
                     <input type="date" value={x.vencimento} aria-label="Vencimento" onChange={(e) => mudaPag(k, { vencimento: e.target.value })} className={`${inputCls} num w-40`} />
                   </label>
                 )}
@@ -494,7 +506,7 @@ export function OsEditor(p: Props) {
             {aReceber > 0 && (
               <p className="mb-2 text-[12px] text-soft">
                 Pago agora <b className="num text-fg">{formataDinheiro(pago - aReceber)}</b> · a receber <b className="num text-warning">{formataDinheiro(aReceber)}</b>
-                {' '}— a OS fica como pagamento parcial até o financeiro registrar o recebimento.
+                {' '}— a OS fica como pagamento parcial. Quando a parcela for paga, marque <b className="font-semibold text-fg">Pago</b> e confira a data: ela entra no saldo do mês em que foi paga.
               </p>
             )}
             <div className="flex flex-wrap gap-2">
