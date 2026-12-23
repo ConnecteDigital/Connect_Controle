@@ -1,10 +1,10 @@
 'use client'
 
-import { useCallback, useMemo, useState, useTransition, type CSSProperties } from 'react'
+import { Children, isValidElement, useCallback, useMemo, useState, useTransition, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowUpRight, Banknote, Check, Copy, CreditCard, FileText, Link2, Pencil, Printer, QrCode, Search, Send, Wallet } from 'lucide-react'
+import { ArrowUpRight, Banknote, Check, ChevronDown, Copy, CreditCard, FileText, Link2, Pencil, Printer, QrCode, Search, Send, Wallet, X } from 'lucide-react'
 import { AreaPeek, Bolha, FolhaLista, GrupoDia, Info, InfoGrade, PeekCabecalho, PeekCorpo, PeekSecao, Proximo,
   linhaLista, selecionarNaUrl } from '@/components/peek'
 import { Segmentado, Vazio, btn, chipFiltro, inputCls, segItem } from '@/components/ui'
@@ -78,6 +78,14 @@ export function TelaOs(p: TelaOsProps) {
     return l.map((t) => ({ ...t, rotulo: l.some((x) => x.id !== t.id && x.nome === t.nome) ? `${t.nome} · ${p.pracas.find((x) => x.id === t.praca)?.nome ?? ''}` : t.nome }))
       .sort((a, b) => a.rotulo.localeCompare(b.rotulo))
   }, [p.ordens, p.pracas])
+  // no seletor: separados por base quando a lista é da rede toda
+  const tecnicosPorBase = useMemo(() => {
+    const g = new Map<string, typeof tecnicos>()
+    for (const t of tecnicos) g.set(t.praca, [...(g.get(t.praca) ?? []), t])
+    return [...g.entries()].map(([praca, itens]) => ({ praca, nome: p.pracas.find((x) => x.id === praca)?.nome ?? 'Outra base', itens: itens.sort((a, b) => a.nome.localeCompare(b.nome)) }))
+      .sort((a, b) => a.nome.localeCompare(b.nome))
+  }, [tecnicos, p.pracas])
+  const router = useRouter()
   const [tec, setTec] = useState<string | null>(p.tecInicial ?? null)
   const mudarTec = (id: string | null) => { setTec(id); selecionarNaUrl(id, 'tec') }
 
@@ -176,51 +184,63 @@ export function TelaOs(p: TelaOsProps) {
         </div>
       }
       filtros={
-        <div className="flex min-w-full flex-col gap-2">
-          <div className="flex gap-1.5">
-            <button type="button" onClick={() => mudarFiltro(null)} className={chipFiltro(filtro === null && !soAReceber)}>Todas <em className="num not-italic opacity-60">{buscadas.length}</em></button>
-            {STATUS_PAGAMENTO.map((s) => (
-              <button key={s.v} type="button" onClick={() => mudarFiltro(filtro === s.v ? null : s.v)} className={chipFiltro(filtro === s.v)}>
-                {s.l} <em className="num not-italic opacity-60">{conta(s.v)}</em>
-              </button>
-            ))}
-            {p.rede && (
-              <Segmentado className="ml-1.5 shrink-0">
-                <Link href={link({ marca: null })} className={segItem(!p.marcaId)}>Todas as marcas</Link>
-                {p.marcas.map((x) => <Link key={x.id} href={link({ marca: x.id })} className={segItem(p.marcaId === x.id)}>{x.nome_curto}</Link>)}
-              </Segmentado>
-            )}
-            {campoBusca('ml-auto hidden w-56 shrink-0 md:block')}
-          </div>
-          {(tecnicos.length > 0 || tec) && (
-            <div className="flex flex-wrap items-center gap-1.5" data-testid="filtro-tecnico">
-              <span className="mr-0.5 text-[12px] font-medium text-faint">Técnico</span>
-              <button type="button" onClick={() => mudarTec(null)} className={chipFiltro(tec === null)}>Todos</button>
-              {tecnicos.map((t) => (
-                <button key={t.id} type="button" onClick={() => mudarTec(tec === t.id ? null : t.id)} className={chipFiltro(tec === t.id)}>
-                  {t.rotulo}<em className="num not-italic opacity-60">{t.qtd}</em>
+        <div className="flex min-w-full flex-col gap-2" data-testid="os-filtros">
+          {/* 1ª linha: situação do pagamento + busca */}
+          <div className="flex items-center gap-2">
+            <Segmentado className="shrink-0">
+              <button type="button" onClick={() => mudarFiltro(null)} className={segItem(filtro === null && !soAReceber)}>Todas <em className="num ml-1 not-italic opacity-60">{buscadas.length}</em></button>
+              {STATUS_PAGAMENTO.map((s) => (
+                <button key={s.v} type="button" onClick={() => mudarFiltro(filtro === s.v ? null : s.v)} className={segItem(filtro === s.v)}>
+                  {s.l} <em className="num ml-1 not-italic opacity-60">{conta(s.v)}</em>
                 </button>
               ))}
-            </div>
-          )}
-          {zonas.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5" data-testid="filtro-zona">
-              <span className="mr-0.5 text-[12px] font-medium text-faint">Zona</span>
-              <button type="button" onClick={() => setZona(null)} className={chipFiltro(zona === null)}>Todas</button>
-              {zonas.map((z) => (
-                <button key={z.id} type="button" onClick={() => setZona(zona === z.id ? null : z.id)} className={chipFiltro(zona === z.id)}>
-                  {zona !== z.id && <span className="size-1.5 rounded-full" style={{ background: z.cor }} />}{z.nome}
-                  <em className="num not-italic opacity-60">{p.ordens.filter((o) => o.chamado.regiao_id === z.id).length}</em>
-                </button>
-              ))}
-            </div>
-          )}
-          {p.rede && (
-            <Segmentado className="shrink-0 self-start">
-              <Link href={link({ praca: null })} className={segItem(!p.pracaId)}>Rede toda</Link>
-              {p.pracas.map((x) => <Link key={x.id} href={link({ praca: x.id })} className={segItem(p.pracaId === x.id)}>{x.nome}</Link>)}
             </Segmentado>
-          )}
+            {campoBusca('ml-auto hidden w-60 shrink-0 md:block')}
+          </div>
+          {/* 2ª linha: um seletor para cada filtro (base, marca, técnico, zona) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {p.rede && (
+              <Seletor rotulo="Base" testid="filtro-base" valor={p.pracaId ?? ''} ativo={!!p.pracaId}
+                aoMudar={(v) => { mudarTec(null); setZona(null); router.push(link({ praca: v || null })) }}>
+                <option value="">Rede toda</option>
+                {p.pracas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+              </Seletor>
+            )}
+            {p.rede && p.marcas.length > 1 && (
+              <Seletor rotulo="Marca" testid="filtro-marca" valor={p.marcaId ?? ''} ativo={!!p.marcaId}
+                aoMudar={(v) => router.push(link({ marca: v || null }))}>
+                <option value="">Todas</option>
+                {p.marcas.map((x) => <option key={x.id} value={x.id}>{x.nome_curto}</option>)}
+              </Seletor>
+            )}
+            {(tecnicos.length > 0 || tec) && (
+              <Seletor rotulo="Técnico" testid="filtro-tecnico" valor={tec ?? ''} ativo={!!tec} aoMudar={(v) => mudarTec(v || null)}>
+                <option value="">Todos ({tecnicos.length})</option>
+                {tecnicosPorBase.length > 1
+                  ? tecnicosPorBase.map((g) => (
+                    <optgroup key={g.praca} label={g.nome}>
+                      {g.itens.map((t) => <option key={t.id} value={t.id}>{t.nome} · {t.qtd} OS</option>)}
+                    </optgroup>
+                  ))
+                  : tecnicos.map((t) => <option key={t.id} value={t.id}>{t.rotulo} · {t.qtd} OS</option>)}
+              </Seletor>
+            )}
+            {zonas.length > 0 && (
+              <Seletor rotulo="Zona" testid="filtro-zona" valor={zona ?? ''} ativo={!!zona} aoMudar={(v) => setZona(v || null)}>
+                <option value="">Todas</option>
+                {zonas.map((z) => <option key={z.id} value={z.id}>{z.nome} · {p.ordens.filter((o) => o.chamado.regiao_id === z.id).length}</option>)}
+              </Seletor>
+            )}
+            {(tec || zona || filtro || soAReceber || busca || (p.rede && (p.pracaId || p.marcaId))) && (
+              <button type="button" className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-medium text-soft hover:text-fg"
+                onClick={() => {
+                  mudarTec(null); setZona(null); setBusca(''); mudarFiltro(null)
+                  if (p.rede && (p.pracaId || p.marcaId)) router.push(link({ praca: null, marca: null }))
+                }}>
+                <X size={13} strokeWidth={2.4} /> Limpar filtros
+              </button>
+            )}
+          </div>
         </div>
       }
     >
@@ -611,6 +631,41 @@ function PainelOs({ o, hoje, podePagar, podeEditar, aoFechar, pracaNome, marca }
       </PeekCorpo>
     </>
   )
+}
+
+/** Filtro compacto: "Técnico: Todos ▾" (select nativo — no celular abre a lista do sistema). Escuro quando está filtrando. */
+function Seletor({ rotulo, valor, ativo, aoMudar, children, testid }: {
+  rotulo: string; valor: string; ativo: boolean; aoMudar: (v: string) => void; children: React.ReactNode; testid?: string
+}) {
+  return (
+    <label className={`relative inline-flex h-8 max-w-full shrink-0 items-center rounded-full pl-3.5 pr-8 text-[12.5px] transition-colors ${ativo ? 'bg-ink text-on-ink' : 'bg-chip text-soft hover:text-fg'}`}>
+      <span className={`mr-1 ${ativo ? 'opacity-70' : 'text-faint'}`}>{rotulo}:</span>
+      <select value={valor} onChange={(e) => aoMudar(e.target.value)} data-testid={testid} aria-label={rotulo}
+        className={`absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0`}>
+        {children}
+      </select>
+      <b className="pointer-events-none truncate font-semibold">{textoDaOpcao(children, valor)}</b>
+      <ChevronDown size={14} strokeWidth={2.4} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 opacity-70" />
+    </label>
+  )
+}
+
+/** Texto da opção escolhida (procura dentro de <option>/<optgroup>), sem a contagem depois do "·" / "(". */
+function textoDaOpcao(children: React.ReactNode, valor: string): string {
+  let achado: string | null = null
+  const visita = (n: React.ReactNode) => {
+    Children.forEach(n, (c) => {
+      if (achado !== null || !isValidElement(c)) return
+      const pr = c.props as { value?: string; children?: React.ReactNode }
+      if (c.type === 'optgroup') return visita(pr.children)
+      if (c.type === 'option' && String(pr.value ?? '') === valor) {
+        const t = Children.toArray(pr.children).join('')
+        achado = t.replace(/\s*[·(].*$/, '')
+      }
+    })
+  }
+  visita(children)
+  return achado ?? ''
 }
 
 function CaixaValor({ rotulo, valor, cor, detalhe, aoClicar, ativo = false, dica }: {
