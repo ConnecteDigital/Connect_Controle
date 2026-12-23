@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { ABAS, type Aba } from './abas'
 
 import { useMemo, useRef, useState, useTransition, type CSSProperties } from 'react'
@@ -79,6 +80,9 @@ export function TelaConfig(p: TelaConfigProps) {
             )
           })}
         </div>
+        {/* técnicos têm tela própria (com números e comissão); atalho aqui */}
+        <Link href="/tecnicos" className="ml-2 inline-flex h-[34px] items-center whitespace-nowrap rounded-full bg-surface px-4 align-top text-[13.5px] text-soft shadow-sombra hover:text-fg"
+          data-testid="config-tecnicos">Técnicos →</Link>
       </div>
 
       <AnimatePresence mode="wait" initial={false}>

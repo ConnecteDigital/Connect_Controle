@@ -13,6 +13,7 @@ export async function criarTecnico(d: db.DadosTecnico): Promise<Resultado<Tecnic
     const s = await exigeSessao({ gestor: true })
     const t = await db.criarTecnico(await createClient(), s.profile.empresa_id, d)
     revalidatePath('/tecnicos')
+    revalidatePath('/', 'layout') // a lista de técnicos dos chamados/OS já vem atualizada
     return t
   })
 }
@@ -22,6 +23,7 @@ export async function editarTecnico(id: string, campos: Partial<db.DadosTecnico>
     await exigeSessao({ gestor: true })
     const t = await db.atualizarTecnico(await createClient(), id, campos)
     revalidatePath('/tecnicos')
+    revalidatePath('/', 'layout') // a lista de técnicos dos chamados/OS já vem atualizada
     return t
   })
 }

@@ -5,7 +5,7 @@ import { FiltroPeriodo } from '@/components/FiltroPeriodo'
 import type { ChavePeriodo } from '@/lib/domain/periodo'
 import Link from 'next/link'
 import { motion } from 'motion/react'
-import { MessageCircle, Plus, Users } from 'lucide-react'
+import { MessageCircle, Plus, Search, Users } from 'lucide-react'
 import { criarTecnico, editarTecnico, ultimasOs } from '@/app/actions/tecnicos'
 import { Gaveta } from '@/components/Gaveta'
 import { useToast } from '@/components/Toast'
@@ -49,9 +49,16 @@ export function TelaTecnicos({ tecnicos: base, pracas, quando: quandoProp, mes: 
   const tecnicos = useMemo(() => base.map((t) => ({ ...t, ...edits[t.id] })), [base, edits])
   const nomePraca = useCallback((id: string | null) => pracas.find((p) => p.id === id)?.nome ?? 'Sem praça', [pracas])
 
+  const [busca, setBusca] = useState('')
   const ativos = tecnicos.filter((t) => t.ativo)
   const inativos = tecnicos.filter((t) => !t.ativo)
-  const visiveis = filtro === 'todos' ? ativos : filtro === 'inativos' ? inativos : ativos.filter((t) => (t.praca_id ?? '') === filtro)
+  const daBase = (t: TecnicoLinha, id: string) => (t.praca_id ?? '') === id || (!!id && !!t.pracas_extra?.includes(id))
+  const sa = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const b = sa(busca.trim())
+  // com busca: procura em todos (ativos primeiro); numa base: os ativos dela e, embaixo, os inativos dela (para reativar)
+  const visiveis = b ? [...ativos, ...inativos].filter((t) => sa(t.nome).includes(b))
+    : filtro === 'todos' ? ativos : filtro === 'inativos' ? inativos
+    : [...ativos.filter((t) => daBase(t, filtro)), ...inativos.filter((t) => daBase(t, filtro))]
   const faturadoMes = ativos.reduce((s, t) => s + t.numeros.faturado, 0)
   const atual = tecnicos.find((t) => t.id === sel) ?? null
 
@@ -74,7 +81,7 @@ export function TelaTecnicos({ tecnicos: base, pracas, quando: quandoProp, mes: 
     return r.ok ? { ok: true as const } : r
   }
 
-  const porPraca = pracas.map((p) => ({ ...p, n: ativos.filter((t) => t.praca_id === p.id).length })).filter((p) => p.n > 0)
+  const porPraca = pracas.map((p) => ({ ...p, n: ativos.filter((t) => daBase(t, p.id)).length })).filter((p) => p.n > 0 || inativos.some((t) => daBase(t, p.id)))
   const semPraca = ativos.filter((t) => !t.praca_id).length
 
   const lista = (
@@ -84,6 +91,11 @@ export function TelaTecnicos({ tecnicos: base, pracas, quando: quandoProp, mes: 
       direita={
         <div className="flex flex-wrap items-center gap-2">
           {periodo && <FiltroPeriodo chave={periodo.chave} de={periodo.de} ate={periodo.ate} />}
+          <label className="relative w-40">
+            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar técnico" aria-label="Buscar técnico"
+              className="h-8 w-full rounded-full bg-chip pl-7 pr-3 text-[12.5px] text-fg outline-none placeholder:text-faint focus:bg-surface focus:shadow-[0_0_0_1px_var(--border-strong)]" />
+          </label>
           <button type="button" className={btn.primario} onClick={() => setNovo(true)}><Plus size={16} strokeWidth={2.4} /> Novo técnico</button>
         </div>
       }
@@ -118,11 +130,11 @@ export function TelaTecnicos({ tecnicos: base, pracas, quando: quandoProp, mes: 
                     <b className="flex min-w-0 items-center gap-2 text-[14px] font-semibold"><span className="truncate">{t.nome}</span>
                       {!t.ativo && <span className="pill shrink-0" style={{ '--st': 'var(--st-chamado)' } as CSSProperties}>Inativo</span>}</b>
                     <span className="num block truncate text-[12px] text-soft">
-                      <span className="md:hidden">{nomePraca(t.praca_id)} · </span>{t.telefone ? formataTelefone(t.telefone) : 'sem telefone'}
+                      <span className="md:hidden">{nomePraca(t.praca_id)}{t.pracas_extra?.length ? ` + ${t.pracas_extra.map(nomePraca).join(', ')}` : ''} · </span>{t.telefone ? formataTelefone(t.telefone) : 'sem telefone'}
                     </span>
                   </span>
                   <span className="hidden min-w-0 md:block">
-                    <span className="block truncate text-[13px]">{nomePraca(t.praca_id)}</span>
+                    <span className="block truncate text-[13px]">{nomePraca(t.praca_id)}{t.pracas_extra?.length ? <span className="text-soft"> + {t.pracas_extra.map(nomePraca).join(', ')}</span> : null}</span>
                     <span className="num block text-[12px] text-soft">comissão {pct(t.percentual_comissao)}</span>
                   </span>
                   <span className="hidden text-right md:block">
@@ -171,12 +183,13 @@ function PainelTecnico({ t, pracas, quando, nomePraca, ultimas, aoFechar, salvar
   aoFechar: () => void
   salvar: (c: Partial<DadosTecnico>) => Promise<{ ok: true } | { ok: false; erro: string }>
 }) {
+  const toast = useToast()
   const wa = t.telefone ? linkWhatsappCliente(t.telefone) : null
   const n = t.numeros
   return (
     <>
       <PeekCabecalho titulo={t.nome} aoFechar={aoFechar}
-        sub={<span className="num">{nomePraca(t.praca_id)} · {pct(t.percentual_comissao)} de comissão · {t.ativo ? 'ativo' : 'inativo'}</span>} />
+        sub={<span className="num">{nomePraca(t.praca_id)}{t.pracas_extra?.length ? ` + ${t.pracas_extra.map(nomePraca).join(', ')}` : ''} · {pct(t.percentual_comissao)} de comissão · {t.ativo ? 'ativo' : 'inativo'}</span>} />
       <PeekCorpo>
         {/* números do mês */}
         <div className="px-3.5">
@@ -209,6 +222,22 @@ function PainelTecnico({ t, pracas, quando, nomePraca, ultimas, aoFechar, salvar
               <Editavel rotulo="CNH (opcional)" valor={t.cnh ?? ''} placeholder="Nº de registro" aoSalvar={(v) => salvar({ cnh: v })} />
               <Editavel largo rotulo="Link do grupo de WhatsApp (romaneio)" tipo="url" valor={t.grupo_whatsapp_url ?? ''}
                 placeholder="https://chat.whatsapp.com/…" aoSalvar={(v) => salvar({ grupo_whatsapp_url: v })} inputClassName="text-[13px]" />
+              <div className="col-span-2">
+                <p className="text-[11.5px] text-soft">Atende também em <span className="text-faint">(aparece nos chamados dessas bases)</span></p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {pracas.filter((p) => p.id !== t.praca_id).map((p) => {
+                    const on = !!t.pracas_extra?.includes(p.id)
+                    return (
+                      <button key={p.id} type="button" aria-pressed={on} className={chipFiltro(on)}
+                        onClick={async () => {
+                          const novo = on ? (t.pracas_extra ?? []).filter((x) => x !== p.id) : [...(t.pracas_extra ?? []), p.id]
+                          const r = await salvar({ pracas_extra: novo })
+                          if (!r.ok) toast(r.erro, { tipo: 'erro' })
+                        }}>{on ? '✓ ' : '+ '}{p.nome}</button>
+                    )
+                  })}
+                </div>
+              </div>
               <div className="col-span-2 mt-1 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--border)]">
                 <span className="min-w-0">
                   <b className="block text-[13px] font-semibold">{t.ativo ? 'Ativo' : 'Inativo'}</b>

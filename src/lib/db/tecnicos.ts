@@ -37,7 +37,7 @@ export interface UltimaOs {
   problema: string | null
 }
 
-export type DadosTecnico = Pick<Tecnico, 'nome' | 'telefone' | 'praca_id' | 'grupo_whatsapp_url' | 'percentual_comissao' | 'ativo'> & Pick<Partial<Tecnico>, 'cpf' | 'cnh'>
+export type DadosTecnico = Pick<Tecnico, 'nome' | 'telefone' | 'praca_id' | 'grupo_whatsapp_url' | 'percentual_comissao' | 'ativo'> & Pick<Partial<Tecnico>, 'cpf' | 'cnh' | 'pracas_extra'>
 
 const zero = (): NumerosTecnico => ({ visitas: 0, executadas: 0, faturado: 0, comissao: 0, comissao_a_pagar: 0 })
 
@@ -104,6 +104,8 @@ function limpa(d: Partial<DadosTecnico>): Partial<DadosTecnico> {
   if (r.percentual_comissao !== undefined) r.percentual_comissao = Number(r.percentual_comissao)
   if (r.cpf !== undefined) r.cpf = r.cpf?.trim() ? mascaraCpf(r.cpf) : null
   if (r.cnh !== undefined) r.cnh = r.cnh?.replace(/\D/g, '') || null
+  // outras bases que ele também atende (sem repetir, sem a base principal)
+  if (r.pracas_extra !== undefined) r.pracas_extra = [...new Set((r.pracas_extra ?? []).filter((x) => x && x !== r.praca_id))]
   return r
 }
 
